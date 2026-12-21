@@ -1,0 +1,249 @@
+* {
+  box-sizing: border-box;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  margin: 0;
+  background: #06131a;
+  display: grid;
+  place-items: center;
+  height: 100dvh;
+  overflow: hidden;
+  font: 700 16px system-ui;
+  color: #fff5cb;
+}
+#game {
+  position: relative;
+  width: min(100vw, 177.77778dvh);
+  aspect-ratio: 16/9;
+  container-type: inline-size;
+  overflow: hidden;
+}
+canvas,
+#screen {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+#menu {
+  position: absolute;
+  inset: 0;
+  padding: 9cqw 0 0 8cqw;
+  background: linear-gradient(90deg, #06141dd9, #06141d88 37%, transparent 70%);
+}
+.label {
+  font: bold 1.5cqw monospace;
+  letter-spacing: 0.2cqw;
+  border-left: 0.65cqw solid #ff6441;
+  padding-left: 1cqw;
+}
+h1 {
+  font:
+    1000 10.5cqw/1.15 'PingFang SC',
+    system-ui;
+  margin: 1.6cqw 0 0.3cqw;
+  transform: skew(-10deg);
+  letter-spacing: 0.25cqw;
+  color: #fff1c2;
+  -webkit-text-stroke: 0.25cqw;
+  text-shadow:
+    0 0.52cqw #eb5932,
+    0 0.94cqw #351b23;
+}
+#sub {
+  font: 1000 2.6cqw/1.5 system-ui;
+  letter-spacing: 0.89cqw;
+  color: #ffd367;
+  text-shadow: 0 0.24cqw #7c2c22;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+  border: 0;
+  background: #07171dcc;
+}
+#start {
+  margin-top: 4.3cqw;
+  min-width: 20cqw;
+  padding: 1cqw 2.5cqw;
+  background: #ffd05f;
+  color: #1a2121;
+  font-size: 2cqw;
+  font-weight: 900;
+  box-shadow:
+    0 0.48cqw #be552d,
+    inset 0 0.24cqw #fff3ae;
+  clip-path: polygon(0 0, 100% 0, 100% 80%, 94% 108%, 0 108%);
+}
+#start:hover {
+  background: #ffe596;
+}
+#options {
+  position: absolute;
+  top: 2cqw;
+  right: 2cqw;
+  display: flex;
+  gap: 0.6cqw;
+}
+#options button {
+  min-width: 4cqw;
+  height: 3.8cqw;
+  font-size: 1.65cqw;
+  padding: 0 0.9cqw;
+  border: 1px solid #fdf9ca66;
+}
+#help {
+  position: absolute;
+  bottom: 2.1cqw;
+  left: 8cqw;
+  font-size: 1.35cqw;
+  letter-spacing: 0.07cqw;
+  text-shadow: 0 2px 3px #000;
+}
+#pad,
+#help b {
+  display: none;
+}
+@media (pointer: coarse), (hover: none) {
+  #help b {
+    display: block;
+  }
+  #help span {
+    display: none;
+  }
+  #pad:not([hidden]) {
+    display: block;
+  }
+  #options button {
+    min-width: 6cqw;
+    height: 5.7cqw;
+    font-size: 2.3cqw;
+  }
+  #pad > * {
+    position: absolute;
+    bottom: 3%;
+    border-radius: 50%;
+    background: #04192688;
+    border: 0.32cqw solid #fff9;
+    font-size: 3cqw;
+  }
+  #stick {
+    left: 3%;
+    width: 17%;
+    aspect-ratio: 1;
+    background: radial-gradient(circle, #0a1f24a6 50%, #caece63b 51%);
+  }
+  #stick i {
+    position: absolute;
+    inset: 29%;
+    border-radius: 50%;
+    background: #efffeaaa;
+  }
+  #jump {
+    right: 15%;
+    width: 10%;
+    aspect-ratio: 1;
+  }
+  #fire {
+    right: 2%;
+    width: 12%;
+    bottom: 10%;
+    aspect-ratio: 1;
+    background: #c64728aa;
+  }
+}
+@media (orientation: portrait) and (pointer: coarse) {
+  #game {
+    overflow: visible;
+  }
+  #pad > * {
+    bottom: -32vw !important;
+    scale: 1.45;
+  }
+  #stick {
+    left: 10%;
+  }
+  #fire {
+    right: 8%;
+  }
+  #jump {
+    right: 28%;
+  }
+}
+@media (pointer: coarse) and (min-aspect-ratio: 2/1) {
+  #game {
+    overflow: visible;
+  }
+  #stick {
+    left: -4%;
+  }
+  #fire {
+    right: -4%;
+  }
+  #jump {
+    right: 9%;
+  }
+}
+
+#menu:has(#modes:not([hidden])) {
+  padding-top: 6.6cqw;
+}
+#modes:not([hidden]) {
+  display: flex;
+  gap: 1cqw;
+  margin-top: 2.7cqw;
+  width: 33.5cqw;
+}
+#modes button,
+#home {
+  font-size: 1.8cqw;
+  letter-spacing: 0.08cqw;
+  border: 0.18cqw solid #87a6a8;
+  padding: 0.86cqw 1.45cqw;
+  color: #ced9d8;
+  background: #091a24e8;
+}
+#modes button {
+  flex: 1;
+}
+#modes span {
+  font: bold 1.7cqw monospace;
+  margin-right: 0.48cqw;
+}
+#modes [aria-pressed='true'] {
+  color: #ffda75;
+  border-color: #ffcc59;
+  box-shadow: inset 0 -0.35cqw #98532e;
+  background: #30241eee;
+}
+#modes [aria-pressed='true'] span {
+  color: #13202a;
+  background: #ffcf5c;
+  padding: 0.1cqw 0.32cqw;
+}
+#modes [aria-pressed='false'] span {
+  padding: 0.1cqw 0.32cqw;
+}
+#modes:not([hidden]) + #start {
+  margin-top: 1.6cqw;
+  width: 33.5cqw;
+}
+#home {
+  margin-left: 1.2cqw;
+}
+button:focus-visible {
+  outline: 0.26cqw solid white;
+  outline-offset: 0.3cqw;
+}
+#modes button:hover,
+#home:hover {
+  border-color: #fff3c6;
+}
+#start:active {
+  transform: translateY(0.32cqw);
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "绝境突击 · 关卡设计"
+  short_description: "设计横版路线、敌人与补给布置，验证跳跃可达性和关底节奏"
+  default_prompt: "使用 $level-design 检查关卡路线、跳跃距离、敌人布局和补给节奏。"

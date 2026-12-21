@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#081821" />
+    <title>绝境突击 · LAST ASSAULT</title>
+  </head>
+  <body>
+    <main id="game" aria-label="绝境突击">
+      <div id="screen"></div>
+      <section id="menu">
+        <div class="label" id="label">STAGE 01　/　丛林哨站</div>
+        <h1 id="title">绝境突击</h1>
+        <div id="sub">LAST ASSAULT</div>
+        <div id="modes" role="group" aria-label="游戏人数">
+          <button id="solo" aria-pressed="true"><span>1P</span> 单人模式</button>
+          <button id="duo" aria-pressed="false"><span>2P</span> 双人模式</button>
+        </div>
+        <button id="start">▶　开始突击</button>
+        <button id="home" hidden>返回标题</button>
+      </section>
+      <div id="options">
+        <button id="music" aria-pressed="true">音乐 开</button
+        ><button id="sound" aria-pressed="true">音效 开</button><button id="pause" hidden>Ⅱ</button
+        ><button id="full" aria-label="全屏">⛶</button>
+      </div>
+      <div id="help">
+        <span>WASD / 方向键　移动 · 瞄准　　J　射击　　K　跳跃　　ESC　暂停</span
+        ><b>横屏体验更佳　·　左侧移动瞄准　右侧跳跃射击</b>
+      </div>
+      <div id="pad" hidden>
+        <div id="stick"><i></i></div>
+        <button id="jump">跳</button><button id="fire">射</button>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,4 @@
+interface:
+  display_name: "绝境突击 · 游戏手感"
+  short_description: "调整跑跳响应、连射节奏、命中反馈与音画同步并对比体验"
+  default_prompt: "使用 $game-feel 调整跑跳和射击反馈，用相同输入对比改动前后的手感。"
