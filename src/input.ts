@@ -21,9 +21,10 @@ export function read(index = 0, coop = false) {
     Number((first && held('KeyS')) || (arrows && held('ArrowDown'))) -
       Number((first && held('KeyW')) || (arrows && held('ArrowUp')))
   const jump = jumped[index]
-  const fire = fired[index] || (first ? held('KeyJ', 'Space', 'fire') : held('Comma', 'Numpad1'))
+  const firePressed = fired[index]
+  const fire = firePressed || (first ? held('KeyJ', 'fire') : held('Comma', 'Numpad1'))
   jumped[index] = fired[index] = false
-  return { x, y, jump, fire }
+  return { x, y, jump, fire, firePressed }
 }
 const stick = el('stick'),
   thumb = stick.firstElementChild as HTMLElement
@@ -53,21 +54,21 @@ function controlCode(e: KeyboardEvent) {
   if (e.key === '.') return 'Period'
   return e.key
 }
-export function bind(toggle: (escape: boolean) => void) {
+export function bind(toggle: (pauseOnly: boolean) => void) {
   window.addEventListener('keydown', (e) => {
     const code = controlCode(e)
     if (!controls.has(code) || e.metaKey || e.ctrlKey || e.altKey) return
     // 在输入法开始收集字母前接管游戏键，保留系统和浏览器快捷键。
     e.preventDefault()
-    if (code === 'Enter' || code === 'Escape') {
-      if (!e.repeat) toggle(code === 'Escape')
+    if (code === 'Enter' || code === 'Escape' || code === 'Space') {
+      if (!e.repeat) toggle(code !== 'Enter')
       return
     }
     if (keys.has(code)) return
     keys.add(code)
     if (code === 'Comma' || code === 'Numpad1') fired[1] = true
     if (code === 'Period' || code === 'Numpad2') jumped[1] = true
-    if (code === 'KeyJ' || code === 'Space') fired[0] = true
+    if (code === 'KeyJ') fired[0] = true
     if (code === 'KeyK') jumped[0] = true
   })
   window.addEventListener('keyup', (e) => keys.delete(controlCode(e)))
@@ -98,7 +99,10 @@ export function bind(toggle: (escape: boolean) => void) {
     node.onpointerdown = (e) => {
       node.setPointerCapture(e.pointerId)
       if (name === 'jump') jumped[0] = true
-      else keys.add(name)
+      else {
+        fired[0] = true
+        keys.add(name)
+      }
     }
     node.onlostpointercapture = () => keys.delete(name)
   }

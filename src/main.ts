@@ -1,9 +1,12 @@
-import { end } from './level'
+import { prepareEffects } from './effects'
+import { prepareMachines } from './machines'
+import { end, terrain, rivers } from './level'
+import { prepareProps } from './props'
 import Phaser from 'phaser'
 import './style.css'
 import { landscape, W, H, scale, scenery } from './art'
 import { actors } from './actors'
-import { Run } from './game'
+import { Run, finaleDuration } from './game'
 import { draw } from './draw'
 import { el, bind, reset } from './input'
 import {
@@ -21,6 +24,44 @@ import {
   titleMusic,
 } from './audio'
 
+const keys = (...names: string[]) => names.map(n => `<kbd>${n}</kbd>`).join('')
+const hint = (k: string, action: string) => `<i>${k}${action}</i>`
+const soloHelp = [
+  hint(keys('WASD', '方向键'), '移动 · 瞄准'),
+  hint(keys('J'), '射击'),
+  hint(keys('K'), '跳跃'),
+  hint(keys('↓', '跳'), '下穿'),
+  hint(keys('ESC', '空格'), '暂停'),
+].join('')
+const duoHelp = [
+  hint('<em>1P</em>' + keys('WASD'), '移动'),
+  hint(keys('J'), '射击'),
+  hint(keys('K'), '跳跃'),
+  hint('<em class="p2">2P</em>' + keys('方向键'), '移动'),
+  hint(keys(','), '射击'),
+  hint(keys('.'), '跳跃'),
+  hint(keys('ESC', '空格'), '暂停'),
+].join('')
+const clock = (seconds: number) =>
+  String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
+const stat = (name: string, en: string, value: string, id = '') =>
+  `<div><dt>${name}<small>${en}</small></dt><dd${id ? ` id="${id}"` : ''}>${value}</dd></div>`
+let counting = 0
+// 结算时分数从 0 滚动到最终值，只改一段文字，不触发画布重绘。
+function countUp(scores: number[]) {
+  const nodes = scores.map((_, i) => el('tally' + i))
+  cancelAnimationFrame(counting)
+  const begin = performance.now()
+  const frame = (now: number) => {
+    const t = Math.min(1, (now - begin) / 900)
+    nodes.forEach((node, i) => {
+      node.textContent = String(Math.round(scores[i] * (1 - (1 - t) ** 3))).padStart(6, '0')
+    })
+    if (t < 1) counting = requestAnimationFrame(frame)
+  }
+  counting = requestAnimationFrame(frame)
+}
+
 // 唯一的场景：负责封面、游戏、暂停、结算之间的切换。Phaser 只用来驱动帧循环并提供主画布。
 class Assault extends Phaser.Scene {
   run = new Run()
@@ -28,26 +69,45 @@ class Assault extends Phaser.Scene {
   background!: ReturnType<typeof landscape>
   elapsed = 0
   duo = false
+  // 暂停和结算时画面静止，画完一帧定格后不再整屏重绘。
+  frozen = false
+  // 暂停中的一局无法恢复，返回首页需要再点一次确认；已结算的局直接返回。
+  leaving = false
+  leave() {
+    if (this.mode !== 'pause' || this.leaving) return this.home()
+    this.leaving = true
+    el('home').textContent = '确认返回？\n本局进度不保留'
+    el('home').classList.add('confirm')
+  }
+  // 切换菜单状态并重新播放面板入场动画。
+  state(name: 'title' | 'pause' | 'win' | 'lost') {
+    const menu = el('menu')
+    menu.dataset.state = name
+    menu.classList.remove('enter')
+    void menu.offsetWidth
+    menu.classList.add('enter')
+  }
   select(duo: boolean) {
     this.duo = duo
     el('solo').setAttribute('aria-pressed', String(!duo))
     el('duo').setAttribute('aria-pressed', String(duo))
-    el('help').querySelector('span')!.textContent = duo
-      ? '1P　WASD 移动　J 射击　K 跳跃　　 2P　方向键移动　, 射击　. 跳跃'
-      : 'WASD / 方向键　移动 · 瞄准　　J　射击　　K　跳跃　　ESC　暂停'
+    el('help').querySelector('span')!.innerHTML = duo ? duoHelp : soloHelp
     el('help').querySelector('b')!.textContent = duo
       ? '1P 触屏　·　2P 需外接键盘　方向键移动　, 射击　. 跳跃'
-      : '横屏体验更佳　·　左侧移动瞄准　右侧跳跃射击'
+      : '左侧移动瞄准　·　右侧跳跃射击　·　下＋跳穿过钢架'
     this.run = new Run(duo)
   }
   home() {
     reset()
+    cancelAnimationFrame(counting)
     this.mode = 'title'
+    this.frozen = false
+    this.state('title')
     el('title').textContent = '绝境突击'
     el('sub').textContent = 'LAST ASSAULT'
-    el('start').textContent = '▶　开始突击'
-    el('home').hidden = true
-    el('modes').hidden = false
+    el('start').querySelector('b')!.textContent = '开始突击'
+    el('home').hidden = el('stats').hidden = true
+    el('modes').hidden = el('brief').hidden = false
     this.select(this.duo)
     titleMusic(true)
   }
@@ -55,7 +115,7 @@ class Assault extends Phaser.Scene {
     this.background = landscape(end)
     this.cameras.main.on(Phaser.Cameras.Scene2D.Events.POST_RENDER, this.paint, this)
     this.home()
-    el('home').onclick = () => this.home()
+    el('home').onclick = () => this.leave()
     const choose = (duo: boolean) => {
       unlock()
       this.select(duo)
@@ -71,8 +131,8 @@ class Assault extends Phaser.Scene {
       if (['ArrowLeft', 'ArrowUp', 'Digit1'].includes(event.code)) choose(false)
       if (['ArrowRight', 'ArrowDown', 'Digit2'].includes(event.code)) choose(true)
     })
-    bind((escape) => {
-      if (!escape || this.mode === 'play' || this.mode === 'pause') this.toggle()
+    bind((pauseOnly) => {
+      if (!pauseOnly || this.mode === 'play' || this.mode === 'pause') this.toggle()
     })
     el('start').onclick = el('pause').onclick = () => this.toggle()
     el('sound').onclick = () => {
@@ -110,6 +170,8 @@ class Assault extends Phaser.Scene {
     soundtrack(true, !resume)
     if (!resume) this.run = new Run(this.duo)
     this.mode = 'play'
+    this.frozen = false
+    cancelAnimationFrame(counting)
     this.elapsed = 0
     el('menu').hidden = el('help').hidden = true
     el('pad').hidden = el('pause').hidden = false
@@ -119,15 +181,34 @@ class Assault extends Phaser.Scene {
   // 显示暂停或结算面板。
   panel(state: 'pause' | 'lost' | 'win') {
     soundtrack(false)
+    const g = this.run
     this.mode = state
-    el('modes').hidden = true
-    el('home').hidden = false
+    this.frozen = false
+    this.state(state)
+    el('modes').hidden = el('brief').hidden = true
+    el('home').hidden = el('stats').hidden = false
+    this.leaving = false
+    el('home').textContent = '返回首页'
+    el('home').classList.remove('confirm')
     reset()
     el('menu').hidden = el('help').hidden = false
     el('pad').hidden = el('pause').hidden = true
     el('title').textContent = { pause: '暂停行动', lost: '突击失败', win: '哨站攻克' }[state]
-    el('sub').textContent = 'SCORE ' + String(this.run.score).padStart(6, '0')
-    el('start').textContent = state === 'pause' ? '▶　继续突击' : '▶　再来一局'
+    el('sub').textContent = { pause: 'OPERATION PAUSED', lost: 'MISSION FAILED', win: 'MISSION COMPLETE' }[state]
+    const progress = Math.round(Math.min(1, g.cam / (end - W)) * 100) + '%'
+    const lives = g.players.reduce((sum, p) => sum + p.lives, 0)
+    el('stats').innerHTML = [
+      ...g.players.map((p, i) =>
+        stat(this.duo ? (i + 1) + 'P 得分' : '得分', 'SCORE', String(p.score).padStart(6, '0'), 'tally' + i),
+      ),
+      stat('用时', 'TIME', clock(g.time)),
+      stat('击毁', 'KILLS', String(g.kills)),
+      state === 'win' ? stat('剩余命数', 'LIVES', String(lives)) : stat('推进', 'PROGRESS', progress),
+    ].join('')
+    if (state !== 'pause' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      countUp(g.players.map(p => p.score))
+    }
+    el('start').querySelector('b')!.textContent = state === 'pause' ? '继续突击' : '再来一局'
     if (state === 'pause') chime()
     else outcome(state === 'win')
   }
@@ -140,8 +221,8 @@ class Assault extends Phaser.Scene {
       while (this.elapsed >= 1 / 60) {
         g.step(1 / 60)
         this.elapsed -= 1 / 60
-        if (g.finale >= 1.4) {
-          g.score += 3000
+        if (g.finale >= finaleDuration) {
+          for (const p of g.players) p.score += 3000 / g.players.length
           this.panel('win')
           break
         }
@@ -154,18 +235,25 @@ class Assault extends Phaser.Scene {
   }
   // 直接覆盖主画布，避免每帧复制一张全屏 CanvasTexture。
   private paint() {
+    if (this.frozen) return
     const g = this.run
     const c = this.sys.context
     c.save()
     c.setTransform(scale, 0, 0, scale, 0, 0)
     c.imageSmoothingEnabled = true
-    this.background(c, g.cam, g.time)
-    draw(c, g, this.mode === 'title')
+    if (this.mode !== 'title') this.background(c, g.cam, g.time)
+    draw(c, g, this.mode === 'title' ? 'title' : this.mode === 'play' ? 'play' : 'frozen')
     c.restore()
+    this.frozen = this.mode !== 'play' && this.mode !== 'title'
   }
 }
 async function boot() {
-  await Promise.all([...actors, ...scenery].map(image => image.decode()))
+  await Promise.all([
+    prepareMachines(),
+    prepareEffects(),
+    prepareProps(terrain, rivers),
+    ...[...actors, ...scenery].map(image => image.decode()),
+  ])
   new Phaser.Game({
     type: Phaser.CANVAS,
     parent: 'screen',

@@ -12,26 +12,42 @@
   <body>
     <main id="game" aria-label="绝境突击">
       <div id="screen"></div>
-      <section id="menu">
-        <div class="label" id="label">STAGE 01　/　丛林哨站</div>
-        <h1 id="title">绝境突击</h1>
-        <div id="sub">LAST ASSAULT</div>
-        <div id="modes" role="group" aria-label="游戏人数">
-          <button id="solo" aria-pressed="true"><span>1P</span> 单人模式</button>
-          <button id="duo" aria-pressed="false"><span>2P</span> 双人模式</button>
+      <div id="lens" aria-hidden="true"></div>
+      <section id="menu" data-state="title">
+        <div class="panel">
+          <svg class="badge" viewBox="0 0 100 112" aria-hidden="true">
+            <path d="M5 7H95V65L50 105 5 65Z" fill="#101611" stroke="currentColor" stroke-width="4"/>
+            <path d="M12 14H88V62L50 95 12 62Z" fill="none" stroke="currentColor"/>
+            <path fill="currentColor" d="M19 52 50 68 81 52V61L50 80 19 61Z"/>
+            <path class="win" d="M50 19 56 33 72 34 60 45 63 60 50 52 37 60 40 45 28 34 44 33Z"/>
+            <path class="pause" d="M34 25H46V54H34ZM54 25H66V54H54Z"/>
+            <path class="lost" d="M38 21 50 33 62 21 69 28 57 40 69 52 62 59 50 47 38 59 31 52 43 40 31 28Z"/>
+          </svg>
+          <div class="tag" id="label"><b>STAGE 01</b><i></i>丛林哨站</div>
+          <h1 id="title">绝境突击</h1>
+          <div id="sub">LAST ASSAULT</div>
+          <dl id="brief">
+            <div><dt>区域</dt><dd>丛林哨站 · 河谷三桥</dd></div>
+            <div><dt>目标</dt><dd>突破防线，摧毁装甲堡垒</dd></div>
+          </dl>
+          <dl id="stats" hidden></dl>
+          <div id="modes" role="group" aria-label="游戏人数">
+            <button id="solo" aria-pressed="true"><span>1P</span><b>单人模式</b><small>单兵突入</small></button>
+            <button id="duo" aria-pressed="false"><span>2P</span><b>双人模式</b><small>同屏协同</small></button>
+          </div>
+          <div class="actions">
+            <button id="start"><b>开始突击</b><kbd>ENTER</kbd></button>
+            <button id="home" hidden>返回首页</button>
+          </div>
         </div>
-        <button id="start">▶　开始突击</button>
-        <button id="home" hidden>返回标题</button>
       </section>
       <div id="options">
         <button id="music" aria-pressed="true">音乐 开</button
-        ><button id="sound" aria-pressed="true">音效 开</button><button id="pause" hidden>Ⅱ</button
-        ><button id="full" aria-label="全屏">⛶</button>
+        ><button id="sound" aria-pressed="true">音效 开</button><button id="pause" aria-label="暂停" hidden>
+          <i></i></button
+        ><button id="full" aria-label="全屏"><i></i></button>
       </div>
-      <div id="help">
-        <span>WASD / 方向键　移动 · 瞄准　　J　射击　　K　跳跃　　ESC　暂停</span
-        ><b>横屏体验更佳　·　左侧移动瞄准　右侧跳跃射击</b>
-      </div>
+      <div id="help"><span></span><b></b></div>
       <div id="pad" hidden>
         <div id="stick"><i></i></div>
         <button id="jump">跳</button><button id="fire">射</button>

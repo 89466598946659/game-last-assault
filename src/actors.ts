@@ -1,3 +1,4 @@
+import { drawFlash } from './effects'
 import { picture, texture, type Pen } from './art'
 
 // 各兵种独立图集。裁切框、脚底锚点和枪口使用原图坐标，同一兵种可跨关卡复用。
@@ -25,6 +26,16 @@ const patrol: Actor = {
     [510, 836, 800, 1238, 598, 777, 947],
     [885, 836, 1200, 1239, 1023, 1187, 947],
   ],
+}
+const kneelingPatrol: Actor = {
+  image: picture(new URL('../assets/actors/patrol-kneel.png', import.meta.url)),
+  size: 0.023,
+  frames: [[32, 72, 1228, 1186, 515, 1218, 482]],
+}
+const kneelingDown: Actor = {
+  image: picture(new URL('../assets/actors/patrol-kneel-down.webp', import.meta.url)),
+  size: 0.023,
+  frames: [[32, 136, 1216, 1192, 515, 1201, 872]],
 }
 const runner: Actor = {
   image: picture(new URL('../assets/actors/runner.png', import.meta.url)),
@@ -91,24 +102,58 @@ const partnerAim: Actor = {
     [660, 675, 1145, 1145, 868, 1120, 950],
   ],
 }
-export const actors = [hero, patrol, runner, aim, partnerBody, partnerAim].map((a) => a.image)
-// 玩家配色：1P 蓝、2P 红。子弹、枪口火光和头顶标签共用，改颜色只改这里。
-// label 是头顶 1P/2P 文字色，shot 是子弹和火光主色，flash 是火光中心的亮色弹道。
-export const teamColors = {
-  hero: { label: '#62caff', shot: '#159aff', flash: '#d8f1ff' },
-  partner: { label: '#ff777c', shot: '#ff2546', flash: '#ffd9db' },
+// 斜射跑动图集：上排斜上、下排斜下，各四个步态。静止和腾空仍用瞄准图集。
+const heroRun: Actor = {
+  image: picture(new URL('../assets/actors/hero-diagonal.webp', import.meta.url)),
+  size: 0.092,
+  frames: [
+    // 两排的第 1、3 帧分别是枪套腿后蹬、前伸。
+    [20, 0, 440, 439, 219, 401, 16],
+    [560, 0, 840, 441, 641, 825, 16],
+    [890, 0, 1315, 436, 1084, 1266, 19],
+    [1360, 0, 1720, 441, 1519, 1705, 16],
+    [20, 452, 445, 869, 220, 406, 650],
+    [560, 452, 840, 874, 639, 825, 659],
+    [890, 452, 1315, 868, 1080, 1269, 665],
+    [1360, 452, 1720, 875, 1517, 1707, 665],
+  ],
 }
-// 只在生成缓存时将男兵的青绿色布料调成钴蓝，保留肤色和枪械的原色。
-function blueUniform(ctx: Pen) {
+const partnerRun: Actor = {
+  image: picture(new URL('../assets/actors/partner-diagonal.webp', import.meta.url)),
+  size: 0.09,
+  frames: [
+    [20, 0, 420, 443, 204, 394, 13],
+    [550, 0, 852, 444, 648, 837, 14],
+    [900, 0, 1304, 437, 1094, 1280, 11],
+    [1380, 0, 1740, 443, 1532, 1721, 11],
+    [15, 455, 425, 881, 200, 381, 650],
+    [550, 455, 846, 882, 642, 820, 652],
+    [895, 455, 1305, 876, 1087, 1266, 651],
+    [1380, 455, 1730, 879, 1528, 1710, 652],
+  ],
+}
+export const actors = [hero, patrol, kneelingPatrol, kneelingDown, runner, aim, partnerBody, partnerAim, heroRun, partnerRun].map((a) => a.image)
+// 只处理缓存中的布料色域，避免改变皮肤、枪械和透明遮罩。
+function uniform(ctx: Pen, partner: boolean) {
   const pixels = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height)
   const d = pixels.data
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i], g = d[i + 1], b = d[i + 2]
-    const tint = Math.min(g, b) - r
-    if (tint <= 0) continue
-    d[i] = r * 0.75
-    d[i + 1] = g - tint * 0.25
-    d[i + 2] = b + tint * 1.9
+    if (partner) {
+      // 红布的绿、蓝分量接近。偏橙的肤色不参与换色。
+      const red = r - Math.max(g, b)
+      if (red <= 0) continue
+      const weight = Math.min(1, Math.max(0, 2 - 5 * (g - b) / red))
+      d[i] = r + red * 0.25 * weight
+      d[i + 1] = g + red * 0.98 * weight
+      d[i + 2] = b * (1 - 0.55 * weight)
+    } else {
+      const tint = Math.min(g, b) - r
+      if (tint <= 0) continue
+      d[i] = r * 0.75
+      d[i + 1] = g - tint * 0.25
+      d[i + 2] = b + tint * 1.9
+    }
   }
   ctx.putImageData(pixels, 0, 0)
 }
@@ -119,10 +164,8 @@ export function portrait(c: Pen, x: number, y: number, partner: boolean) {
   if (!icon) {
     icon = texture(16, 16, (ctx) => {
       if (partner) ctx.drawImage(partnerBody.image, 108, 0, 116, 116, 0, 0, 16, 16)
-      else {
-        ctx.drawImage(hero.image, 145, 0, 105, 104, 0, 0, 16, 16)
-        blueUniform(ctx)
-      }
+      else ctx.drawImage(hero.image, 145, 0, 105, 104, 0, 0, 16, 16)
+      uniform(ctx, partner)
     })
     portraits.set(partner, icon)
   }
@@ -131,7 +174,8 @@ export function portrait(c: Pen, x: number, y: number, partner: boolean) {
 
 const sprites = new WeakMap<Frame, Map<string, HTMLCanvasElement>>()
 export type Pose = {
-  kind?: 'patrol' | 'runner'
+  aimDown?: boolean
+  kind?: 'patrol' | 'runner' | 'kneel'
   time: number
   step?: number
   air?: number
@@ -143,14 +187,25 @@ export type Pose = {
 }
 // 按姿势选出兵种图集和帧：趴下、空中、跑动、站立；玩家斜向或向上瞄准时换用瞄准图集。
 function framing(angle: number, p: Pose): [Actor, number] {
+  if (p.kind === 'kneel') return [p.aimDown ? kneelingDown : kneelingPatrol, 0]
   let actor = p.kind === 'runner' ? runner : p.kind === 'patrol' ? patrol : p.partner ? partnerBody : hero
   let frame = p.low ? 1 : p.air !== undefined ? 2 : p.step !== undefined ? 3 + (Math.floor(p.step * 0.65) % 6) : 0
   if (p.kind && p.kick && p.air === undefined) frame = 1
   if (!p.kind && !p.low && Math.abs(angle) > 0.5) {
+    if (p.step !== undefined && p.air === undefined && Math.abs(angle) < 1.2) {
+      // 与六帧平跑保持相同的跨步周期。
+      const phase = Math.floor(p.step * 0.65 * 4 / 6) % 4
+      return [p.partner ? partnerRun : heroRun, (angle > 0 ? 4 : 0) + phase]
+    }
     actor = p.partner ? partnerAim : aim
     frame = (angle > 0 ? 2 : 0) + (Math.abs(angle) < 1.2 ? 1 : 0)
   }
   return [actor, frame]
+}
+// 两张蹲射图的枪管分别向下约 11° 和 42°。
+function barrelAngle(p: Pose, angle: number) {
+  if (p.kind === 'kneel') return p.aimDown ? 0.74 : 0.19
+  return p.kind ? 0 : angle
 }
 // 当前姿势下枪口的世界坐标，子弹从这里射出，与 soldier 画出的枪口火光重合。
 // 注意：子弹出生点必须用这里的枪口坐标，不能用角色中心或 aimY 估算，否则弹道和枪口会错位。
@@ -207,7 +262,7 @@ export function touches(x: number, y: number, dir: number, angle: number, p: Pos
   const ly = py - y - (p.landing ? 0.6 : 0)
   const gx = (mx - pivot) * s,
     gy = (my - b) * s
-  const barrel = actor === aim || actor === partnerAim ? angle : 0
+  const barrel = barrelAngle(p, angle)
   const cos = Math.cos(barrel),
     sin = Math.sin(barrel)
   for (let dy = -radius; dy <= radius; dy++)
@@ -261,30 +316,17 @@ export function soldier(c: Pen, x: number, y: number, dir: number, angle: number
         ctx.shadowBlur = 5
       }
       if (p.hit) ctx.filter = 'brightness(2.5)'
-      else ctx.filter = p.kind ? 'brightness(1.15) saturate(1.35)' : 'brightness(1.24) saturate(1.23)'
+      else if (!p.kind) ctx.filter = 'brightness(1.24) saturate(1.23)'
       ctx.drawImage(actor.image, l, t, r - l, b - t, margin, margin, (r - l) * s, (b - t) * s)
     })
-    if (actor === hero || actor === aim) blueUniform(sprite.getContext('2d')!)
+    if (!p.kind) uniform(sprite.getContext('2d')!, !!p.partner)
     variants.set(variant, sprite)
   }
   c.drawImage(sprite, (l - pivot) * s - margin, (t - b) * s + breath - margin, width, height - breath)
   if ((p.kick ?? 0) > 0.53) {
     c.translate((mx - pivot) * s, (my - b) * s)
-    c.rotate(p.kind ? 0 : angle)
-    // 玩家的火光与自己的子弹同色，敌人保持黄色。
-    const team = p.kind ? undefined : p.partner ? teamColors.partner : teamColors.hero
-    const glow = c.createRadialGradient(2, 0, 0, 2, 0, 8)
-    glow.addColorStop(0, team ? '#ffffff' : '#fffbe8')
-    glow.addColorStop(0.32, team ? team.shot + 'd9' : '#ffb83cd9')
-    glow.addColorStop(1, team ? team.shot + '00' : '#ff731000')
-    c.fillStyle = glow
-    c.fillRect(-6, -8, 16, 16)
-    c.fillStyle = team ? team.flash : '#fff6cc'
-    c.beginPath()
-    c.moveTo(0, -1.4)
-    c.lineTo(10, 0)
-    c.lineTo(0, 1.4)
-    c.fill()
+    c.rotate(barrelAngle(p, angle))
+    drawFlash(c, p.kind ? 'enemy' : p.partner ? 'partner' : 'hero', 10 + (p.kick ?? 0) * 6)
   }
   c.restore()
 }

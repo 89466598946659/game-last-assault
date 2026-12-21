@@ -145,7 +145,7 @@ function tone(
   if (ctx && enabled) voice(effects, ctx.currentTime, from, to, duration, volume, type)
 }
 
-// 枪声合成音。R 枪暂无录音；S、M、L 在录音未就绪时也用这里的声音。
+// 枪声合成音。初始步枪暂无录音；S、M、L 在录音未就绪时也用这里的声音。
 function synthShot(gun: string) {
   if (gun === 'L') {
     tone(1580, 170, 0.17, 0.068, 'sawtooth')
@@ -167,12 +167,11 @@ function synthShot(gun: string) {
 
 // 可以按住连发的枪：按住时循环录音中段，松开后关闭循环，让录音自带的尾音自然放完。
 // tap 为点射时播放的录音，缺省时点射也用 hold 录音；loop 为循环区间（秒）。
-// M 的连射录音约每 70ms 一发，循环前 0.6 秒（约九发）；L 是持续的光束声，循环中间的稳定段。
+// M 的连射录音约每 70ms 一发，循环前 0.6 秒（约九发）。
 const sustained: Record<string, { tap?: string; hold: string; loop: [number, number] }> = {
   M: { tap: 'shot-machine', hold: 'shot-machine-burst', loop: [0, 0.6] },
-  L: { hold: 'shot-laser', loop: [0.2, 0.7] },
 }
-// 两次开火间隔小于此值视为按住不放。M 每 0.085 秒、L 每 0.16 秒一发。
+// 两次开火间隔小于此值视为按住不放。
 const holdGap = 0.2
 let lastGun = '',
   lastShot = -1
@@ -185,10 +184,12 @@ function zeroCross(buffer: AudioBuffer, time: number) {
       if (i > 0 && i < data.length && data[i - 1] < 0 && data[i] >= 0) return i / buffer.sampleRate
   return time
 }
-function hold(gun: string) {
+function hold(gun: string, interval: number) {
   const spec = sustained[gun]
   const v = play(spec.hold, { slot: 'hold', loop: true })
   if (!v) return
+  // 按机枪实际射击间隔放慢连发录音。
+  if (gun === 'M') v.src.playbackRate.value = 0.07 / interval
   const buffer = v.src.buffer!
   const start = v.src.loopStart
   v.src.loopEnd = zeroCross(buffer, Math.min(start + spec.loop[1], buffer.duration))
@@ -196,7 +197,7 @@ function hold(gun: string) {
   return v
 }
 const shots: Record<string, string> = { S: 'shot-spread', M: 'shot-machine', L: 'shot-laser' }
-export function gunshot(gun: string) {
+export function gunshot(gun: string, interval: number) {
   if (!ctx || !enabled) return
   const now = ctx.currentTime
   const spec = sustained[gun]
@@ -205,9 +206,9 @@ export function gunshot(gun: string) {
     lastGun = gun
     lastShot = now
     if (held && slots.hold?.src.loop) return
-    if (held || !spec.tap ? hold(gun) : play(spec.tap, { slot: 'hold' })) return
+    if (held || !spec.tap ? hold(gun, interval) : play(spec.tap, { slot: 'hold' })) return
   }
-  // TODO: 补录 R 枪枪声 shot-rifle.mp3，补上后删掉这里的合成音。
+  // TODO: 补录 初始步枪枪声 shot-rifle.mp3，补上后删掉这里的合成音。
   cue(shots[gun] ?? 'shot-rifle', () => synthShot(gun), 'gun')
 }
 // 游戏进行中每帧调用：停火后结束连发循环。
