@@ -1,6 +1,8 @@
+import { end } from './level'
 import Phaser from 'phaser'
 import './style.css'
-import { landscape, W, H } from './art'
+import { landscape, W, H, scale, scenery } from './art'
+import { actors } from './actors'
 import { Run } from './game'
 import { draw } from './draw'
 import { el, bind, reset } from './input'
@@ -19,12 +21,11 @@ import {
   titleMusic,
 } from './audio'
 
-// 唯一的场景：负责封面、游戏、暂停、结算之间的切换。Phaser 只用来驱动帧循环和显示 Canvas 纹理。
+// 唯一的场景：负责封面、游戏、暂停、结算之间的切换。Phaser 只用来驱动帧循环并提供主画布。
 class Assault extends Phaser.Scene {
   run = new Run()
   mode: 'title' | 'play' | 'pause' | 'win' | 'lost' = 'title'
   background!: ReturnType<typeof landscape>
-  surface!: Phaser.Textures.CanvasTexture
   elapsed = 0
   duo = false
   select(duo: boolean) {
@@ -51,9 +52,8 @@ class Assault extends Phaser.Scene {
     titleMusic(true)
   }
   create() {
-    this.background = landscape()
-    this.surface = this.textures.createCanvas('world', W, H)!
-    this.add.image(0, 0, 'world').setOrigin(0)
+    this.background = landscape(end)
+    this.cameras.main.on(Phaser.Cameras.Scene2D.Events.POST_RENDER, this.paint, this)
     this.home()
     el('home').onclick = () => this.home()
     const choose = (duo: boolean) => {
@@ -151,21 +151,36 @@ class Assault extends Phaser.Scene {
         }
       }
     } else if (this.mode === 'title') g.time += delta / 1000
-    const c = this.surface.context
+  }
+  // 直接覆盖主画布，避免每帧复制一张全屏 CanvasTexture。
+  private paint() {
+    const g = this.run
+    const c = this.sys.context
+    c.save()
+    c.setTransform(scale, 0, 0, scale, 0, 0)
+    c.imageSmoothingEnabled = true
     this.background(c, g.cam, g.time)
     draw(c, g, this.mode === 'title')
-    this.surface.refresh()
+    c.restore()
   }
 }
-new Phaser.Game({
-  type: Phaser.CANVAS,
-  parent: 'screen',
-  width: W,
-  height: H,
-  pixelArt: true,
-  // 声音由 audio.ts 自行管理，关闭 Phaser 的音频系统。
-  audio: { noAudio: true },
-  input: { keyboard: false, mouse: false, touch: false },
-  scene: Assault,
-  banner: false,
+async function boot() {
+  await Promise.all([...actors, ...scenery].map(image => image.decode()))
+  new Phaser.Game({
+    type: Phaser.CANVAS,
+    parent: 'screen',
+    width: W * scale,
+    height: H * scale,
+    antialias: true,
+    clearBeforeRender: false,
+    // 声音由 audio.ts 自行管理，关闭 Phaser 的音频系统。
+    audio: { noAudio: true },
+    input: { keyboard: false, mouse: false, touch: false },
+    scene: Assault,
+    banner: false,
+  })
+}
+boot().catch(error => {
+  el('sub').textContent = '画面资源加载失败，请刷新重试'
+  console.error(error)
 })

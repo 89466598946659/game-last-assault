@@ -165,32 +165,55 @@ function synthShot(gun: string) {
   tone(fast ? 920 : 650, 155, 0.035, 0.042)
 }
 
-// 机枪先播单发录音，按住不放时循环连射录音的前 0.6 秒（约九发）。
-// 松开后关闭循环，让录音自带的尾音自然放完。
-let lastM = -1,
-  burstUntil = 0
-function burst() {
-  if (slots.m?.src.loop) return slots.m
-  const v = play('shot-machine-burst', { slot: 'm', loop: true })
-  if (v) v.src.loopEnd = Math.min(v.src.loopStart + 0.6, v.src.buffer!.duration)
+// 可以按住连发的枪：按住时循环录音中段，松开后关闭循环，让录音自带的尾音自然放完。
+// tap 为点射时播放的录音，缺省时点射也用 hold 录音；loop 为循环区间（秒）。
+// M 的连射录音约每 70ms 一发，循环前 0.6 秒（约九发）；L 是持续的光束声，循环中间的稳定段。
+const sustained: Record<string, { tap?: string; hold: string; loop: [number, number] }> = {
+  M: { tap: 'shot-machine', hold: 'shot-machine-burst', loop: [0, 0.6] },
+  L: { hold: 'shot-laser', loop: [0.2, 0.7] },
+}
+// 两次开火间隔小于此值视为按住不放。M 每 0.085 秒、L 每 0.16 秒一发。
+const holdGap = 0.2
+let lastGun = '',
+  lastShot = -1
+// 循环点对齐到波形的上升过零点，避免接缝处咔哒响。
+function zeroCross(buffer: AudioBuffer, time: number) {
+  const data = buffer.getChannelData(0)
+  const from = Math.min(data.length - 2, Math.round(time * buffer.sampleRate))
+  for (let d = 0; d < buffer.sampleRate * 0.01; d++)
+    for (const i of [from + d, from - d])
+      if (i > 0 && i < data.length && data[i - 1] < 0 && data[i] >= 0) return i / buffer.sampleRate
+  return time
+}
+function hold(gun: string) {
+  const spec = sustained[gun]
+  const v = play(spec.hold, { slot: 'hold', loop: true })
+  if (!v) return
+  const buffer = v.src.buffer!
+  const start = v.src.loopStart
+  v.src.loopEnd = zeroCross(buffer, Math.min(start + spec.loop[1], buffer.duration))
+  v.src.loopStart = zeroCross(buffer, start + spec.loop[0])
   return v
 }
 const shots: Record<string, string> = { S: 'shot-spread', M: 'shot-machine', L: 'shot-laser' }
 export function gunshot(gun: string) {
   if (!ctx || !enabled) return
   const now = ctx.currentTime
-  if (gun === 'M') {
-    const held = now - lastM < 0.14
-    lastM = burstUntil = now
-    if ((held && burst()) || play('shot-machine', { slot: 'm' })) return
+  const spec = sustained[gun]
+  if (spec) {
+    const held = gun === lastGun && now - lastShot < holdGap
+    lastGun = gun
+    lastShot = now
+    if (held && slots.hold?.src.loop) return
+    if (held || !spec.tap ? hold(gun) : play(spec.tap, { slot: 'hold' })) return
   }
   // TODO: 补录 R 枪枪声 shot-rifle.mp3，补上后删掉这里的合成音。
   cue(shots[gun] ?? 'shot-rifle', () => synthShot(gun), 'gun')
 }
-// 游戏进行中每帧调用：停火后结束机枪连射循环。
+// 游戏进行中每帧调用：停火后结束连发循环。
 export function tick() {
-  const v = slots.m
-  if (ctx && v?.src.loop && ctx.currentTime - burstUntil > 0.12) v.src.loop = false
+  const v = slots.hold
+  if (ctx && v?.src.loop && ctx.currentTime - lastShot > holdGap) v.src.loop = false
 }
 
 // 以下是暂无录音、只用合成音的事件。补录时按 TODO 里的文件名放进 assets/audio/，
@@ -296,7 +319,7 @@ export function soundtrack(active:boolean,restart=false){
   track=undefined
  }
  if(!active){
-  fade(slots.m,.02)
+  fade(slots.hold,.02)
   return
  }
  if(restart){

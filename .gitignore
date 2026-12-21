@@ -3,3 +3,4 @@ dist/
 .pnpm-store/
 .playwright-cli/
 .DS_Store
+output/

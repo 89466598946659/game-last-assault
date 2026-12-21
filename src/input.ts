@@ -39,22 +39,38 @@ export function reset() {
   release()
   jumped.fill(false)
 }
+// 优先按物理位置识别，兼容只提供 key 的浏览器和嵌入式 WebView。
+const controls = new Set([
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'Space',
+  'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+  'Comma', 'Period', 'Numpad1', 'Numpad2', 'Enter', 'Escape',
+])
+function controlCode(e: KeyboardEvent) {
+  if (e.code && e.code !== 'Unidentified') return e.code
+  if (/^[wasdjk]$/i.test(e.key)) return 'Key' + e.key.toUpperCase()
+  if (e.key === ' ') return 'Space'
+  if (e.key === ',') return 'Comma'
+  if (e.key === '.') return 'Period'
+  return e.key
+}
 export function bind(toggle: (escape: boolean) => void) {
   window.addEventListener('keydown', (e) => {
-    if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault()
-    if (e.repeat) return
-    if (e.code === 'Enter' || e.code === 'Escape') {
-      e.preventDefault()
-      toggle(e.code === 'Escape')
+    const code = controlCode(e)
+    if (!controls.has(code) || e.metaKey || e.ctrlKey || e.altKey) return
+    // 在输入法开始收集字母前接管游戏键，保留系统和浏览器快捷键。
+    e.preventDefault()
+    if (code === 'Enter' || code === 'Escape') {
+      if (!e.repeat) toggle(code === 'Escape')
       return
     }
-    if (e.code === 'Comma' || e.code === 'Numpad1') fired[1] = true
-    if (e.code === 'Period' || e.code === 'Numpad2') jumped[1] = true
-    keys.add(e.code)
-    if (e.code === 'KeyJ' || e.code === 'Space') fired[0] = true
-    if (e.code === 'KeyK') jumped[0] = true
+    if (keys.has(code)) return
+    keys.add(code)
+    if (code === 'Comma' || code === 'Numpad1') fired[1] = true
+    if (code === 'Period' || code === 'Numpad2') jumped[1] = true
+    if (code === 'KeyJ' || code === 'Space') fired[0] = true
+    if (code === 'KeyK') jumped[0] = true
   })
-  window.addEventListener('keyup', (e) => keys.delete(e.code))
+  window.addEventListener('keyup', (e) => keys.delete(controlCode(e)))
   window.addEventListener('contextmenu', (e) => e.preventDefault())
   function move(e: PointerEvent) {
     if (e.pointerId !== stickId) return
