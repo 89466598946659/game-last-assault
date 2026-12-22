@@ -1,7 +1,7 @@
 import { barrelHeight, barrelWidth } from '../game/geometry'
 import { BRIDGE, STEEL } from '../game/layout'
 import { Supply } from '../game/weapons'
-import { picture, texture, type Pen } from './art'
+import { cut, picture, texture, type Pen } from './art'
 
 type Tile = HTMLCanvasElement
 
@@ -9,7 +9,7 @@ type Tile = HTMLCanvasElement
 function crop(image: HTMLImageElement, x: number, y: number, w: number, h: number, width: number, height: number) {
   return texture(width, height, c => {
     c.imageSmoothingQuality = 'high'
-    c.drawImage(image, x, y, w, h, 0, 0, width, height)
+    cut(c, image, x, y, w, h, 0, 0, width, height)
   })
 }
 
@@ -23,7 +23,7 @@ function weaponCase(base: Tile, letter: string) {
   })
 }
 
-const transport = picture(new URL('../../assets/actors/transport.png', import.meta.url))
+const transport = picture(new URL('../../assets/actors/transport.webp', import.meta.url))
 let barrel: Tile
 let supplies: Record<Supply, Tile>
 const platforms = new Map<number, Tile>()
@@ -36,10 +36,10 @@ export async function prepareProps(
   terrain: readonly { type: number; w: number }[],
   rivers: readonly (readonly [number, number, number])[],
 ) {
-  const drum = picture(new URL('../../assets/props/barrel.webp', import.meta.url))
-  const ammo = picture(new URL('../../assets/props/weapon.webp', import.meta.url))
-  const kit = picture(new URL('../../assets/props/medkit.webp', import.meta.url))
-  const steel = picture(new URL('../../assets/props/platform.webp', import.meta.url))
+  const drum = picture(new URL('../../assets/props/barrel.webp', import.meta.url), 1086)
+  const ammo = picture(new URL('../../assets/props/weapon.webp', import.meta.url), 1457)
+  const kit = picture(new URL('../../assets/props/medkit.webp', import.meta.url), 1402)
+  const steel = picture(new URL('../../assets/props/platform.webp', import.meta.url), 2172)
   const bridge = picture(new URL('../../assets/props/bridge.webp', import.meta.url))
   await Promise.all([drum, ammo, kit, steel, bridge, transport].map(image => image.decode()))
   barrel = crop(drum, 124, 32, 836, 1387, barrelWidth, barrelHeight)

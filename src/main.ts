@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import './styles/index.css'
 import { H, W, scale } from './game/constants'
-import { actors } from './render/actors'
+import { prepareActors } from './render/actors'
 import { aftermath, cover } from './render/art'
 import { prepareEffects } from './render/effects'
 import { prepareMachines } from './render/machines'
@@ -14,6 +14,7 @@ import { el } from './ui/dom'
 // 入口：预载公共素材与各关素材，然后启动场景。
 async function boot() {
   await Promise.all([
+    prepareActors(),
     prepareMachines(),
     prepareEffects(),
     prepareProps(
@@ -21,7 +22,7 @@ async function boot() {
       stages.flatMap(stage => stage.rivers ?? []),
     ),
     ...stages.map(stage => stage.prepare()),
-    ...[...actors, cover, aftermath, frontline].map(image => image.decode()),
+    ...[cover, aftermath, frontline].map(image => image.decode()),
   ])
   new Phaser.Game({
     type: Phaser.CANVAS,

@@ -8,8 +8,8 @@ import { drawSites, plume, type Site } from '../../render/sites'
 import { rivers } from './layout'
 import type { JungleRun } from './run'
 
-const jungle = picture(new URL('../../../assets/scenery/jungle.png', import.meta.url))
-const rock = picture(new URL('../../../assets/scenery/rock.png', import.meta.url))
+const jungle = picture(new URL('../../../assets/scenery/jungle.webp', import.meta.url))
+const rock = picture(new URL('../../../assets/scenery/rock.webp', import.meta.url))
 const sites: readonly Site[] = [
   ['nest', 20, 215, 88],
   ['carrier', 332, 215, 149],

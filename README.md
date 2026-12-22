@@ -121,13 +121,15 @@ HUD 文字只在数值变化时重绘到小画布，每帧只贴图。菜单面�
 
 ## 素材
 
-运输直升机使用 `assets/actors/transport.png`，两组三叶旋翼由代码按模拟时间反向旋转。人物图集存放在 `assets/actors/`。巡逻兵使用 `patrol.png`，蹲射兵根据目标俯角切换 `patrol-kneel.png` 和 `patrol-kneel-down.webp`，增援兵使用 `runner.png`，男兵使用 `hero.png` 和 `aim.png`，女兵使用 `partner.png` 和 `partner-aim.png`。两人的斜射跑步图集分别为 `hero-diagonal.webp` 和 `partner-diagonal.webp`。后续关卡可直接通过 `soldier` 的 `kind` 选择兵种，不需要复制图集或绑定第一关坐标。每帧记录的枪口坐标同时用于画枪口火光和生成子弹，替换图集时需要一起校准。峡谷远景、钢厂远景、丛林远景及岩壁纹理存放在 `assets/scenery/`。这些远景与夜枭机体图由 AI 生成。
+运输直升机使用 `assets/actors/transport.webp`，两组三叶旋翼由代码按模拟时间反向旋转。人物图集存放在 `assets/actors/`。巡逻兵使用 `patrol.webp`，蹲射兵根据目标俯角切换 `patrol-kneel.webp` 和 `patrol-kneel-down.webp`，增援兵使用 `runner.webp`，男兵使用 `hero.webp` 和 `aim.webp`，女兵使用 `partner.webp` 和 `partner-aim.webp`。两人的斜射跑步图集分别为 `hero-diagonal.webp` 和 `partner-diagonal.webp`。后续关卡可直接通过 `soldier` 的 `kind` 选择兵种，不需要复制图集或绑定第一关坐标。每帧记录的枪口坐标同时用于画枪口火光和生成子弹，替换图集时需要一起校准。峡谷远景、钢厂远景、丛林远景及岩壁纹理存放在 `assets/scenery/`。这些远景与夜枭机体图由 AI 生成。
 
-无人机、固定炮台和堡垒分别使用 `drone.png`、`turret.png`、`fortress.png`。在 `src/render/machines.ts` 中，`prepareMachines()` 在开局前把原图缩放并缓存为战斗尺寸，炮台底座与炮管分开缓存。后续关卡可复用 `drawDrone`、`drawTurret` 和 `drawFort`，坐标分别取机身中心、底座中心下沿和堡垒左下角。炮口与核心的相对位置由 `src/game/geometry.ts` 统一定义。
+无人机、固定炮台和堡垒分别使用 `drone.webp`、`turret.webp`、`fortress.webp`。在 `src/render/machines.ts` 中，`prepareMachines()` 在开局前把原图缩放并缓存为战斗尺寸，炮台底座与炮管分开缓存。后续关卡可复用 `drawDrone`、`drawTurret` 和 `drawFort`，坐标分别取机身中心、底座中心下沿和堡垒左下角。炮口与核心的相对位置由 `src/game/geometry.ts` 统一定义。
 
 战斗特效存放在 `assets/effects/`。水面叠加两层不同流速的水纹，爆炸按固定模拟步播放九帧图集，枪口火光共用一张透明贴图。`src/render/effects.ts` 在开局前缓存不同队色的枪焰和圆形弹芯。弹芯外的光晕不计入碰撞，普通弹保持圆形，L 激光沿弹道绘制成最长 42 像素的光束。
 
 场景道具存放在 `assets/props/`，每类使用一张独立的透明 WebP。油桶、武器箱、医疗包、钢架和悬索桥分别对应 `barrel`、`weapon`、`medkit`、`platform` 和 `bridge`。载入关卡时调用 `prepareProps(terrain, rivers)`，预绘武器铭牌和不同宽度的结构。桥塔与悬索按整座桥绘制，桥面按可坍塌的踏板分别绘制。`rivers` 的三个值依次为左端坐标、跨度和桥面高度，应与对应的踏板对齐。
+
+图片统一使用 WebP，尺寸和转换要求见 [.agents/skills/last-assault-phaser/SKILL.md](.agents/skills/last-assault-phaser/SKILL.md) 的「图片素材」一节。
 
 素材按类型放在 `assets/` 的子目录里，录音在 `assets/audio/`，来源、授权和处理方式见 [assets/audio/LICENSE.md](assets/audio/LICENSE.md)。
 

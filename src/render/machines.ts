@@ -1,6 +1,6 @@
 import { coreX, coreHeight, coreRadius, fortGuns, fortPorts, fortSink, turretPivot, turretReach } from '../game/geometry'
 import { muzzleWarning, turretSpec } from '../game/units'
-import { picture, texture, type Pen } from './art'
+import { cut, picture, texture, type Pen } from './art'
 import { drawFlash } from './effects'
 import { breach } from './sites'
 import { teamColors } from './theme'
@@ -22,23 +22,23 @@ function variants(w: number, h: number, paint: (c: Pen) => void) {
 }
 
 async function loadDrone() {
-  const image = picture(new URL('../../assets/actors/drone.png', import.meta.url))
+  const image = picture(new URL('../../assets/actors/drone.webp', import.meta.url), 1774)
   await image.decode()
-  return variants(40, 16, c => c.drawImage(image, 0, 98, 1774, 680, 0, 0, 40, 16))
+  return variants(40, 16, c => cut(c, image, 0, 98, 1774, 680, 0, 0, 40, 16))
 }
 async function loadTurret() {
-  const image = picture(new URL('../../assets/actors/turret.png', import.meta.url))
+  const image = picture(new URL('../../assets/actors/turret.webp', import.meta.url), 1254)
   await image.decode()
   return {
-    body: variants(36, 32, c => c.drawImage(image, 68, 0, 1118, 928, 0, 0, 36, 32)),
+    body: variants(36, 32, c => cut(c, image, 68, 0, 1118, 928, 0, 0, 36, 32)),
     barrel: texture(25, 6, c => {
       c.imageSmoothingQuality = 'high'
-      c.drawImage(image, 16, 1040, 1224, 208, 0, 0, 25, 6)
+      cut(c, image, 16, 1040, 1224, 208, 0, 0, 25, 6)
     }),
   }
 }
 async function loadFort() {
-  const image = picture(new URL('../../assets/actors/fortress.png', import.meta.url))
+  const image = picture(new URL('../../assets/actors/fortress.webp', import.meta.url))
   await image.decode()
   const body = texture(120, 180, c => {
     c.imageSmoothingQuality = 'high'

@@ -20,7 +20,7 @@ import {
 } from './layout'
 import type { MillRun } from './run'
 
-const foundry = picture(new URL('../../../assets/scenery/factory.png', import.meta.url))
+const foundry = picture(new URL('../../../assets/scenery/factory.webp', import.meta.url))
 const black = '#101922',
   edge = '#abbac0'
 function disc(c: Pen, x: number, y: number, r: number, color: string) {

@@ -103,7 +103,7 @@ export const chapters: Chapter[] = [
     area: '卡兰河谷 · 河谷三桥',
     goal: '突破防线，摧毁装甲堡垒「铁砧」',
     boss: '装甲堡垒「铁砧」',
-    backdrop: new URL('../assets/scenery/jungle.png', import.meta.url).href,
+    backdrop: new URL('../assets/scenery/jungle.webp', import.meta.url).href,
     tint: '#1d3a2a',
     synopsis:
       '黑蝎军团在河谷三桥后筑起装甲堡垒「铁砧」，第一突击营在此全军覆没。霍岩上将命令破晓小队穿过丛林、越过三座埋有炸药的危桥，拆掉铁砧，为装甲部队打开渡河通道。侦察机同时在堡垒附近拍到了创世纪生命的冷藏车队。',
@@ -132,7 +132,7 @@ export const chapters: Chapter[] = [
     area: '卡兰河上游 · 北岭钢铁厂',
     goal: '摧毁巨型机械臂「绞肉机」，追查冷藏车队',
     boss: '巨型机械臂「绞肉机」',
-    backdrop: new URL('../assets/scenery/factory.png', import.meta.url).href,
+    backdrop: new URL('../assets/scenery/factory.webp', import.meta.url).href,
     tint: '#3a2f22',
     synopsis:
       '铁砧废墟中的货运单指向上游早已关闭的北岭钢铁厂。高炉重新点火，传送带与冲压机日夜运转，黑蝎在这里成批制造武器。破晓小队要穿过机关密布的厂区，摧毁装配车间里的巨型机械臂「绞肉机」。',
