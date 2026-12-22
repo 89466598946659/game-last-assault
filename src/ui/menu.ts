@@ -1,0 +1,122 @@
+import type { Run } from '../game/run'
+import { isPlayable, stageAt } from '../stages'
+import { chapters, stageLabel } from '../story'
+import { el, replay, show } from './dom'
+
+// 首页、暂停和结算共用的菜单面板。只操作 DOM，流程由 scene.ts 控制。
+export type PanelState = 'pause' | 'win' | 'lost'
+
+const keys = (...names: string[]) => names.map(n => `<kbd>${n}</kbd>`).join('')
+const hint = (k: string, action: string) => `<i>${k}${action}</i>`
+const help = {
+  solo: {
+    keys: [
+      hint(keys('WASD', '方向键'), '移动 · 瞄准'),
+      hint(keys('J'), '射击'),
+      hint(keys('K'), '跳跃'),
+      hint(keys('↓', '跳'), '下穿'),
+      hint(keys('ESC', '空格'), '暂停'),
+    ].join(''),
+    touch: '左侧移动瞄准　·　右侧跳跃射击　·　下＋跳穿过钢架',
+  },
+  duo: {
+    keys: [
+      hint('<em>1P</em>' + keys('WASD'), '移动'),
+      hint(keys('J'), '射击'),
+      hint(keys('K'), '跳跃'),
+      hint('<em class="p2">2P</em>' + keys('方向键'), '移动'),
+      hint(keys(','), '射击'),
+      hint(keys('.'), '跳跃'),
+      hint(keys('ESC', '空格'), '暂停'),
+    ].join(''),
+    touch: '1P 触屏　·　2P 需外接键盘　方向键移动　, 射击　. 跳跃',
+  },
+}
+const headings = {
+  pause: { title: '暂停行动', subtitle: 'OPERATION PAUSED' },
+  lost: { title: '突击失败', subtitle: 'MISSION FAILED' },
+}
+
+const clock = (seconds: number) =>
+  String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
+const scoreText = (score: number) => String(score).padStart(6, '0')
+const stat = (name: string, en: string, value: string, id = '') =>
+  `<div><dt>${name}<small>${en}</small></dt><dd${id ? ` id="${id}"` : ''}>${value}</dd></div>`
+const tallyId = (i: number) => 'tally' + i
+
+let counting = 0
+export const stopCounting = () => cancelAnimationFrame(counting)
+// 结算时分数从 0 滚动到最终值，只改一段文字，不触发画布重绘。
+function countUp(scores: number[]) {
+  const nodes = scores.map((_, i) => document.getElementById(tallyId(i))!)
+  stopCounting()
+  const begin = performance.now()
+  const frame = (now: number) => {
+    const t = Math.min(1, (now - begin) / 900)
+    nodes.forEach((node, i) => {
+      node.textContent = scoreText(Math.round(scores[i] * (1 - (1 - t) ** 3)))
+    })
+    if (t < 1) counting = requestAnimationFrame(frame)
+  }
+  counting = requestAnimationFrame(frame)
+}
+
+// 切换菜单状态并重新播放面板入场动画。
+function enter(state: 'title' | PanelState) {
+  const menu = el('menu')
+  menu.dataset.state = state
+  replay(menu, 'enter')
+}
+const setHeading = (title: string, subtitle: string, start: string) => {
+  el('title').textContent = title
+  el('sub').textContent = subtitle
+  el('start').querySelector('b')!.textContent = start
+}
+
+export function showHelp(duo: boolean) {
+  el('solo').setAttribute('aria-pressed', String(!duo))
+  el('duo').setAttribute('aria-pressed', String(duo))
+  const text = duo ? help.duo : help.solo
+  el('help').querySelector('span')!.innerHTML = text.keys
+  el('help').querySelector('b')!.textContent = text.touch
+}
+export function openTitle() {
+  enter('title')
+  setHeading('绝境突击', 'LAST ASSAULT', '进行游戏')
+  show(false, 'home', 'stats', 'skip-scene', 'pad', 'pause')
+  show(true, 'modes', 'brief', 'archive', 'menu', 'help')
+}
+export function openPanel(state: PanelState, g: Run) {
+  const won = state === 'win'
+  const duo = g.players.length === 2
+  const chapter = chapters[g.stage - 1]
+  const { title, subtitle } = won ? stageAt(g.stage).debrief : headings[state]
+  enter(state)
+  setHeading(
+    title,
+    subtitle,
+    state === 'pause' ? '继续突击' : won && isPlayable(g.stage + 1) ? '下一关' : '重玩本关',
+  )
+  el('label').innerHTML = `<b>${stageLabel(chapter.stage)}</b><i></i>${chapter.name}`
+  setConfirm(false)
+  show(false, 'modes', 'brief', 'archive', 'skip-scene', 'pad', 'pause')
+  show(true, 'home', 'stats', 'menu', 'help')
+  const progress = Math.round(Math.min(1, g.progress) * 100) + '%'
+  const lives = g.players.reduce((sum, p) => sum + p.lives, 0)
+  el('stats').innerHTML = [
+    ...g.players.map((p, i) => stat(duo ? i + 1 + 'P 得分' : '得分', 'SCORE', scoreText(p.score), tallyId(i))),
+    stat('用时', 'TIME', clock(g.time)),
+    stat('击毁', 'KILLS', String(g.kills)),
+    won ? stat('剩余命数', 'LIVES', String(lives)) : stat('推进', 'PROGRESS', progress),
+  ].join('')
+  if (state !== 'pause' && !matchMedia('(prefers-reduced-motion: reduce)').matches) countUp(g.players.map(p => p.score))
+}
+// 暂停中的一局无法恢复，返回首页前先提示。
+export function setConfirm(on: boolean) {
+  el('home').textContent = on ? '确认返回？\n本局进度不保留' : '返回首页'
+  el('home').classList.toggle('confirm', on)
+}
+export function setToggle(id: 'sound' | 'music', name: string, on: boolean) {
+  el(id).textContent = name + (on ? ' 开' : ' 关')
+  el(id).setAttribute('aria-pressed', String(on))
+}

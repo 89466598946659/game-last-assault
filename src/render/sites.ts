@@ -1,0 +1,120 @@
+import { W, H } from '../game/constants'
+import type { Run } from '../game/run'
+import { box, picture, texture, type Pen } from './art'
+
+export const frontline = picture(new URL('../../assets/scenery/frontline.webp', import.meta.url))
+// 各关共用的场景摆件，新关卡可直接按名称复用。裁切框为原图坐标。
+const parts = {
+  carrier: [12, 65, 494, 252],
+  nest: [518, 1, 480, 317],
+  truck: [1023, 76, 505, 243],
+  checkpoint: [0, 330, 535, 337],
+  tower: [612, 330, 310, 344],
+  furnace: [1022, 342, 503, 326],
+  line: [6, 732, 535, 265],
+  cold: [564, 701, 432, 296],
+  station: [1009, 679, 516, 333],
+}
+export type Site = readonly [part: keyof typeof parts, x: number, bottom: number, width: number]
+
+function haze(color: string) {
+  return texture(40, 40, c => {
+    const light = c.createRadialGradient(20, 20, 0, 20, 20, 20)
+    light.addColorStop(0, color)
+    light.addColorStop(1, 'transparent')
+    c.fillStyle = light
+    c.fillRect(0, 0, 40, 40)
+  })
+}
+const smoke = haze('#161c23ec')
+export const mist = haze('#d0eaffac')
+const fire = haze('#ff731afa')
+export function plume(c: Pen, x: number, y: number, time: number, size: number, cold = false) {
+  c.save()
+  const opacity = c.globalAlpha
+  for (let i = 0; i < 10; i++) {
+    const t = (time * (cold ? 0.43 : 0.76) + i / 10) % 1
+    const w = size * (0.44 + 1.7 * t)
+    c.globalAlpha = opacity * (1 - t)
+    c.drawImage(
+      cold ? mist : smoke,
+      x - w / 2 + size * (t * 0.64 + Math.sin(5 * i + time * 4) * 0.16),
+      y - size * t * 1.8 - w / 2,
+      w,
+      w,
+    )
+  }
+  c.restore()
+}
+
+// 燃烧破口锚定在受损部件上，随机体移动；仅按模拟时间播放。
+export function breach(c: Pen, x: number, y: number, t: number, r: number) {
+  c.save()
+  c.translate(x, y)
+  c.fillStyle = '#151413e6'
+  c.strokeStyle = '#9c7351'
+  c.lineWidth = 0.65
+  c.beginPath()
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8,
+      d = r * (i % 2 ? 0.6 : 1.1 + 0.22 * Math.sin(i * 7))
+    c.lineTo(d * Math.cos(a), d * Math.sin(a) * 0.77)
+  }
+  c.closePath()
+  c.fill()
+  c.stroke()
+  plume(c, 0, -2, t, r * 2.6)
+  c.drawImage(fire, -r, -r * 1.4, r * 2, r * 2)
+  for (let i = 0; i < 6; i++) {
+    const age = (t * 1.8 + i / 6) % 1
+    const h = r * (0.45 + Math.sin(i * 3 + t * 12) * 0.17)
+    box(c, Math.sin(i * 8 + t * 3) * r * 0.44, -age * r * 1.4, 1.45, h * (1 - age), i % 2 ? '#ff7924' : '#ffda72')
+  }
+  c.restore()
+}
+
+// 静态摆件及其附带的火光、烟雾和探照灯。
+export function drawSites(c: Pen, g: Run, sites: readonly Site[], opacity: number) {
+  const t = g.time
+  c.save()
+  for (const [name, x, y, w] of sites) {
+    const [sx, sy, sw, sh] = parts[name],
+      h = (w * sh) / sw
+    if (x + w < g.cam - 36 || x > g.cam + W + 36 || y < g.camY - 8 || y - h > g.camY + H + 12) continue
+    c.globalAlpha = opacity
+    c.drawImage(frontline, sx, sy, sw, sh, x, y - h + 1, w, h)
+    if (name === 'line') {
+      for (let i = 0; i < 8; i++) {
+        const phase = (t * 2 + i / 8) % 1
+        if (Math.sin(t * 2 + x) < 0.3) continue
+        const dx = phase * (i - 4) * 6
+        box(c, x + w * 0.47 + dx, y - h * 0.43 + phase * phase * 31 - 13 * phase, 1, 1.8, '#ffd689')
+      }
+    }
+    if (name === 'carrier') {
+      plume(c, x + w * 0.55, y - h * 0.41, t + x, 26)
+      c.drawImage(fire, x + w * 0.55 - 11, y - h * 0.41 - 12, 22, 22 + 4 * Math.sin(t * 13))
+    }
+    if (name === 'cold') plume(c, x + w * 0.77, y - 5, t + x, 26, true)
+    if (name === 'furnace') c.drawImage(fire, x + w * 0.67 - 55, y - 74, 110, 105 + 9 * Math.sin(t * 7))
+    if (name === 'tower') {
+      const bx = x + w * 0.9,
+        by = y - h * 0.74
+      c.save()
+      c.translate(bx, by)
+      c.rotate(0.35 + Math.sin(t * 0.75) * 0.26)
+      const beam = c.createLinearGradient(0, 0, 154, 0)
+      beam.addColorStop(0, '#fff2af66')
+      beam.addColorStop(1, '#fff2af00')
+      c.fillStyle = beam
+      c.beginPath()
+      c.moveTo(0, -2)
+      c.lineTo(154, -26)
+      c.lineTo(154, 26)
+      c.lineTo(0, 2)
+      c.fill()
+      c.restore()
+    }
+  }
+  c.restore()
+}

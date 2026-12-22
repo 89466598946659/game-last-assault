@@ -1,0 +1,347 @@
+import { GuardKind } from '../game/units'
+import { drawFlash } from './effects'
+import { picture, texture, type Pen } from './art'
+
+// 各兵种独立图集。裁切框、脚底锚点和枪口使用原图坐标，同一兵种可跨关卡复用。
+type Frame = [
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+  pivot: number,
+  muzzleX: number,
+  muzzleY: number,
+]
+type Actor = { image: HTMLImageElement; frames: Frame[]; size: number }
+const patrol: Actor = {
+  image: picture(new URL('../../assets/actors/patrol.png', import.meta.url)),
+  size: 0.091,
+  frames: [
+    [100, 0, 370, 406, 193, 352, 76],
+    [500, 0, 780, 406, 600, 764, 85],
+    [920, 0, 1195, 312, 1010, 1182, 80],
+    [36, 425, 393, 813, 194, 374, 525],
+    [510, 425, 790, 814, 597, 777, 527],
+    [885, 425, 1200, 819, 1023, 1188, 526],
+    [40, 836, 400, 1236, 194, 373, 948],
+    [510, 836, 800, 1238, 598, 777, 947],
+    [885, 836, 1200, 1239, 1023, 1187, 947],
+  ],
+}
+const kneelingPatrol: Actor = {
+  image: picture(new URL('../../assets/actors/patrol-kneel.png', import.meta.url)),
+  size: 0.023,
+  frames: [[32, 72, 1228, 1186, 515, 1218, 482]],
+}
+const kneelingDown: Actor = {
+  image: picture(new URL('../../assets/actors/patrol-kneel-down.webp', import.meta.url)),
+  size: 0.023,
+  frames: [[32, 136, 1216, 1192, 515, 1201, 872]],
+}
+const runner: Actor = {
+  image: picture(new URL('../../assets/actors/runner.png', import.meta.url)),
+  size: 0.086,
+  frames: [
+    [50, 0, 380, 418, 201, 369, 70],
+    [450, 0, 790, 418, 600, 777, 81],
+    [880, 0, 1240, 355, 1030, 1229, 80],
+    [22, 425, 420, 821, 205, 409, 528],
+    [484, 425, 830, 812, 615, 822, 529],
+    [893, 425, 1245, 823, 1040, 1235, 528],
+    [22, 838, 430, 1236, 205, 402, 945],
+    [475, 838, 830, 1238, 616, 818, 945],
+    [891, 838, 1244, 1243, 1040, 1230, 945],
+  ],
+}
+const hero: Actor = {
+  image: picture(new URL('../../assets/actors/hero.png', import.meta.url)),
+  size: 0.092,
+  frames: [
+    [110, 0, 370, 411, 188, 360, 71],
+    [380, 272, 870, 409, 625, 862, 350],
+    [920, 0, 1235, 326, 1020, 1224, 80],
+    [8, 418, 403, 815, 196, 389, 519],
+    [510, 418, 815, 816, 610, 803, 524],
+    [887, 418, 1235, 816, 1038, 1222, 520],
+    [8, 833, 412, 1239, 196, 395, 943],
+    [514, 833, 817, 1243, 610, 807, 945],
+    [885, 833, 1236, 1246, 1038, 1223, 943],
+  ],
+}
+const aim: Actor = {
+  image: picture(new URL('../../assets/actors/aim.png', import.meta.url)),
+  size: 0.074,
+  frames: [
+    [205, 0, 440, 660, 316, 374, 7],
+    [645, 85, 1140, 645, 876, 1124, 102],
+    [165, 692, 466, 1176, 312, 335, 1168],
+    [660, 692, 1145, 1148, 868, 1120, 950],
+  ],
+}
+const partnerBody: Actor = {
+  image: picture(new URL('../../assets/actors/partner.png', import.meta.url)),
+  size: 0.092,
+  frames: [
+    [98, 0, 370, 412, 182, 357, 77],
+    [380, 270, 875, 412, 625, 865, 351],
+    [925, 0, 1240, 326, 1020, 1226, 85],
+    [4, 422, 400, 818, 186, 379, 524],
+    [510, 422, 815, 820, 602, 801, 529],
+    [885, 422, 1240, 820, 1038, 1228, 526],
+    [4, 834, 410, 1239, 193, 386, 947],
+    [510, 834, 815, 1244, 607, 800, 953],
+    [880, 834, 1240, 1244, 1032, 1228, 948],
+  ],
+}
+const partnerAim: Actor = {
+  image: picture(new URL('../../assets/actors/partner-aim.png', import.meta.url)),
+  size: 0.074,
+  frames: [
+    [170, 0, 440, 662, 316, 374, 7],
+    [645, 85, 1140, 643, 876, 1124, 102],
+    [160, 670, 466, 1176, 312, 335, 1168],
+    [660, 675, 1145, 1145, 868, 1120, 950],
+  ],
+}
+// 斜射跑动图集：上排斜上、下排斜下，各四个步态。静止和腾空仍用瞄准图集。
+const heroRun: Actor = {
+  image: picture(new URL('../../assets/actors/hero-diagonal.webp', import.meta.url)),
+  size: 0.092,
+  frames: [
+    // 两排的第 1、3 帧分别是枪套腿后蹬、前伸。
+    [20, 0, 440, 439, 219, 401, 16],
+    [560, 0, 840, 441, 641, 825, 16],
+    [890, 0, 1315, 436, 1084, 1266, 19],
+    [1360, 0, 1720, 441, 1519, 1705, 16],
+    [20, 452, 445, 869, 220, 406, 650],
+    [560, 452, 840, 874, 639, 825, 659],
+    [890, 452, 1315, 868, 1080, 1269, 665],
+    [1360, 452, 1720, 875, 1517, 1707, 665],
+  ],
+}
+const partnerRun: Actor = {
+  image: picture(new URL('../../assets/actors/partner-diagonal.webp', import.meta.url)),
+  size: 0.09,
+  frames: [
+    [20, 0, 420, 443, 204, 394, 13],
+    [550, 0, 852, 444, 648, 837, 14],
+    [900, 0, 1304, 437, 1094, 1280, 11],
+    [1380, 0, 1740, 443, 1532, 1721, 11],
+    [15, 455, 425, 881, 200, 381, 650],
+    [550, 455, 846, 882, 642, 820, 652],
+    [895, 455, 1305, 876, 1087, 1266, 651],
+    [1380, 455, 1730, 879, 1528, 1710, 652],
+  ],
+}
+export const actors = [hero, patrol, kneelingPatrol, kneelingDown, runner, aim, partnerBody, partnerAim, heroRun, partnerRun].map((a) => a.image)
+// 只处理缓存中的布料色域，避免改变皮肤、枪械和透明遮罩。
+function uniform(ctx: Pen, partner: boolean) {
+  const pixels = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height)
+  const d = pixels.data
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2]
+    if (partner) {
+      // 红布的绿、蓝分量接近。偏橙的肤色不参与换色。
+      const red = r - Math.max(g, b)
+      if (red <= 0) continue
+      const weight = Math.min(1, Math.max(0, 2 - 5 * (g - b) / red))
+      d[i] = r + red * 0.25 * weight
+      d[i + 1] = g + red * 0.98 * weight
+      d[i + 2] = b * (1 - 0.55 * weight)
+    } else {
+      const tint = Math.min(g, b) - r
+      if (tint <= 0) continue
+      d[i] = r * 0.75
+      d[i + 1] = g - tint * 0.25
+      d[i + 2] = b + tint * 1.9
+    }
+  }
+  ctx.putImageData(pixels, 0, 0)
+}
+
+const portraits = new Map<boolean, HTMLCanvasElement>()
+export function portrait(c: Pen, x: number, y: number, partner: boolean) {
+  let icon = portraits.get(partner)
+  if (!icon) {
+    icon = texture(16, 16, (ctx) => {
+      if (partner) ctx.drawImage(partnerBody.image, 108, 0, 116, 116, 0, 0, 16, 16)
+      else ctx.drawImage(hero.image, 145, 0, 105, 104, 0, 0, 16, 16)
+      uniform(ctx, partner)
+    })
+    portraits.set(partner, icon)
+  }
+  c.drawImage(icon, x, y, 16, 16)
+}
+
+// 剧情页与图谱用的半身像：取站立帧的头肩部分，换色规则与战场一致。
+export function bust(partner: boolean, size = 256) {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingQuality = 'high'
+  ctx.filter = 'brightness(1.18) saturate(1.2)'
+  if (partner) ctx.drawImage(partnerBody.image, 100, 0, 176, 176, 0, 4, size, size)
+  else ctx.drawImage(hero.image, 118, 0, 176, 176, 0, 4, size, size)
+  ctx.filter = 'none'
+  uniform(ctx, partner)
+  return canvas
+}
+
+const sprites = new WeakMap<Frame, Map<string, HTMLCanvasElement>>()
+export type Pose = {
+  aimDown?: boolean
+  kind?: GuardKind
+  time: number
+  step?: number
+  air?: number
+  low?: boolean
+  partner?: boolean
+  hit?: boolean
+  kick?: number
+  landing?: number
+}
+// 按姿势选出兵种图集和帧：趴下、空中、跑动、站立；玩家斜向或向上瞄准时换用瞄准图集。
+function framing(angle: number, p: Pose): [Actor, number] {
+  if (p.kind === GuardKind.kneel) return [p.aimDown ? kneelingDown : kneelingPatrol, 0]
+  let actor = p.kind === GuardKind.runner ? runner : p.kind === GuardKind.patrol ? patrol : p.partner ? partnerBody : hero
+  let frame = p.low ? 1 : p.air !== undefined ? 2 : p.step !== undefined ? 3 + (Math.floor(p.step * 0.65) % 6) : 0
+  if (p.kind && p.kick && p.air === undefined) frame = 1
+  if (!p.kind && !p.low && Math.abs(angle) > 0.5) {
+    if (p.step !== undefined && p.air === undefined && Math.abs(angle) < 1.2) {
+      // 与六帧平跑保持相同的跨步周期。
+      const phase = Math.floor(p.step * 0.65 * 4 / 6) % 4
+      return [p.partner ? partnerRun : heroRun, (angle > 0 ? 4 : 0) + phase]
+    }
+    actor = p.partner ? partnerAim : aim
+    frame = (angle > 0 ? 2 : 0) + (Math.abs(angle) < 1.2 ? 1 : 0)
+  }
+  return [actor, frame]
+}
+// 两张蹲射图的枪管分别向下约 11° 和 42°。
+function barrelAngle(p: Pose, angle: number) {
+  if (p.kind === GuardKind.kneel) return p.aimDown ? 0.74 : 0.19
+  return p.kind ? 0 : angle
+}
+// 当前姿势下枪口的世界坐标，子弹从这里射出，与 soldier 画出的枪口火光重合。
+// 注意：子弹出生点必须用这里的枪口坐标，不能用角色中心或 aimY 估算，否则弹道和枪口会错位。
+// 调用时传入的姿势要和绘制时完全一致（玩家统一用 Player.pose），换帧或换图集后枪口会跟着变。
+export function muzzle(x: number, y: number, dir: number, angle: number, p: Pose) {
+  const [actor, frame] = framing(angle, p)
+  const [, , , b, pivot, mx, my] = actor.frames[frame]
+  const s = actor.size
+  return {
+    x: x + dir * ((mx - pivot) * s - (p.kick ?? 0) * 0.8),
+    y: y + (p.landing ? 0.6 : 0) + (my - b) * s,
+  }
+}
+// 受击遮罩按两倍逻辑分辨率缓存，避免细枪管在缩小时消失。
+const maskScale = 2
+const masks = new WeakMap<Frame, { width: number; height: number; solid: Uint8Array }>()
+function mask(actor: Actor, frame: Frame) {
+  let m = masks.get(frame)
+  if (!m) {
+    const [l, t, r, b] = frame
+    const size = actor.size * maskScale
+    const width = Math.ceil((r - l) * size),
+      height = Math.ceil((b - t) * size)
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+    // 按实际绘制比例缩小，避免取整拉伸和低质量采样漏掉细枪管。
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(actor.image, l, t, r - l, b - t, 0, 0, (r - l) * size, (b - t) * size)
+    const data = ctx.getImageData(0, 0, width, height).data
+    const solid = new Uint8Array(width * height)
+    for (let i = 0; i < solid.length; i++) solid[i] = data[i * 4 + 3] > 128 ? 1 : 0
+    m = { width, height, solid }
+    masks.set(frame, m)
+  }
+  return m
+}
+// 半径为 radius 的圆（世界坐标 px, py）是否碰到当前姿势画出的人物像素。
+// 受击判定用它而不是固定矩形：跑动时两腿张开、趴下时身体前后伸展，矩形都会漏判或误判。
+// 坐标换算与 soldier 的绘制变换一一对应，改绘制偏移时这里要同步。
+// 枪管不算身体：从枪口沿枪管往回 gunLength 像素、半宽 gunHalf 的长条内不判定。
+// 枪管长度按图集量得约 8 像素；站立、趴下、跑跳时枪管水平，瞄准图集沿瞄准角度。
+const gunLength = 8,
+  gunHalf = 2.5
+export function touches(x: number, y: number, dir: number, angle: number, p: Pose, px: number, py: number, radius: number) {
+  const [actor, index] = framing(angle, p)
+  const frame = actor.frames[index]
+  const [l, t, , b, pivot, mx, my] = frame
+  const s = actor.size
+  const { width, height, solid } = mask(actor, frame)
+  // 换算到人物本地坐标（脚底为原点、面朝右），与 soldier 的绘制变换一致。
+  const lx = (px - x) * dir + (p.kick ?? 0) * 0.8
+  const ly = py - y - (p.landing ? 0.6 : 0)
+  const gx = (mx - pivot) * s,
+    gy = (my - b) * s
+  const barrel = barrelAngle(p, angle)
+  const cos = Math.cos(barrel),
+    sin = Math.sin(barrel)
+  for (let dy = -radius; dy <= radius; dy++)
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (dx * dx + dy * dy > radius * radius) continue
+      const qx = lx + dx,
+        qy = ly + dy
+      const along = (gx - qx) * cos + (gy - qy) * sin
+      const across = Math.abs((gx - qx) * sin - (gy - qy) * cos)
+      if (along >= -1 && along <= gunLength && across <= gunHalf) continue
+      const i = Math.floor((qx - (l - pivot) * s) * maskScale),
+        j = Math.floor((qy - (t - b) * s) * maskScale)
+      if (i >= 0 && j >= 0 && i < width && j < height && solid[j * width + i]) return true
+    }
+  return false
+}
+export function soldier(c: Pen, x: number, y: number, dir: number, angle: number, p: Pose) {
+  const [actor, frame] = framing(angle, p)
+  const moving = p.step !== undefined
+  const [l, t, r, b, pivot, mx, my] = actor.frames[frame]
+  const s = actor.size
+  c.save()
+  c.translate(x, y)
+  c.scale(dir, 1)
+  if (p.air === undefined) {
+    c.fillStyle = '#07131588'
+    c.beginPath()
+    c.ellipse(0, 0, p.low ? 20 : 10, 1.7, 0, 0, Math.PI * 2)
+    c.fill()
+  }
+  const breath = moving || p.air !== undefined || p.low ? 0 : Math.sin(p.time * 3) * 0.32
+  c.translate(-(p.kick ?? 0) * 0.8, p.landing ? 0.6 : 0)
+  // 封面三倍放大站姿，按原图精度单独缓存。
+  const zoom = !p.kind && frame === 0 && Math.abs(c.getTransform().a) > 5 ? 3 : 1
+  const variant = zoom + (p.hit ? 'hit' : 'normal')
+  const pose = actor.frames[frame]
+  let variants = sprites.get(pose)
+  if (!variants) {
+    variants = new Map()
+    sprites.set(pose, variants)
+  }
+  const margin = p.kind ? 0 : 4
+  const width = (r - l) * s + margin * 2
+  const height = (b - t) * s + margin * 2
+  let sprite = variants.get(variant)
+  if (!sprite) {
+    sprite = texture(width * zoom, height * zoom, (ctx) => {
+      ctx.scale(zoom, zoom)
+      if (!p.kind) {
+        ctx.shadowColor = '#ffdd9c99'
+        ctx.shadowBlur = 5
+      }
+      if (p.hit) ctx.filter = 'brightness(2.5)'
+      else if (!p.kind) ctx.filter = 'brightness(1.24) saturate(1.23)'
+      ctx.drawImage(actor.image, l, t, r - l, b - t, margin, margin, (r - l) * s, (b - t) * s)
+    })
+    if (!p.kind) uniform(sprite.getContext('2d')!, !!p.partner)
+    variants.set(variant, sprite)
+  }
+  c.drawImage(sprite, (l - pivot) * s - margin, (t - b) * s + breath - margin, width, height - breath)
+  if ((p.kick ?? 0) > 0.53) {
+    c.translate((mx - pivot) * s, (my - b) * s)
+    c.rotate(barrelAngle(p, angle))
+    drawFlash(c, p.kind ? 'enemy' : p.partner ? 'partner' : 'hero', 10 + (p.kick ?? 0) * 6)
+  }
+  c.restore()
+}

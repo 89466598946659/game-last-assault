@@ -1,0 +1,205 @@
+import { H, W, collapseDelay } from '../game/constants'
+import { barrelWidth, revealAt } from '../game/geometry'
+import { RouteRun } from '../game/route'
+import type { Run } from '../game/run'
+import { GuardKind } from '../game/units'
+import { Gun, bulletRadius, enemyBulletRadius } from '../game/weapons'
+import { stageAt } from '../stages'
+import type { StageDef } from '../stages/types'
+import { soldier } from './actors'
+import { drawAftermath } from './aftermath'
+import { box, cover, type Pen } from './art'
+import { drawBlast, ember, laserBeam, projectile } from './effects'
+import { drawHud, drawIncoming, drawTag } from './hud'
+import { drawDrone, drawTurret } from './machines'
+import { drawBarrel, drawSupply, drawTransport } from './props'
+import { danger, teamColors } from './theme'
+
+// 每帧绘制：公共单位在这里按层次画，各关独有的部分由 StageDef 的绘制方法完成。
+const enemyShot = projectile(teamColors.enemy.shot, enemyBulletRadius, true)
+export const playerShots = (color: string) => ({
+  B: projectile(color, bulletRadius.B),
+  M: projectile(color, bulletRadius.M),
+  S: projectile(color, bulletRadius.S),
+  L: laserBeam(color),
+})
+const blue = playerShots(teamColors.hero.shot)
+const gold = playerShots(teamColors.partner.shot)
+const sparkColors = { water: '#c6f8ff', dust: '#c8a563', hit: '#ffdf92' }
+// 战后演出盖住整个画面所需的时间，此后不再画战场。
+const revealFade = 0.34
+
+// 首页封面，只画人物。
+export function drawTitle(c: Pen, g: Run) {
+  c.save()
+  c.drawImage(cover, 0, 0, W, H)
+  c.scale(3, 3)
+  if (g.players.length === 2) {
+    soldier(c, 139, 78, 1, -0.28, { time: g.time + 1, partner: true })
+    soldier(c, 111, 78, -1, -0.1, { time: g.time })
+  } else soldier(c, 121, 78, 1, -0.15, { time: g.time })
+  c.restore()
+}
+
+// frozen 是暂停与结算的定格画面，不画 HUD（由菜单面板展示数据）。
+export function drawFrame(c: Pen, g: Run, view: 'play' | 'frozen') {
+  const stage = stageAt(g.stage)
+  if (g.finale < revealAt + revealFade) {
+    stage.background(c, g)
+    drawBattle(c, g, stage)
+    if (view === 'play' && !g.finale) {
+      drawHurtEdge(c, g)
+      drawHud(c, g, stage.hud)
+    }
+  }
+  if (g.finale >= revealAt) drawAftermath(c, g, stage.debrief)
+}
+
+function drawBattle(c: Pen, g: Run, stage: StageDef) {
+  const cam = g.cam
+  c.save()
+  const shake = g.shake > 0 && g.finale === 0 ? Math.ceil(g.shake * 9) : 0
+  c.translate(-cam + Math.round(Math.sin(g.time * 109) * shake), -g.camY + Math.round(Math.sin(g.time * 83) * shake))
+  stage.scenery(c, g)
+  drawPlatforms(c, g, stage)
+  stage.machinery?.(c, g)
+  if (g instanceof RouteRun && !g.inFort && g.reinforcementWait <= 1) {
+    // 屏幕边缘的双箭头朝向来兵的冲锋方向。
+    const dir = g.reinforcementDir
+    drawIncoming(c, cam + (dir > 0 ? 6 : W - 6), dir, g.time)
+  }
+  drawUnits(c, g)
+  if (g instanceof RouteRun && g.flight) {
+    const { x, y, age, cargo } = g.flight
+    drawTransport(c, x, y, age, cargo)
+  }
+  if (stage.showsSupplies?.(g) ?? true) drawSupplies(c, g)
+  stage.boss?.(c, g)
+  drawGuards(c, g)
+  drawPlayers(c, g)
+  drawBlasts(c, g)
+  drawBullets(c, g)
+  stage.foreground?.(c, g)
+  c.restore()
+}
+
+function drawPlatforms(c: Pen, g: Run, stage: StageDef) {
+  for (const p of g.platforms) {
+    if (p.x > g.cam + W || p.x + p.w < g.cam || p.timer >= collapseDelay) continue
+    if (p.y < g.camY - 50 || p.y > g.camY + H) continue
+    stage.platform(c, p, g)
+    if (p.timer > 0 && Math.floor(p.timer * 14) % 2) box(c, p.x, p.y, p.w, 4, danger)
+  }
+}
+function drawUnits(c: Pen, g: Run) {
+  const { cam } = g
+  for (const barrel of g.barrels) {
+    if (!barrel.active || barrel.x < cam - barrelWidth / 2 || barrel.x > cam + W + barrelWidth / 2) continue
+    drawBarrel(c, barrel.x, barrel.y)
+  }
+  for (const t of g.turrets) {
+    if (t.life <= 0 || t.x < cam - 26 || t.x > cam + W + 26) continue
+    drawTurret(c, t)
+  }
+  for (const d of g.drones) {
+    if (d.life <= 0 || d.x < cam - 26 || d.x > cam + W + 26) continue
+    drawDrone(c, d, g.time)
+  }
+}
+function drawSupplies(c: Pen, g: Run) {
+  const { cam } = g
+  const bob = Math.sin(g.time * 4) * 3
+  for (const p of g.items) {
+    if (p.y < g.camY - 20 || p.y > g.camY + H + 20 || p.taken || p.x < cam - 13 || p.x > cam + W + 13) continue
+    // 只有预置补给浮动，空投始终按实际位置绘制。
+    const y = p.vy === undefined ? p.y + bob : p.y
+    drawSupply(c, p.x, y, p.gun)
+  }
+}
+function drawGuards(c: Pen, g: Run) {
+  const { cam } = g
+  for (const e of g.enemies)
+    if (e.life > 0 && e.y >= g.camY && e.y < g.camY + H + 45 && e.x >= cam - 10 && e.x <= cam + 495) {
+      const target = g.target(e.x)
+      // 行走时面朝行走方向，背对目标时枪口放平；准备开火时转身瞄准目标。
+      const toward = Math.sign(target.x - e.x) || 1
+      const walking = e.kind !== GuardKind.kneel && e.wait > 0.5
+      const dir = e.runDir || (walking || e.kind === GuardKind.kneel ? e.face : toward)
+      soldier(
+        c,
+        e.x,
+        e.y,
+        dir,
+        dir !== toward || (e.runDir && walking) ? 0 : Math.atan2(target.aimY - e.y + 18, Math.abs(target.x - e.x)),
+        {
+          kind: e.kind,
+          aimDown: e.aimDown,
+          time: g.time,
+          step: walking ? e.travel : undefined,
+          air: e.vy || undefined,
+          kick: e.kick,
+        },
+      )
+    }
+}
+function drawPlayers(c: Pen, g: Run) {
+  const coop = g.players.length === 2
+  g.players.forEach(p => {
+    if (!p.active) return
+    c.save()
+    if (p.protection > 0 && Math.floor(g.time * 14) % 2) c.globalAlpha = 0.78
+    // 姿势与枪口、受击判定共用 Player.pose，避免画的和算的不是同一帧。
+    soldier(c, p.x, p.y, p.dir, p.angle, p.pose(g.time))
+    c.restore()
+    if (coop) drawTag(c, p.x, p.y - (p.low ? 20 : 42), p.partner)
+  })
+}
+function drawBlasts(c: Pen, g: Run) {
+  const { cam } = g
+  for (const b of g.blasts) {
+    if (b.x + b.size / 2 < cam || b.x - b.size / 2 > cam + W) continue
+    drawBlast(c, b.x, b.y, b.size, b.progress)
+  }
+  for (const p of g.sparks) {
+    if (p.x < cam - 5 || p.x > cam + W + 5) continue
+    if (!p.kind) {
+      const r = Math.min(4, p.life * 16)
+      c.drawImage(ember, p.x - r, p.y - r, 2 * r, 2 * r)
+      continue
+    }
+    c.fillStyle = sparkColors[p.kind]
+    c.beginPath()
+    c.ellipse(p.x, p.y, p.kind === 'dust' ? 1 : 1.8, 0.6, Math.atan2(p.vy, p.vx), 0, Math.PI * 2)
+    c.fill()
+  }
+}
+// 弹芯在爆炸烟尘前绘制，避免敌弹被遮住。
+function drawBullets(c: Pen, g: Run) {
+  for (const b of g.bullets) {
+    // 刚出膛、还在枪口火光范围内的玩家子弹先不画，看起来像从火光里飞出来。
+    if (!b.enemy && Math.hypot(b.x - b.ox, b.y - b.oy) < 12) continue
+    if (b.enemy) {
+      c.drawImage(enemyShot, b.x - 8, b.y - 8, 16, 16)
+      continue
+    }
+    const palette = b.partner ? gold : blue
+    if (b.gun === Gun.laser) {
+      const length = Math.min(42, Math.hypot(b.x - b.ox, b.y - b.oy))
+      c.save()
+      c.translate(b.x, b.y)
+      c.rotate(Math.atan2(b.vy, b.vx))
+      c.drawImage(palette.L, -length, -5, length, 10)
+      c.restore()
+    } else c.drawImage(palette[b.gun], b.x - 8, b.y - 8, 16, 16)
+  }
+}
+// 受击一侧的屏幕边缘泛红。
+function drawHurtEdge(c: Pen, g: Run) {
+  if (g.hurt <= 0) return
+  const edge = g.hurtX < W / 2 ? 0 : W
+  const tint = c.createLinearGradient(edge, 0, edge === 0 ? 78 : W - 78, 0)
+  tint.addColorStop(0, `rgba(245,57,30,${g.hurt * 2.2})`)
+  tint.addColorStop(1, '#df2d1400')
+  c.fillStyle = tint
+  c.fillRect(0, 0, W, H)
+}

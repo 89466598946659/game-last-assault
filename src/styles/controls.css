@@ -1,0 +1,195 @@
+/* ───── 右上角设置 ───── */
+#options {
+  position: absolute;
+  top: 2cqw;
+  right: 2cqw;
+  display: flex;
+  gap: 0.5cqw;
+}
+#options button {
+  display: grid;
+  place-items: center;
+  grid-auto-flow: column;
+  gap: 0.6cqw;
+  min-width: 3.8cqw;
+  height: 3.6cqw;
+  padding: 0 1cqw;
+  font-size: 1.3cqw;
+  letter-spacing: 0.1cqw;
+  color: var(--ink);
+  border: 1px solid var(--edge);
+}
+#options button:hover {
+  border-color: var(--edge-hover);
+}
+#options [aria-pressed]::before {
+  content: '';
+  width: 0.55cqw;
+  height: 0.55cqw;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 0.6cqw var(--amber);
+}
+#options [aria-pressed='false'] {
+  color: var(--muted);
+}
+#options [aria-pressed='false']::before {
+  background: #3a3f40;
+  box-shadow: none;
+}
+#pause i {
+  width: 1.1cqw;
+  height: 1.3cqw;
+  border-left: 0.36cqw solid var(--ink);
+  border-right: 0.36cqw solid var(--ink);
+}
+#full i {
+  width: 1.4cqw;
+  height: 1.4cqw;
+  --c: var(--ink);
+  background:
+    linear-gradient(var(--c) 0 0) top left / 0.5cqw 0.16cqw,
+    linear-gradient(var(--c) 0 0) top left / 0.16cqw 0.5cqw,
+    linear-gradient(var(--c) 0 0) top right / 0.5cqw 0.16cqw,
+    linear-gradient(var(--c) 0 0) top right / 0.16cqw 0.5cqw,
+    linear-gradient(var(--c) 0 0) bottom left / 0.5cqw 0.16cqw,
+    linear-gradient(var(--c) 0 0) bottom left / 0.16cqw 0.5cqw,
+    linear-gradient(var(--c) 0 0) bottom right / 0.5cqw 0.16cqw,
+    linear-gradient(var(--c) 0 0) bottom right / 0.16cqw 0.5cqw;
+  background-repeat: no-repeat;
+}
+
+/* ───── 操作提示 ───── */
+#help {
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  padding: 1.45cqw 7.5cqw;
+  border-top: 1px solid #dbd5af38;
+  background: linear-gradient(#141a16cb, #050907ef);
+  font-size: 1.2cqw;
+  color: var(--sand);
+  text-shadow: var(--text-shadow);
+}
+#help[hidden] {
+  display: none;
+}
+#help span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6cqw 2cqw;
+}
+#help i {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45cqw;
+  font-style: normal;
+}
+#help em {
+  margin-right: 0.2cqw;
+  font: 700 1.3cqw var(--digits);
+  font-style: normal;
+  color: var(--hero);
+}
+#help em.p2 {
+  color: var(--partner);
+}
+#menu:is([data-state='win'], [data-state='lost']) ~ #help {
+  display: none;
+}
+
+/* ───── 触屏 ───── */
+#pad,
+#help b {
+  display: none;
+}
+@media (pointer: coarse), (hover: none) {
+  #help b {
+    display: block;
+    font-weight: 500;
+    font-size: 1.65cqw;
+  }
+  #help span {
+    display: none;
+  }
+  #pad:not([hidden]) {
+    display: block;
+  }
+  #options button {
+    min-width: 6cqw;
+    height: 5.4cqw;
+    font-size: 1.75cqw;
+  }
+  :is(#start, #story-go, #codex-close) kbd {
+    display: none;
+  }
+  #pad > * {
+    box-shadow: var(--bevel), 0 0.4cqw #0008;
+    position: absolute;
+    bottom: 3%;
+    border-radius: 50%;
+    color: var(--ink);
+    background: radial-gradient(circle at 50% 35%, #1a262bb0, #05090bb0);
+    border: 0.25cqw solid #f1ead870;
+    font-size: 3cqw;
+  }
+  #stick {
+    left: 3%;
+    width: 17%;
+    aspect-ratio: 1;
+    background: radial-gradient(circle, #05090ba6 50%, #f1ead829 51%);
+  }
+  #stick i {
+    position: absolute;
+    inset: 29%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 35%, #f1ead8dd, #a59d8acc);
+  }
+  #jump {
+    right: 15%;
+    width: 10%;
+    aspect-ratio: 1;
+  }
+  #fire {
+    right: 2%;
+    width: 12%;
+    bottom: 10%;
+    aspect-ratio: 1;
+    background: radial-gradient(circle at 50% 35%, #d98a26c0, #8a4a12b0);
+    border-color: #f3b85aa0;
+  }
+}
+@media (orientation: portrait) and (pointer: coarse) {
+  #game {
+    overflow: visible;
+  }
+  /* 画面在竖屏中垂直居中，按键放在画面下方 32vw 处。 */
+  #pad > * {
+    bottom: calc(50dvh - 60.125vw) !important;
+    scale: 1.45;
+  }
+  #stick {
+    left: 10%;
+  }
+  #fire {
+    right: 8%;
+  }
+  #jump {
+    right: 28%;
+  }
+}
+@media (pointer: coarse) and (min-aspect-ratio: 2/1) {
+  #game {
+    overflow: visible;
+  }
+  #stick {
+    left: -4%;
+  }
+  #fire {
+    right: -4%;
+  }
+  #jump {
+    right: 9%;
+  }
+}

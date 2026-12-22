@@ -1,4 +1,4 @@
-// 七关剧情、人物与阵营。剧情页和图谱共用这一份数据，后续关卡只需补充 backdrop 和关卡本身。
+// 七关剧情、人物与阵营。剧情页和图谱共用这一份数据，后续关卡只需补充 backdrop，关卡本身登记在 stages/index.ts。
 
 // 说话人。player 固定指 1P 陆锋，单双人模式下都是主角。
 export type Speaker = 'narrator' | 'general' | 'intel' | 'hero' | 'partner' | 'voss' | 'klein'
@@ -21,8 +21,6 @@ export type Chapter = {
   // 剧情页背景，取即将进入的关卡画面。尚未制作的关卡没有背景，用 tint 渐变代替。
   backdrop?: string
   tint: string
-  // 已有可玩关卡。
-  ready: boolean
   synopsis: string
   lines: Line[]
 }
@@ -107,7 +105,6 @@ export const chapters: Chapter[] = [
     boss: '装甲堡垒「铁砧」',
     backdrop: new URL('../assets/scenery/jungle.png', import.meta.url).href,
     tint: '#1d3a2a',
-    ready: true,
     synopsis:
       '黑蝎军团在河谷三桥后筑起装甲堡垒「铁砧」，第一突击营在此全军覆没。霍岩上将命令破晓小队穿过丛林、越过三座埋有炸药的危桥，拆掉铁砧，为装甲部队打开渡河通道。侦察机同时在堡垒附近拍到了创世纪生命的冷藏车队。',
     lines: [
@@ -137,7 +134,6 @@ export const chapters: Chapter[] = [
     boss: '巨型机械臂「绞肉机」',
     backdrop: new URL('../assets/scenery/factory.png', import.meta.url).href,
     tint: '#3a2f22',
-    ready: true,
     synopsis:
       '铁砧废墟中的货运单指向上游早已关闭的北岭钢铁厂。高炉重新点火，传送带与冲压机日夜运转，黑蝎在这里成批制造武器。破晓小队要穿过机关密布的厂区，摧毁装配车间里的巨型机械臂「绞肉机」。',
     lines: [
@@ -162,7 +158,6 @@ export const chapters: Chapter[] = [
     boss: '武装飞行器「夜枭」',
     backdrop: new URL('../assets/scenery/canyon.webp', import.meta.url).href,
     tint: '#1f3540',
-    ready: true,
     synopsis:
       '钢铁厂的冷库已被清空，只剩印着「ORIGIN」的低温罐空壳。航运日志指向峡谷顶端的鹰巢机场，跑道已被封锁，最后一批低温罐被转装到护航机「夜枭」上。破晓小队必须攀上瀑布，在它飞出峡谷前将其拦截。',
     lines: [
@@ -187,7 +182,6 @@ export const chapters: Chapter[] = [
     goal: '击倒「巨像」，打通医院撤离通道',
     boss: '变异巨人「巨像」',
     tint: '#3a2426',
-    ready: false,
     synopsis:
       '夜枭坠毁时，几只破裂的低温罐顺着河水漂到了下游的港口城市新塔城。原种在城中爆发，市民接连变异，黑蝎指挥链中断。市中心的变异巨人「巨像」堵住了医院唯一的撤离通道。',
     lines: [
@@ -212,7 +206,6 @@ export const chapters: Chapter[] = [
     goal: '突破暴雪防线，摧毁重型战车「猛犸」',
     boss: '重型战车「猛犸」',
     tint: '#25384a',
-    ready: false,
     synopsis:
       '巨人倒下时，人们从它残破的军服上认出了黑蝎司令沃斯的肩章。他留下的录音揭开真相：创世纪把黑蝎当成了实验品，真正的源头在北方冰原。破晓小队冒着暴雪潜入早已「关闭」的永冬基地，正面迎上重型战车「猛犸」。',
     lines: [
@@ -235,7 +228,6 @@ export const chapters: Chapter[] = [
     goal: '闯过激光陷阱，消灭寄生母体',
     boss: '寄生母体',
     tint: '#1d3a38',
-    ready: false,
     synopsis:
       '猛犸的残骸下是一道通往冰层深处的升降井。克莱恩博士通过实验室广播承认原种并非人造，而是被她唤醒的远古生命。最高指挥部批准对基地实施核打击，但核爆会把孢子掀进大气层。霍岩为破晓小队争取到三小时深入实验区，必须先击败守在底层入口的寄生母体。',
     lines: [
@@ -259,7 +251,6 @@ export const chapters: Chapter[] = [
     goal: '连续决战，摧毁最终进化体',
     boss: '最终进化体「伊芙」',
     tint: '#3b1f33',
-    ready: false,
     synopsis:
       '寄生母体倒下，通往巢穴的通道打开。墙壁在呼吸，地面在跳动，这里已是原种的身体。克莱恩博士与原种融为一体，化身最终进化体「伊芙」。核弹落地前，破晓小队要一口气击穿它的每一次进化。',
     lines: [
@@ -274,7 +265,10 @@ export const chapters: Chapter[] = [
   },
 ]
 
-export const stageLabel = (stage: number) => 'STAGE ' + String(stage).padStart(2, '0')
+export const stageNumber = (stage: number) => String(stage).padStart(2, '0')
+export const stageLabel = (stage: number) => 'STAGE ' + stageNumber(stage)
+// 开场提示。HUD 按「编号 / 名称」的格式识别并显示成大号关卡卡片。
+export const openingNotice = (stage: number) => `${stageNumber(stage)}  /  ${chapters[stage - 1].name}`
 const numerals = ['零', '一', '二', '三', '四', '五', '六', '七']
 export const stageName = (stage: number) => `第${numerals[stage] ?? stage}关`
 // 按人数筛出要播放的台词。

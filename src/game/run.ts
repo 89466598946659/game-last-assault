@@ -1,0 +1,634 @@
+import * as sfx from '../audio'
+import { read, type Input } from '../input'
+import { muzzle, touches } from '../render/actors'
+import {
+  W,
+  collapseDelay,
+  epsilon,
+  gravity,
+  jumpSpeed,
+  livesPerStage,
+  pickupPoints,
+  respawnDelay,
+  spawnProtection,
+  wadeSpeed,
+  walkSpeed,
+  waterSurface,
+  waterY,
+} from './constants'
+import { sinkDuration, sinkStart, turretPivot, turretReach } from './geometry'
+import { SOLID, STEEL, BRIDGE, type Platform } from './layout'
+import { Player } from './player'
+import { GuardKind, bossBars, droneSpec, guardSpec, hitFlash, turretSpec, type Guard, drone, turret } from './units'
+import {
+  Gun,
+  Supply,
+  baseBulletSpeed,
+  boostedBulletSpeed,
+  diagonalAngle,
+  enemyBulletPace,
+  enemyBulletRadius,
+  focusedSpread,
+  followUps,
+  spread,
+  weapons,
+} from './weapons'
+
+export type Bullet = {
+  damage: number
+  x: number
+  y: number
+  vx: number
+  vy: number
+  enemy: boolean
+  partner: boolean
+  gun: Gun
+  passed?: boolean
+  // 出生点（枪口），draw.ts 据此把刚出膛的子弹藏在枪口火光里。
+  ox: number
+  oy: number
+}
+type SparkKind = 'dust' | 'hit' | 'water'
+type Particle = { x: number; y: number; vx: number; vy: number; life: number; kind?: SparkKind }
+type Item = { x: number; y: number; gun: Supply; taken: boolean; vy?: number }
+
+const blastEnd = sinkStart + sinkDuration - 0.25
+const pickupText = (gun: Supply, healed: boolean) =>
+  ({
+    [Supply.rapid]: 'R · 子弹加速',
+    [Supply.spread]: weapons.S.name,
+    [Supply.machine]: weapons.M.name,
+    [Supply.laser]: weapons.L.name,
+    [Supply.medkit]: `${healed ? '奖励 1 条命' : '命数已满'} · +${pickupPoints}`,
+  })[gun]
+
+// 一局游戏的状态与各关共用的规则：移动、射击、拾取、守卫、无人机、炮台和命中。不涉及绘制。
+// step 以固定步长推进，坐标为世界像素。
+// 横版关卡继承 RouteRun，其他玩法直接继承 Run。标为 protected 的方法是各关的扩展点。
+export abstract class Run {
+  readonly players = [new Player()]
+  time = 0
+  cam = 0
+  camY = 0
+  shake = 0
+  hurt = 0
+  hurtX = 0
+  // 击毁的敌方单位数，只用于结算统计。
+  kills = 0
+  message: string
+  notice = 2
+  platforms: Platform[] = []
+  barrels: { x: number; y: number; active: boolean }[] = []
+  drones: ReturnType<typeof drone>[] = []
+  turrets: ReturnType<typeof turret>[] = []
+  enemies: Guard[] = []
+  items: Item[] = []
+  bullets: Bullet[] = []
+  sparks: Particle[] = []
+  blasts: { x: number; y: number; size: number; progress: number }[] = []
+  boss: number
+  bossWait = 1.8
+  volley = 0
+  flash = 0
+  cannonFlash = 0
+  // 首领被击毁后经过的时间。
+  finale = 0
+
+  constructor(
+    readonly stage: number,
+    duo: boolean,
+    openingText: string,
+    readonly barHp: number,
+  ) {
+    this.message = openingText
+    this.boss = bossBars * barHp
+    if (duo) {
+      const partner = new Player(true)
+      partner.x = 108
+      this.players.push(partner)
+    }
+  }
+
+  // ───── 各关必须实现 ─────
+  // 推进进度，0 到 1。
+  abstract get progress(): number
+  // 是否已进入首领战。
+  abstract get inFort(): boolean
+  // 镜头、机关和增援，在玩家移动之后执行。
+  protected abstract advance(dt: number): void
+  // 首领被击毁后的一次爆炸。
+  protected abstract explode(): void
+
+  // ───── 各关按需覆盖 ─────
+  // 水面高度，没有水面的关卡设为 noWater。
+  protected readonly waterline: number = waterY
+  // 子弹在画面内的下边界。
+  protected readonly bulletFloor: number = 255
+  // 玩家可到达的最右端。
+  protected abstract get rightEdge(): number
+  // 首领开火，在守卫和炮台之后执行。
+  protected updateBoss(_dt: number) {}
+  // 打掉一管血时调用。
+  protected onPhaseChange() {}
+  protected engages(_guard: Guard) {
+    return true
+  }
+  // 增援兵的冲锋移动。
+  protected charge(_guard: Guard, _dt: number) {}
+  // 地面推力，如传送带。
+  protected drift(_player: Player) {
+    return 0
+  }
+  protected canDrop(_player: Player) {
+    return true
+  }
+  // 玩家移动后触发的区域提示。
+  protected announce(_player: Player, _previousX: number) {}
+  // 除守卫外会造成接触伤害的单位。
+  protected touchesHazard(_player: Player) {
+    return false
+  }
+  // 玩家子弹按顺序逐类判定，返回 true 表示子弹已消耗。各关在此加入自己的目标。
+  protected hits(b: Bullet, _dt: number): boolean {
+    return this.hitGuard(b)
+  }
+
+  // ───── 查询 ─────
+  get phase() {
+    return Math.min(2, bossBars - Math.ceil(this.boss / this.barHp))
+  }
+  get defeated() {
+    return this.players.every(p => p.lives <= 0)
+  }
+  target(x: number) {
+    const [one, two] = this.players
+    return two?.active && (!one.active || Math.abs(two.x - x) < Math.abs(one.x - x)) ? two : one
+  }
+
+  // ───── 特效与伤害 ─────
+  protected notify(text: string, seconds: number) {
+    this.message = text
+    this.notice = seconds
+  }
+  protected award(bullet: Bullet, points: number) {
+    this.players[Number(bullet.partner)].score += points
+    this.kills++
+  }
+  // 尘土、命中火花和水花。
+  protected debris(x: number, y: number, kind: SparkKind) {
+    for (let i = 0; i < 6; i++)
+      this.sparks.push({
+        x,
+        y,
+        vx: Math.random() * 100 - 50,
+        vy: -30 - Math.random() * 48,
+        life: 0.11 + Math.random() * 0.13,
+        kind,
+      })
+  }
+  // 爆炸火花，n 较大时同时震屏。
+  protected burst(x: number, y: number, n = 14, sound = sfx.explosion) {
+    this.blasts.push({ x, y, size: 16 + n * 1.25, progress: 0 })
+    // 主体由爆炸图集表现，只保留少量受重力影响的余烬。
+    for (let i = 0; i < Math.ceil(n / 3); i++)
+      this.sparks.push({
+        x,
+        y,
+        vx: Math.random() * 144 - 72,
+        vy: Math.random() * 140 - 100,
+        life: 0.1 + Math.random() * 0.4,
+      })
+    sound()
+    if (n >= 30) this.shake = 0.16
+  }
+  protected shoot(
+    x: number,
+    y: number,
+    a: number,
+    speed: number,
+    enemy: boolean,
+    gun: Gun = Gun.rifle,
+    partner = false,
+  ) {
+    if (enemy) speed = Math.min(speed * enemyBulletPace, baseBulletSpeed)
+    this.bullets.push({
+      x,
+      y,
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      enemy,
+      partner,
+      damage: weapons[gun].damage,
+      gun,
+      ox: x,
+      oy: y,
+    })
+  }
+  // 当前这条命也计入剩余数。同一帧后续伤害由复活状态拦截。
+  protected damage(player: Player) {
+    if (!player.active || player.protection > 0) return
+    if (player.floor === this.waterline && player.low) return
+    player.lives--
+    player.spreadRounds = 0
+    player.gun = Gun.rifle
+    player.boosted = false
+    player.respawn = respawnDelay
+    this.shake = 0.19
+    this.hurt = 0.18
+    this.hurtX = player.x - this.cam
+    this.burst(player.x, player.y - 16, 14, sfx.playerDeath)
+  }
+  private redeploy(player: Player) {
+    // 从当前位置上方落回战场。清除上一条命的动作和射击状态。
+    player.y = Math.max(this.camY + 48, player.y - 42)
+    player.vy = player.floor = player.grace = player.buffer = 0
+    player.cooldown = player.kick = player.landing = player.stride = 0
+    player.low = player.moving = false
+    player.angle = 0
+    player.protection = spawnProtection
+  }
+
+  // ───── 主循环 ─────
+  step(dt: number) {
+    // 首领被摧毁后只播放连环爆炸，场景据 finale 计时进入结算。
+    if (this.boss <= 0) {
+      this.collapse(dt)
+      return
+    }
+    this.time += dt
+    this.hurt = Math.max(0, this.hurt - dt)
+    this.shake = Math.max(0, this.shake - dt)
+    this.flash -= dt
+    this.cannonFlash = Math.max(0, this.cannonFlash - dt)
+    this.notice -= dt
+    this.updateBridges(dt)
+    this.updatePlayers(dt)
+    this.advance(dt)
+    this.updateGuards(dt)
+    this.updateDrones(dt)
+    this.updateTurrets(dt)
+    this.updateBoss(dt)
+    this.updateBullets(dt)
+    // 先结算贴身的最后一枪，再判定接触伤害。
+    for (const player of this.players)
+      if (
+        this.boss &&
+        (this.touchesHazard(player) ||
+          this.enemies.some(e => e.life > 0 && Math.abs(player.x - e.x) < 13 && Math.abs(player.y - e.y) < 25))
+      )
+        this.damage(player)
+    // 完成命中和接触判定后再扣保护时间，确保首个模拟步也受保护。
+    for (const p of this.players) {
+      if (p.protection > 0) p.protection = p.protection <= dt + epsilon ? 0 : p.protection - dt
+    }
+    if (!this.boss) this.bullets = []
+    this.updateSparks(dt)
+  }
+  private collapse(dt: number) {
+    for (const p of this.players) {
+      p.kick = 0
+      p.moving = false
+    }
+    this.flash = 0
+    this.finale += dt
+    if (this.finale < blastEnd && Math.floor(this.finale * 7) !== Math.floor((this.finale - dt) * 7)) this.explode()
+    this.updateSparks(dt)
+  }
+  private updateBridges(dt: number) {
+    for (const p of this.platforms) {
+      if (p.timer < 0) continue
+      p.timer += dt
+      if (p.timer >= collapseDelay && p.timer - dt < collapseDelay) this.burst(p.x + 36, p.y, 30)
+    }
+  }
+  private updatePlayers(dt: number) {
+    this.players.forEach((p, i) => {
+      if (!p.lives) return
+      if (p.respawn > 0) {
+        p.respawn -= dt
+        if (p.respawn > epsilon) {
+          // 复活前也读取一次，丢弃这段时间的按键。
+          this.readInput(i)
+          return
+        }
+        p.respawn = 0
+        this.redeploy(p)
+      }
+      this.move(p, this.readInput(i), dt)
+    })
+  }
+  private readInput(index: number) {
+    return read(index, this.players.length === 2)
+  }
+
+  // ───── 敌方单位 ─────
+  private updateGuards(dt: number) {
+    for (const e of this.enemies) {
+      if (!this.engages(e)) continue
+      if (e.life <= 0 || (!e.runDir && (e.x < this.cam - 10 || e.x > this.cam + 495))) continue
+      // 从肩部估算俯角。切换时留出约 4° 的回差，开火后保持姿势直到后坐结束。
+      if (e.kind === GuardKind.kneel && !e.kick) {
+        const target = this.target(e.x)
+        e.face = Math.sign(target.x - e.x) || 1
+        const pitch = Math.atan2(target.aimY - e.y + 20, Math.abs(target.x - e.x))
+        const threshold = e.rooftop ? 0.32 : 0.46
+        e.aimDown = pitch > threshold - (e.aimDown ? 0.07 : 0)
+      }
+      if ((e.rooftop && !this.inFort) || (!e.runDir && e.x > this.cam + 465)) continue
+      e.kick = Math.max(0, e.kick - dt * 10)
+      if (e.runDir) this.charge(e, dt)
+      else if (e.kind === GuardKind.patrol && e.wait > 0.5) {
+        const prev = e.x
+        e.phase += dt * 2.6
+        e.x = e.base + Math.sin(e.phase) * 15
+        e.travel += Math.abs(e.x - prev) / 4
+        // 来回巡逻时转身面朝行走方向，不倒退着走。
+        e.face = Math.sign(e.x - prev) || e.face
+      }
+      e.wait -= dt
+      if (e.wait <= 0) this.fireGuard(e)
+    }
+  }
+  private fireGuard(e: Guard) {
+    e.wait = e.runDir ? Infinity : guardSpec.reload
+    e.kick = 1
+    const target = this.target(e.x)
+    const dir = e.kind === GuardKind.kneel ? e.face : Math.sign(target.x - e.x) || 1
+    const gun = muzzle(e.x, e.y, dir, 0, {
+      aimDown: e.aimDown,
+      kind: e.kind,
+      time: this.time,
+      air: e.vy || undefined,
+      kick: 1,
+    })
+    this.shoot(gun.x, gun.y, Math.atan2(target.aimY - gun.y, target.x - gun.x), guardSpec.shotSpeed, true)
+    sfx.enemyShot()
+  }
+  private updateDrones(dt: number) {
+    for (const d of this.drones) {
+      if (d.life <= 0 || d.base > this.cam + 440 || d.base < this.cam - 35) continue
+      d.x = d.base + Math.sin(this.time * 2) * 28
+      d.y = d.alt + Math.sin(this.time * 3) * 10
+      d.hit -= dt
+      d.wait -= dt
+      if (d.wait <= 0) {
+        const target = this.target(d.x)
+        this.shoot(d.x, d.y, Math.atan2(target.aimY - d.y, target.x - d.x), droneSpec.shotSpeed, true)
+        sfx.droneShot()
+        d.wait = droneSpec.reload
+      }
+    }
+  }
+  private updateTurrets(dt: number) {
+    for (const t of this.turrets) {
+      if (t.life <= 0 || t.x < this.cam || t.x > this.cam + 440) continue
+      t.hit -= dt
+      t.recoil = Math.max(0, t.recoil - dt * 8)
+      // 红灯亮起后锁定弹道，玩家可跳开或趴下。
+      if (t.wait > turretSpec.lock) {
+        const target = this.target(t.x)
+        t.angle = Math.atan2(target.aimY - (t.y - turretPivot), target.x - t.x)
+      }
+      t.wait -= dt
+      if (t.wait <= 0) {
+        const x = t.x + turretReach * Math.cos(t.angle)
+        const y = t.y - turretPivot + turretReach * Math.sin(t.angle)
+        for (const offset of turretSpec.fan) this.shoot(x, y, t.angle + offset, turretSpec.shotSpeed, true)
+        t.wait = turretSpec.reload
+        t.recoil = 1
+        sfx.cannon()
+      }
+    }
+  }
+
+  // ───── 子弹与命中 ─────
+  private updateBullets(dt: number) {
+    this.bullets = this.bullets.filter(b => {
+      if (!this.boss) return false
+      b.x += b.vx * dt
+      b.y += b.vy * dt
+      if (b.x < this.cam || b.x > this.cam + W || b.y < this.camY || b.y > this.camY + this.bulletFloor) return false
+      return b.enemy ? !this.hitPlayer(b) : !this.hits(b, dt)
+    })
+  }
+  private hitPlayer(b: Bullet) {
+    for (const player of this.players) {
+      if (!player.active) continue
+      // 敌弹从玩家头顶或脚下擦过时，每颗只响一次呼啸声。
+      const gap = Math.abs(b.y - player.aimY)
+      if (!b.passed && Math.abs(b.x - player.x) < 3 && gap > 18 && gap < 42) {
+        b.passed = true
+        sfx.whizz()
+      }
+      // 按人物图像像素判定：子弹碰到画出来的人就死，没碰到就不死。
+      if (touches(player.x, player.y, player.dir, player.angle, player.pose(this.time), b.x, b.y, enemyBulletRadius)) {
+        this.damage(player)
+        return true
+      }
+    }
+    return false
+  }
+  // 有生命值的机械单位共用的受击反馈，返回是否击毁。
+  protected strike(unit: { life: number; hit: number }, b: Bullet, points: number) {
+    unit.life -= b.damage
+    unit.hit = hitFlash
+    this.debris(b.x, b.y, 'hit')
+    sfx.impact(true)
+    if (unit.life > 0) return false
+    this.award(b, points)
+    return true
+  }
+  protected hitTurret(b: Bullet) {
+    // 判定框上沿含炮管高度，站立平射（枪口在脚底上方约 31 像素）也能命中。
+    const t = this.turrets.find(t => t.life > 0 && Math.abs(t.x - b.x) <= 15 && b.y >= t.y - 34 && b.y <= t.y)
+    if (!t) return false
+    if (this.strike(t, b, turretSpec.points)) this.burst(t.x, t.y - 15, 32)
+    return true
+  }
+  protected hitDrone(b: Bullet) {
+    const d = this.drones.find(d => d.life > 0 && Math.abs(d.x - b.x) <= 13 && Math.abs(d.y - b.y) <= 8)
+    if (!d) return false
+    if (this.strike(d, b, droneSpec.points)) this.burst(d.x, d.y)
+    return true
+  }
+  protected hitGuard(b: Bullet) {
+    for (const e of this.enemies) {
+      if (e.life <= 0 || b.y > e.y || b.y <= e.y - 38 || Math.abs(e.x - b.x) >= 14) continue
+      const kneeling = e.kind === GuardKind.kneel
+      if (kneeling) {
+        const pose = { kind: e.kind, aimDown: e.aimDown, time: this.time, kick: e.kick }
+        if (!touches(e.x, e.y, e.face, 0, pose, b.x, b.y, 2)) continue
+      } else if (Math.abs(e.x - b.x) >= 9) continue
+      e.life = 0
+      this.award(b, guardSpec.points)
+      sfx.impact(false)
+      this.blasts.push({ x: e.x, y: e.y - (kneeling ? 12 : 17), size: 30, progress: 0 })
+      // 激光贯穿守卫。
+      if (b.gun !== Gun.laser) return true
+    }
+    return false
+  }
+  protected hitBoss(damage: number, x: number, y: number, core = true) {
+    if (core) {
+      this.flash = 0.075
+      sfx.bossHit()
+      sfx.coreHit()
+    } else sfx.impact(true)
+    const bars = Math.ceil(this.boss / this.barHp)
+    this.boss -= damage
+    // 打掉一管血时炸一下，提示进入下一阶段。
+    if (this.boss > 0 && Math.ceil(this.boss / this.barHp) < bars) {
+      this.burst(x, y, 30)
+      this.onPhaseChange()
+    }
+    if (this.boss <= 0) {
+      this.boss = 0
+      for (const e of this.enemies) {
+        if (!e.rooftop || !e.life) continue
+        e.life = 0
+        this.burst(e.x, e.y - 12)
+      }
+      this.burst(x, y, 35)
+      sfx.bossDown()
+    }
+  }
+
+  // ───── 玩家动作 ─────
+  private move(player: Player, input: Input, dt: number) {
+    const previousCooldown = player.cooldown
+    player.cooldown = input.fire ? Math.max(-dt, player.cooldown - dt) : Math.max(0, player.cooldown - dt)
+    player.kick = Math.max(0, player.kick - dt * 10)
+    player.landing = Math.max(0, player.landing - dt)
+    const previousFloor = player.floor
+    this.jump(player, input, dt)
+    player.low = input.y === 1 && !input.x && !!player.floor
+    if (input.x) player.dir = input.x
+    player.angle = player.low || !input.y ? 0 : input.y * (input.x ? diagonalAngle : Math.PI / 2)
+
+    const previousX = player.x
+    this.walk(player, input, dt)
+    if (player.moving && previousFloor) player.stride += Math.abs(player.x - previousX) / 4
+    this.fall(player, previousFloor, dt)
+    this.announce(player, previousX)
+    this.collect(player)
+    if (player.floor === this.waterline) this.notify('↑  跳上河岸', 0.3)
+    else if (player.floor && this.platforms.some(p => p.type === SOLID && p.x === player.x + 5))
+      this.notify('↑  跳上高台', 0.4)
+    this.fire(player, input, previousCooldown, dt)
+  }
+  private jump(player: Player, input: Input, dt: number) {
+    if (input.jump) player.buffer = 0.13
+    player.buffer -= dt
+    if (player.buffer <= 0 || player.grace <= 0) return
+    const drop =
+      this.canDrop(player) &&
+      input.y === 1 &&
+      this.platforms.some(
+        p => p.type === STEEL && player.floor === p.y && player.x >= p.x - 4 && player.x <= p.x + p.w + 4,
+      )
+    // 脚底移到当前钢架下方，下一层仍正常参与碰撞。
+    if (drop) player.y += 1
+    else sfx.jump()
+    player.vy = drop ? 80 : -jumpSpeed
+    player.grace = player.buffer = player.floor = 0
+  }
+  private walk(player: Player, input: Input, dt: number) {
+    const speed = player.floor === this.waterline ? wadeSpeed : walkSpeed
+    const from = player.x
+    player.x = Math.max(
+      this.cam + 10,
+      Math.min(this.rightEdge, player.x + (input.x * speed + this.drift(player)) * dt),
+    )
+    // 实地平台从侧面挡住玩家；钢架平台只在下落时接住脚。
+    for (const p of this.platforms) {
+      if (p.type !== SOLID || player.y <= p.y) continue
+      if (from <= p.x - 5 && player.x > p.x - 5) player.x = p.x - 5
+      if (from >= p.x + p.w + 5 && player.x < p.x + p.w + 5) player.x = p.x + p.w + 5
+    }
+    player.moving = player.x !== from
+  }
+  private fall(player: Player, previousFloor: number, dt: number) {
+    const from = player.y
+    player.vy += gravity * dt
+    player.y += player.vy * dt
+    player.floor = 0
+    player.grace -= dt
+    for (const p of this.platforms) {
+      if (p.timer >= collapseDelay) continue
+      if (player.x < p.x - 4 || player.x > p.x + p.w + 4 || from > p.y || player.y < p.y) continue
+      player.floor = p.y
+      player.y = p.y
+      if (p.type === BRIDGE && p.timer < 0) p.timer = 0
+    }
+    if (player.y >= this.waterline) player.floor = player.y = this.waterline
+    if (!previousFloor && player.floor && player.vy > 100) {
+      const splash = player.floor === this.waterline
+      player.landing = 0.067
+      this.debris(player.x, splash ? waterSurface : player.y - 2, splash ? 'water' : 'dust')
+      sfx.land(splash)
+    }
+    if (player.floor) {
+      player.vy = 0
+      player.grace = 0.09
+    }
+  }
+  private collect(player: Player) {
+    for (const p of this.items) {
+      if (p.taken || p.vy || Math.abs(player.x - p.x) >= 16 || Math.abs(player.y - 15 - p.y) >= 23) continue
+      p.taken = true
+      const medkit = p.gun === Supply.medkit
+      const healed = medkit && player.lives < livesPerStage
+      if (p.gun === Supply.medkit) player.lives = Math.min(livesPerStage, player.lives + 1)
+      else if (p.gun === Supply.rapid) player.boosted = true
+      else player.gun = p.gun
+      player.score += pickupPoints
+      this.notify(pickupText(p.gun, healed), 1.2)
+      sfx.pickup(medkit)
+    }
+  }
+  private fire(player: Player, input: Input, previousCooldown: number, dt: number) {
+    // 激光每次点按都立即重发，只撤掉当前玩家的旧光束。
+    const laser = player.gun === Gun.laser
+    const scatter = player.gun === Gun.spread
+    if (!scatter || !input.fire || input.firePressed) player.spreadRounds = 0
+    // 连射主轮之间交替补 1、2 发。只在跨过半程时触发，补射不重置主轮冷却。
+    const followUp =
+      player.spreadRounds >= 2 &&
+      previousCooldown > player.followUpThreshold &&
+      player.cooldown <= player.followUpThreshold
+    const primary = laser ? input.firePressed : input.fire && player.cooldown <= epsilon
+    if (!primary && !followUp) return
+    if (laser) this.bullets = this.bullets.filter(b => b.gun !== Gun.laser || b.partner !== player.partner)
+    player.kick = 1
+    // 子弹从当前姿势的枪口射出（kick 已置 1，与本帧绘制的开火姿势一致）。
+    const gun = muzzle(player.x, player.y, player.dir, player.angle, player.pose(this.time))
+    const a = player.dir > 0 ? player.angle : Math.PI - player.angle
+    const spec = weapons[player.gun]
+    const interval = player.boosted ? spec.boostedInterval : spec.interval
+    let fan = [0]
+    if (followUp) fan = followUps[player.spreadRounds % 2]
+    else if (scatter) {
+      fan = player.spreadRounds === 0 ? spread : focusedSpread
+      player.spreadRounds++
+      // 按本轮开火时的间隔确定补射点，中途拾取 R 不改变本轮节奏。
+      player.followUpThreshold = interval / 2 + epsilon
+    }
+    const speed = player.boosted ? boostedBulletSpeed : baseBulletSpeed
+    for (const d of fan) this.shoot(gun.x, gun.y, a + d, speed, false, player.gun, player.partner)
+    if (!followUp) player.cooldown = interval + (player.cooldown > -dt ? player.cooldown : 0)
+    sfx.gunshot(player.gun, interval)
+  }
+  private updateSparks(dt: number) {
+    this.blasts = this.blasts.filter(b => {
+      b.progress += dt / (b.size < 40 ? 0.36 : 0.6)
+      return b.progress < 1
+    })
+    this.sparks = this.sparks.filter(p => {
+      p.life -= dt
+      p.vy += 260 * dt
+      p.x += p.vx * dt
+      p.y += p.vy * dt
+      return p.life > 0
+    })
+  }
+}

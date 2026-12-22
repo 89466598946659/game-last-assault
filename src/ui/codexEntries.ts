@@ -1,0 +1,446 @@
+import { livesPerStage, pickupPoints } from '../game/constants'
+import {
+  GuardKind,
+  bossBarHp,
+  bossBars,
+  bossPoints,
+  crawlerSpec,
+  droneSpec,
+  guardSpec,
+  maxReinforcements,
+  raiderSpec,
+  turretSpec,
+} from '../game/units'
+import { Gun, Supply, baseBulletSpeed, boostedBulletSpeed, spread, weapons } from '../game/weapons'
+import { muzzle, soldier, type Pose } from '../render/actors'
+import type { Pen } from '../render/art'
+import { playerShots } from '../render/draw'
+import { drawDrone, drawFort, drawTurret } from '../render/machines'
+import { drawBarrel, drawPlatform, drawSupply, drawTransport } from '../render/props'
+import { teamColors } from '../render/theme'
+import { isPlayable } from '../stages'
+import { drawOwl, drawRaider } from '../stages/canyon/art'
+import { raiderSpawns } from '../stages/canyon/layout'
+import { jungleLayout } from '../stages/jungle/layout'
+import { drawCrawler, grinder } from '../stages/mill/art'
+import { crawlerStarts } from '../stages/mill/layout'
+import {
+  chapters,
+  characters,
+  epilogue,
+  factions,
+  prologue,
+  stageLabel,
+  stageName,
+  stageNumber,
+  type Line,
+  type Speaker,
+} from '../story'
+import { avatar } from './portraits'
+
+// 作战图谱的条目：武器、敌军、首领、物资、人物和完整剧情。数值栏直接取自战斗常量，不在这里重复填写。
+export type Entry = {
+  name: string
+  en: string
+  tag: string
+  art: () => HTMLElement
+  stats?: [string, string][]
+  text: string
+  tips?: string[]
+  // 尚未开放的条目，tag 显示锁定原因。
+  locked?: boolean
+  more?: () => HTMLElement[]
+}
+type Section = { key: string; name: string; en: string; entries: Entry[] }
+
+// 插图按逻辑坐标绘制，画布按 resolution 倍放大，和战场共用同一套绘制函数。
+function scene(w: number, h: number, paint: (c: Pen) => void, resolution = 6) {
+  const canvas = document.createElement('canvas')
+  canvas.width = w * resolution
+  canvas.height = h * resolution
+  const c = canvas.getContext('2d')!
+  c.imageSmoothingQuality = 'high'
+  c.scale(resolution, resolution)
+  paint(c)
+  const frame = document.createElement('div')
+  frame.className = 'art'
+  frame.style.aspectRatio = `${w} / ${h}`
+  frame.append(canvas)
+  return frame
+}
+
+const shots = playerShots(teamColors.hero.shot)
+// 主角站立开火，按各武器的弹道画出几发子弹。只示意弹形与扇面，不画拖尾。
+function firing(gun: Gun | typeof Supply.rapid) {
+  return () =>
+    scene(150, 64, c => {
+      const pose: Pose = { time: 0, kick: 1 }
+      soldier(c, 18, 58, 1, 0, pose)
+      const m = muzzle(18, 58, 1, 0, pose)
+      const dot = (image: HTMLCanvasElement, d: number, angle = 0) =>
+        c.drawImage(image, m.x + d * Math.cos(angle) - 8, m.y + d * Math.sin(angle) - 8, 16, 16)
+      if (gun === Gun.rifle) for (const d of [22, 50, 78, 106]) dot(shots.B, d)
+      if (gun === Supply.rapid) for (const d of [22, 56, 90, 124]) dot(shots.B, d)
+      if (gun === Gun.machine) for (const d of [20, 38, 56, 74, 92, 110]) dot(shots.M, d)
+      if (gun === Gun.spread) for (const a of spread) for (const d of [30, 62, 94]) dot(shots.S, d, a)
+      if (gun === Gun.laser)
+        for (const d of [64, 124]) c.drawImage(shots.L, m.x + d - 42, m.y - 5, 42, 10)
+    })
+}
+const enemy = (kind: GuardKind, extra: Partial<Pose> = {}) => () =>
+  scene(56, 50, c => soldier(c, 30, 46, -1, 0, { kind, time: 0, ...extra }))
+// 未开放的首领用剪影占位。
+function silhouette(tint: string, mark = '?') {
+  return () => {
+    const frame = document.createElement('div')
+    frame.className = 'art locked'
+    frame.style.setProperty('--tint', tint)
+    frame.innerHTML = `<span>${mark}</span>`
+    return frame
+  }
+}
+function portrait(who: Speaker) {
+  return () => {
+    const frame = document.createElement('div')
+    frame.className = 'art person'
+    frame.append(avatar(who))
+    return frame
+  }
+}
+// 章节卡片用关卡背景；尚未制作的关卡用色调渐变代替。
+function cover(backdrop: string | undefined, tint: string, label: string) {
+  return () => {
+    const frame = document.createElement('div')
+    frame.className = 'art cover'
+    frame.style.setProperty('--tint', tint)
+    if (backdrop) frame.style.backgroundImage = `url("${backdrop}")`
+    frame.innerHTML = `<span>${label}</span>`
+    return frame
+  }
+}
+
+function transcript(lines: Line[]) {
+  const box = document.createElement('div')
+  box.className = 'transcript'
+  for (const line of lines) {
+    const row = document.createElement('p')
+    row.dataset.who = line.who
+    const who = characters[line.who]
+    const tag = line.only ? `<i>${line.only === 'duo' ? '双人' : '单人'}</i>` : ''
+    row.innerHTML = `<b>${who.name}${tag}</b><span${line.record ? ' class="record"' : ''}>${line.text}</span>`
+    box.append(row)
+  }
+  return box
+}
+function heading(text: string) {
+  const h = document.createElement('h4')
+  h.textContent = text
+  return h
+}
+
+// 数值的显示格式。
+const secs = (n: number, digits?: number) => `${digits === undefined ? n : n.toFixed(digits)} 秒`
+const every = (n: number) => `每 ${n} 秒`
+const bars = (hp: number) => `${bossBars} 管 × ${hp}`
+const speed = String(baseBulletSpeed)
+// 第一关的布防数量。
+const { patrols, rooftop = [], drops, flights = [] } = jungleLayout
+const outpost = {
+  patrols: patrols.filter(([, , post]) => !post).length,
+  marksmen: patrols.filter(([, , post]) => post).length,
+  rooftop: rooftop.length,
+  crates: drops.filter(([, , gun]) => gun !== Supply.medkit).length,
+  ammoFlights: flights.filter(f => f.gun !== Supply.medkit).length,
+  medFlights: flights.filter(f => f.gun === Supply.medkit).length,
+}
+
+// 未开放关卡的首领。关卡登记后自动移除剪影，届时在 bosses 分类补上正式条目。
+const futureBosses: [stage: number, name: string, en: string, text: string][] = [
+  [4, '巨像', 'COLOSSUS', '在新塔城市中心游荡的变异巨人，残破的身躯上还挂着军服碎片。'],
+  [5, '猛犸', 'MAMMOTH', '在永冬基地外围巡逻的重型战车，冰原上最坚硬的移动堡垒。'],
+  [6, '寄生母体', 'BROOD MOTHER', '守在地下实验室底层入口的寄生生命体，培养舱里的怪物都由它孕育。'],
+  [7, '伊芙', 'EVE', '原种与克莱恩博士融合后的最终进化体，每被打退一次都会变得更强。'],
+]
+
+export const sections: Section[] = [
+  {
+    key: 'weapons',
+    name: '武器',
+    en: 'WEAPONS',
+    entries: [
+      {
+        name: '突击步枪',
+        en: 'B · ASSAULT RIFLE',
+        tag: '初始武器',
+        art: firing(Gun.rifle),
+        stats: [['单发伤害', String(weapons.B.damage)], ['连发间隔', secs(weapons.B.interval)], ['弹速', speed], ['弹丸', '小号圆弹']],
+        text: '破晓小队的制式步枪。按住射击键自动连发，八个方向都能瞄准。阵亡复活后会恢复为这把枪。',
+        tips: ['斜上、斜下的弹道与水平线夹角 40°，适合打高台守卫和无人机。', '地面按住下可以趴射，空中按下可以俯射。'],
+      },
+      {
+        name: '速射机枪',
+        en: 'M · MACHINE GUN',
+        tag: '武器箱 M',
+        art: firing(Gun.machine),
+        stats: [['单发伤害', String(weapons.M.damage)], ['连发间隔', secs(weapons.M.interval)], ['弹速', speed], ['弹丸', '大号圆弹']],
+        text: '射速最快的武器，大号弹丸的伤害是步枪的两倍。按住不放就是一道火线，正面压制和打堡垒核心都很可靠。',
+        tips: ['拾取 R 后连发间隔延长到 0.10 秒，弹速提高到 360。'],
+      },
+      {
+        name: '散射枪',
+        en: 'S · SPREAD GUN',
+        tag: '武器箱 S',
+        art: firing(Gun.spread),
+        stats: [['单发伤害', String(weapons.S.damage)], ['点射', `${spread.length} 发扇面`], ['按住', `${every(weapons.S.interval)} 3 发`], ['弹速', speed]],
+        text: '点射一次打出 6 发大角度扇面，上下两路敌人都能照顾到。按住后收束成 3 发窄扇面，两轮之间交替补射 1 发或 2 发，补射正好穿过主弹道的空隙。',
+        tips: ['贴近目标时多发同时命中，爆发伤害最高。'],
+      },
+      {
+        name: '激光枪',
+        en: 'L · LASER',
+        tag: '武器箱 L',
+        art: firing(Gun.laser),
+        stats: [['单发伤害', String(weapons.L.damage)], ['特性', '贯穿守卫'], ['射击', '点按发射'], ['弹速', speed]],
+        text: '发射一道能贯穿守卫的光束，单发伤害最高。按住不会连射：每次点按都会撤掉自己的上一束激光，从当前枪口沿新方向重新发射，不影响队友。',
+        tips: ['固定炮台只要 2 发激光。点得越快，输出越高。'],
+      },
+      {
+        name: '高速弹',
+        en: 'R · RAPID ROUNDS',
+        tag: '强化 R',
+        art: firing(Supply.rapid),
+        stats: [['弹速', `${speed} → ${boostedBulletSpeed}`], ['B 连发', secs(weapons.B.boostedInterval, 2)], ['M 连发', secs(weapons.M.boostedInterval, 2)], ['S 每轮', secs(weapons.S.boostedInterval, 2)]],
+        text: '不是新武器，而是给当前武器换装的高速弹药。子弹飞得更快、更早命中，连发间隔略微延长。换枪时保留，重复拾取不叠加，阵亡后失效。',
+      },
+    ],
+  },
+  {
+    key: 'enemies',
+    name: '敌军',
+    en: 'HOSTILES',
+    entries: [
+      {
+        name: '巡逻兵',
+        en: 'PATROL',
+        tag: '黑蝎步兵',
+        art: enemy(GuardKind.patrol),
+        stats: [['耐久', '一枪击倒'], ['分值', String(guardSpec.points)], ['第一关', `${outpost.patrols} 名`]],
+        text: '黑蝎军团最常见的步兵，在固定区域来回巡逻，行走时面朝前进方向。一旦停下转身对准你，就是要开火了。碰到他们的身体同样会损失一条命。',
+        tips: ['敌弹是带深色描边的红色圆点，比你的子弹慢，看准了可以跳过去。'],
+      },
+      {
+        name: '突击增援兵',
+        en: 'RUNNER',
+        tag: '黑蝎步兵',
+        art: enemy(GuardKind.runner, { step: 4 }),
+        stats: [['耐久', '一枪击倒'], ['分值', String(guardSpec.points)], ['同屏', `最多 ${maxReinforcements} 名`]],
+        text: '开局约 4 秒后开始从屏幕边缘冲进战场。推进时从前方来，停下时改为左右交替包抄，途中最多停下射击一次。进入堡垒战后增援撤离。',
+        tips: ['屏幕边缘闪烁的箭头提示来袭方向，提前转身或起跳。'],
+      },
+      {
+        name: '蹲射兵',
+        en: 'MARKSMAN',
+        tag: '黑蝎步兵',
+        art: enemy(GuardKind.kneel),
+        stats: [['耐久', '一枪击倒'], ['分值', String(guardSpec.points)], ['第一关', `高台 ${outpost.marksmen} 名 · 堡垒 ${outpost.rooftop} 名`]],
+        text: '单膝跪地守在高台和堡垒顶部，会根据你的位置切换平射与俯射。堡垒顶上的两名交替开火。',
+        tips: ['用斜上射击把他们逐个打下来。'],
+      },
+      {
+        name: '侦察无人机',
+        en: 'DRONE',
+        tag: '黑蝎机械',
+        art: () => scene(56, 34, c => drawDrone(c, { x: 28, y: 18, hit: 0, wait: 1 }, 0.1)),
+        stats: [['生命', String(droneSpec.life)], ['分值', String(droneSpec.points)], ['开火', every(droneSpec.reload)], ['第一关', `${jungleLayout.drones.length} 架`]],
+        text: '在空中画着 8 字巡航。开火前机腹亮起红灯，随后朝你所在的方向射出一发子弹。',
+        tips: ['斜射或起跳射击都能打到。步枪 4 发、机枪 2 发即可击落。'],
+      },
+      {
+        name: '索降突击兵',
+        en: 'RAPPELLER',
+        tag: '第三关 · 黑蝎山地部队',
+        art: () => scene(48, 68, c => drawRaider(c, 24, 64, -1, 0, 0, 0)),
+        stats: [['生命', String(raiderSpec.life)], ['分值', String(raiderSpec.points)], ['第三关', `${raiderSpawns.length} 名`]],
+        text: '沿黑索从上方降入峡谷，悬停在岩台旁朝最近的队员连射两发。',
+        tips: ['趁敌人还在下降时向上射击。两枪之间只有短暂间隔，保持移动。'],
+      },
+      {
+        name: '履带巡检机',
+        en: 'CRAWLER',
+        tag: '第二关 · 黑蝎机械',
+        art: () => scene(46, 30, c => drawCrawler(c, 23, 26, 0, 0)),
+        stats: [['生命', String(crawlerSpec.life)], ['分值', String(crawlerSpec.points)], ['第二关', `${crawlerStarts.length} 台`]],
+        text: '被改装成冲撞武器的低矮巡检机。红灯闪烁后沿生产线向左冲刺，撞上台阶就会报废。',
+        tips: ['站射会越过机身。趴下用步枪打三发，或跳过它。'],
+      },
+      {
+        name: '固定炮台',
+        en: 'TURRET',
+        tag: '黑蝎机械',
+        art: () => scene(56, 40, c => drawTurret(c, { x: 30, y: 38, angle: Math.PI * 1.08, recoil: 0, hit: 0, wait: 2 })),
+        stats: [['生命', String(turretSpec.life)], ['分值', String(turretSpec.points)], ['开火', `${every(turretSpec.reload)} · ${turretSpec.fan.length} 发扇形`], ['第一关', `${jungleLayout.turrets.length} 座`]],
+        text: '炮管持续转向瞄准你。炮口红灯亮起时方向锁定，0.6 秒后发射三发扇形炮弹。',
+        tips: ['步枪 6 发或激光 2 发即可摧毁。看到红灯就换位置。'],
+      },
+    ],
+  },
+  {
+    key: 'bosses',
+    name: '首领',
+    en: 'BOSSES',
+    entries: [
+      {
+        name: '铁砧',
+        en: 'IRON ANVIL',
+        tag: '第一关 · 装甲堡垒',
+        art: () =>
+          scene(120, 184, c => drawFort(c, 0, 182, { cannonFlash: 0, finale: 0, flash: 0, bossWait: 1, volley: 0 }), 4),
+        stats: [['血量', bars(bossBarHp.fort)], ['分值', String(bossPoints)], ['弱点', '中央红色核心'], ['护卫', `顶部蹲射兵 ${outpost.rooftop} 名`]],
+        text: '封锁河谷三桥的装甲堡垒。上下两门炮交替开火，炮口红光就是攻击预告。外壳免疫所有武器，包括激光，只有命中中央红色核心才会扣血。第二阶段下炮改为双发，最后一管血时双炮会同时亮灯并齐射。',
+        tips: ['堡垒前最后一块平台与核心等高，站在上面平射就能打中核心。', '先用斜上射击清掉顶部守卫，再专心打核心。'],
+      },
+      {
+        name: '绞肉机',
+        en: 'THE GRINDER',
+        tag: '第二关 · 巨型机械臂',
+        art: () => scene(250, 220, c => {
+          c.translate(130, 2)
+          grinder(c, 0, { armX: -69, armFrom: -69, armAge: 0.96, flash: 0, finale: 0 })
+        }, 4),
+        stats: [['血量', bars(bossBarHp.grinder)], ['通关奖励', String(bossPoints)], ['弱点', '机座红色核心']],
+        text: '北岭钢铁厂的装配机械臂。红光锁定落点后重砸，冲击波沿地面向两侧扩散。第二阶段会重新锁定再砸一次。最后一管血时，第一锤会沿地面横推。',
+        tips: ['红光标出落点，黄箭头标出横推方向。往反方向撤，再跳过冲击波。'],
+      },
+      {
+        name: '夜枭',
+        en: 'NIGHT OWL',
+        tag: '第三关 · 武装飞行器',
+        art: () => scene(190, 78, c => drawOwl(c, 95, 50, 0, 1, 0)),
+        stats: [['单人', bars(bossBarHp.owl.solo)], ['双人', bars(bossBarHp.owl.duo)], ['通关奖励', String(bossPoints)], ['弱点', '机腹红色核心']],
+        text: '鹰巢机场的跑道被封锁后，黑蝎将最后一批低温罐装上了这架垂直起降的护航机。双炮亮灯后开火。左发动机起火后会间歇俯冲，双侧起火后每轮都俯冲齐射。',
+        tips: ['追到机身下方向上射击，红色核心受到双倍伤害。红圈锁定后立即横移，避开扇形齐射。'],
+      },
+      ...futureBosses.filter(([stage]) => !isPlayable(stage)).map(([stage, name, en, text]): Entry => ({
+        name,
+        en,
+        tag: stageName(stage) + ' · 未开放',
+        art: silhouette(chapters[stage - 1].tint),
+        text,
+        locked: true,
+      })),
+    ],
+  },
+  {
+    key: 'supplies',
+    name: '物资',
+    en: 'SUPPLIES',
+    entries: [
+      {
+        name: '武器箱',
+        en: 'WEAPON CASE',
+        tag: '预置补给',
+        art: () => scene(116, 28, c => (['S', 'M', 'L', 'R'] as const).forEach((g, i) => drawSupply(c, 16 + i * 28, 14, g))),
+        stats: [['种类', 'S · M · L · R'], ['分值', String(pickupPoints)], ['第一关', `${outpost.crates} 个`]],
+        text: '战场上预置的弹药箱会上下浮动，碰到就能拾取。印着哪个字母就换成哪种武器，R 则为当前武器换装高速弹。换枪保留到阵亡为止。',
+      },
+      {
+        name: '鹈鹕空投',
+        en: 'PELICAN AIRDROP',
+        tag: '友军支援',
+        art: () => scene(130, 62, c => drawTransport(c, 64, 50, 0.35, 'M')),
+        stats: [['第一关', `弹药 ${outpost.ammoFlights} 次 · 医疗 ${outpost.medFlights} 次`], ['分值', String(pickupPoints)]],
+        text: '友方双旋翼运输机「鹈鹕」会飞过战线，机腹下吊着补给箱。射中吊箱后，物资垂直落到最先碰到的平台、桥面、地面或水面上，落稳后保持静止。',
+      },
+      {
+        name: '医疗包',
+        en: 'MEDKIT',
+        tag: '补命',
+        art: () => scene(36, 28, c => drawSupply(c, 18, 14, 'H')),
+        stats: [['效果', '命数 +1'], ['上限', `${livesPerStage} 条命`], ['分值', String(pickupPoints)]],
+        text: '绿色医疗包能补回一条命。命数已满 30 条时只加分。第一关三座桥的上方各有一只。',
+      },
+      {
+        name: '红色油桶',
+        en: 'FUEL BARREL',
+        tag: '战场设施',
+        art: () => scene(36, 40, c => drawBarrel(c, 18, 38)),
+        stats: [['效果', '爆炸清除附近守卫'], ['误伤', '不伤玩家'], ['第一关', `${jungleLayout.fuel.length} 个`]],
+        text: '走低路时射击红色油桶，爆炸会炸死附近的守卫，击毁分归引爆者。爆炸不会伤到自己人。',
+      },
+      {
+        name: '钢架平台',
+        en: 'STEEL PLATFORM',
+        tag: '地形',
+        art: () => scene(112, 22, c => drawPlatform(c, 4, 4, 104, false)),
+        stats: [['上平台', '从下方直接跃上'], ['下穿', '按住下 + 跳跃']],
+        text: '单向通过的钢架，可以从下方跳上去，站在上面按住下再按跳跃就能穿到下一层。青色钢架连成的高路上往往有补给。',
+      },
+      {
+        name: '危桥',
+        en: 'RIGGED BRIDGE',
+        tag: '地形',
+        art: () => scene(150, 20, c => [0, 1].forEach(i => drawPlatform(c, 3 + i * 72, 5, 72, true))),
+        stats: [['触发', '踩上后闪烁坍塌'], ['落水', '移动变慢'], ['水中', '按住下趴伏避弹']],
+        text: '带黄黑条纹的桥面埋有炸药，踩上去会闪烁并坍塌。落水后行动变慢，原地按住下趴伏可以避开敌弹和敌兵的接触伤害，起身后再跳回岸上。',
+      },
+    ],
+  },
+  {
+    key: 'people',
+    name: '人物',
+    en: 'PERSONNEL',
+    entries: (['hero', 'partner', 'general', 'intel', 'voss', 'klein'] as const).map(who => {
+      const c = characters[who]
+      return {
+        name: c.name,
+        en: c.code ? `代号「${c.code}」` : c.role,
+        tag: who === 'hero' ? '1P' : who === 'partner' ? '2P' : who === 'voss' || who === 'klein' ? '敌方' : '友军',
+        art: portrait(who),
+        stats: [['身份', c.role], ...(c.code ? [['代号', c.code] as [string, string]] : [])],
+        text: c.bio,
+      }
+    }),
+  },
+  {
+    key: 'story',
+    name: '剧情',
+    en: 'CHRONICLE',
+    entries: [
+      {
+        name: '赤潮战争',
+        en: 'PROLOGUE',
+        tag: '序章',
+        art: cover(new URL('../../assets/scenery/assault.webp', import.meta.url).href, '#3a2418', '序'),
+        text: prologue,
+        more: () => [
+          heading('阵营'),
+          ...factions.map(f => {
+            const row = document.createElement('div')
+            row.className = 'faction'
+            row.innerHTML = `<b>${f.name}<small>${f.en}</small></b><p>${f.text}</p>`
+            return row
+          }),
+        ],
+      },
+      ...chapters.map(
+        (ch): Entry => ({
+          name: ch.title,
+          en: `${stageLabel(ch.stage)} · ${ch.en}`,
+          tag: stageName(ch.stage) + ' · ' + ch.name + (isPlayable(ch.stage) ? '' : ' · 未开放'),
+          art: cover(ch.backdrop, ch.tint, stageNumber(ch.stage)),
+          stats: [['区域', ch.area], ['目标', ch.goal], ['首领', ch.boss]],
+          text: ch.synopsis,
+          more: () => [heading('作战简报'), transcript(ch.lines)],
+        }),
+      ),
+      {
+        name: '最终黎明之后',
+        en: 'EPILOGUE',
+        tag: '尾声',
+        art: cover(undefined, '#3a3020', '终'),
+        text: '七个战区之后，破晓小队终于迎来了战争的终点。',
+        more: () => [transcript(epilogue)],
+      },
+    ],
+  },
+]

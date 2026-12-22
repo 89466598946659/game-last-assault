@@ -1,6 +1,31 @@
 // 键盘与触屏输入。触屏摇杆、跳、射按钮和键盘统一折算成同一份输入状态。
-export const el = (id: string) => document.getElementById(id)!
-// 当前按住的按键；触屏的射击按钮以 'fire' 记入。
+import { el } from './ui/dom'
+
+// 键盘的物理键位（KeyboardEvent.code）。
+export const Key = {
+  up1: 'KeyW',
+  left1: 'KeyA',
+  down1: 'KeyS',
+  right1: 'KeyD',
+  fire1: 'KeyJ',
+  jump1: 'KeyK',
+  up2: 'ArrowUp',
+  left2: 'ArrowLeft',
+  down2: 'ArrowDown',
+  right2: 'ArrowRight',
+  fire2: 'Comma',
+  jump2: 'Period',
+  padFire2: 'Numpad1',
+  padJump2: 'Numpad2',
+  space: 'Space',
+  enter: 'Enter',
+  escape: 'Escape',
+} as const
+export type Command = typeof Key.enter | typeof Key.escape | typeof Key.space
+// 触屏按钮，值为元素 id。射击按钮按住时也以此记入 keys。
+const Touch = { fire: 'fire', jump: 'jump' } as const
+
+// 当前按住的按键。
 const keys = new Set<string>()
 const touches = new Map<number, string>()
 let dx = 0,
@@ -11,22 +36,22 @@ const jumped = [false, false],
   fired = [false, false]
 export function read(index = 0, coop = false) {
   const held = (...codes: string[]) => codes.some((code) => keys.has(code))
+  // 单人时方向键也归 1P。
   const arrows = !coop || index === 1
   const first = index === 0
-  const x =
-    (first ? dx : 0) ||
-    Number((first && held('KeyD')) || (arrows && held('ArrowRight'))) -
-      Number((first && held('KeyA')) || (arrows && held('ArrowLeft')))
-  const y =
-    (first ? dy : 0) ||
-    Number((first && held('KeyS')) || (arrows && held('ArrowDown'))) -
-      Number((first && held('KeyW')) || (arrows && held('ArrowUp')))
+  const axis = (stick: number, plus: [string, string], minus: [string, string]) => {
+    const pressed = ([own, arrow]: [string, string]) => Number((first && held(own)) || (arrows && held(arrow)))
+    return (first ? stick : 0) || pressed(plus) - pressed(minus)
+  }
+  const x = axis(dx, [Key.right1, Key.right2], [Key.left1, Key.left2])
+  const y = axis(dy, [Key.down1, Key.down2], [Key.up1, Key.up2])
   const jump = jumped[index]
   const firePressed = fired[index]
-  const fire = firePressed || (first ? held('KeyJ', 'fire') : held('Comma', 'Numpad1'))
+  const fire = firePressed || (first ? held(Key.fire1, Touch.fire) : held(Key.fire2, Key.padFire2))
   jumped[index] = fired[index] = false
   return { x, y, jump, fire, firePressed }
 }
+export type Input = ReturnType<typeof read>
 const stick = el('stick'),
   thumb = stick.firstElementChild as HTMLElement
 function release() {
@@ -38,43 +63,38 @@ function release() {
 export function reset() {
   keys.clear()
   touches.clear()
-  for (const id of ['fire', 'jump']) el(id).classList.remove('pressed')
+  for (const id of Object.values(Touch)) el(id).classList.remove('pressed')
   fired.fill(false)
   release()
   jumped.fill(false)
 }
 // 优先按物理位置识别，兼容只提供 key 的浏览器和嵌入式 WebView。
-const controls = new Set([
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'Space',
-  'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
-  'Comma', 'Period', 'Numpad1', 'Numpad2', 'Enter', 'Escape',
-])
+const controls = new Set<string>(Object.values(Key))
 function controlCode(e: KeyboardEvent) {
   if (e.code && e.code !== 'Unidentified') return e.code
   if (/^[wasdjk]$/i.test(e.key)) return 'Key' + e.key.toUpperCase()
-  if (e.key === ' ') return 'Space'
-  if (e.key === ',') return 'Comma'
-  if (e.key === '.') return 'Period'
+  if (e.key === ' ') return Key.space
+  if (e.key === ',') return Key.fire2
+  if (e.key === '.') return Key.jump2
   return e.key
 }
-export type Command = 'Enter' | 'Escape' | 'Space'
 export function bind(command: (code: Command) => void, arrow: (code: string) => void) {
   window.addEventListener('keydown', (e) => {
     const code = controlCode(e)
     if (!controls.has(code) || e.metaKey || e.ctrlKey || e.altKey) return
     // 在输入法开始收集字母前接管游戏键，保留系统和浏览器快捷键。
     e.preventDefault()
-    if (code === 'Enter' || code === 'Escape' || code === 'Space') {
+    if (code === Key.enter || code === Key.escape || code === Key.space) {
       if (!e.repeat) command(code)
       return
     }
     if (code.startsWith('Arrow')) arrow(code)
     if (keys.has(code)) return
     keys.add(code)
-    if (code === 'Comma' || code === 'Numpad1') fired[1] = true
-    if (code === 'Period' || code === 'Numpad2') jumped[1] = true
-    if (code === 'KeyJ') fired[0] = true
-    if (code === 'KeyK') jumped[0] = true
+    if (code === Key.fire2 || code === Key.padFire2) fired[1] = true
+    if (code === Key.jump2 || code === Key.padJump2) jumped[1] = true
+    if (code === Key.fire1) fired[0] = true
+    if (code === Key.jump1) jumped[0] = true
   })
   window.addEventListener('keyup', (e) => keys.delete(controlCode(e)))
   window.addEventListener('contextmenu', (e) => e.preventDefault())
@@ -100,13 +120,13 @@ export function bind(command: (code: Command) => void, arrow: (code: string) => 
   stick.onpointerup = stick.onpointercancel = stick.onlostpointercapture = (e: PointerEvent) => {
     if (stickId === e.pointerId) release()
   }
-  for (const name of ['fire', 'jump']) {
+  for (const name of Object.values(Touch)) {
     const node = el(name)
     node.onpointerdown = (e) => {
       node.setPointerCapture(e.pointerId)
       touches.set(e.pointerId, name)
       node.classList.add('pressed')
-      if (name === 'jump') jumped[0] = true
+      if (name === Touch.jump) jumped[0] = true
       else {
         fired[0] = true
         keys.add(name)

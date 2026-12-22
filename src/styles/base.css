@@ -1,0 +1,68 @@
+* {
+  box-sizing: border-box;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  margin: 0;
+  background: #050a0c;
+  display: grid;
+  place-items: center;
+  height: 100dvh;
+  overflow: hidden;
+  font: 600 16px var(--text);
+  color: var(--ink);
+}
+#game {
+  position: relative;
+  width: min(100vw, 177.77778dvh);
+  aspect-ratio: 16/9;
+  container-type: inline-size;
+  overflow: hidden;
+}
+canvas,
+#screen {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: auto;
+}
+/* 镜头暗角：静态图层，由合成器直接叠加。 */
+#lens {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 75% 70% at 50% 48%, transparent 60%, #02060899 100%),
+    linear-gradient(180deg, #0206084d, transparent 14%, transparent 86%, #02060866);
+}
+[hidden] {
+  display: none !important;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+  border: 0;
+  background: none;
+}
+button:focus-visible {
+  outline: 0.18cqw solid var(--ink);
+  outline-offset: 0.3cqw;
+}
+kbd {
+  display: inline-block;
+  min-width: 1.9cqw;
+  padding: 0.3cqw 0.5cqw 0;
+  font: 700 1.15cqw/1.2 var(--digits);
+  letter-spacing: 0.06cqw;
+  text-align: center;
+  color: var(--ink);
+  background: linear-gradient(180deg, #2a3236, #141a1d);
+  border: 1px solid #ffffff2e;
+  border-bottom-color: #00000099;
+  border-radius: 0.25cqw;
+  box-shadow: 0 0.12cqw 0 #000a;
+}

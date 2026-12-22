@@ -1,0 +1,288 @@
+import Phaser from 'phaser'
+import {
+  chime,
+  enabled,
+  musicOn,
+  outcome,
+  pageCue,
+  selectCue,
+  soundtrack,
+  startCue,
+  tick,
+  titleMusic,
+  toggleMusic,
+  toggleSound,
+  unlock,
+} from './audio'
+import { scale } from './game/constants'
+import { revealAt, sceneLength } from './game/geometry'
+import { bossPoints } from './game/units'
+import { Key, bind, reset, type Command } from './input'
+import { drawFrame, drawTitle } from './render/draw'
+import { isPlayable, stageAt } from './stages'
+import { chapters } from './story'
+import { advance, closeBriefing, openBriefing } from './ui/briefing'
+import { browse, closeCodex, openCodex } from './ui/codex'
+import { el, show } from './ui/dom'
+import { openPanel, openTitle, setConfirm, setToggle, showHelp, stopCounting, type PanelState } from './ui/menu'
+
+const Mode = {
+  title: 'title',
+  codex: 'codex',
+  story: 'story',
+  play: 'play',
+  pause: 'pause',
+  win: 'win',
+  lost: 'lost',
+} as const
+type Mode = (typeof Mode)[keyof typeof Mode]
+
+const firstStage = 1
+// 固定按每秒 60 步推进逻辑，帧率波动不影响手感；单帧最多补 0.1 秒。
+const timestep = 1 / 60
+const maxCatchUp = 0.1
+
+// 唯一的场景：负责封面、图谱、剧情页、游戏、暂停、结算之间的切换。Phaser 只用来驱动帧循环并提供主画布。
+export class Assault extends Phaser.Scene {
+  private mode: Mode = Mode.title
+  private duo = false
+  private stage = firstStage
+  private run = stageAt(firstStage).create(false)
+  // 进入本关时每名玩家的累计分数，重玩本关时恢复。
+  private stageScores: number[] = []
+  // 本次打开页面后看过剧情的关卡，重玩时剧情页直接显示全部台词。
+  private readonly seen = new Set<number>()
+  private elapsed = 0
+  // 暂停和结算时画面静止，画完一帧定格后不再整屏重绘。
+  private frozen = false
+  // 暂停时返回首页需要再点一次确认；已结算的局直接返回。
+  private leaving = false
+
+  create() {
+    this.cameras.main.on(Phaser.Cameras.Scene2D.Events.POST_RENDER, this.paint, this)
+    this.home()
+    this.bindMenu()
+    this.bindWindow()
+  }
+  private bindMenu() {
+    const choose = (duo: boolean) => {
+      unlock()
+      this.select(duo)
+      selectCue(duo)
+    }
+    el('solo').onclick = () => choose(false)
+    el('duo').onclick = () => choose(true)
+    window.addEventListener('keydown', event => {
+      unlock()
+      if (this.mode !== Mode.title || event.repeat) return
+      const solo: string[] = [Key.left2, Key.up2, 'Digit1']
+      const duo: string[] = [Key.right2, Key.down2, 'Digit2']
+      if (solo.includes(event.code)) choose(false)
+      if (duo.includes(event.code)) choose(true)
+    })
+    bind(
+      code => this.command(code),
+      code => {
+        if (this.mode === Mode.codex) browse(code)
+      },
+    )
+    el('start').onclick = el('pause').onclick = () => this.toggle()
+    el('home').onclick = () => this.leave()
+    el('skip-scene').onclick = () => this.skipScene()
+    el('archive').onclick = () => this.codex()
+    el('codex-close').onclick = el('story-back').onclick = () => this.home()
+    el('story-go').onclick = () => this.launch()
+    el('story-line').onclick = () => advance()
+    el('story').querySelector<HTMLElement>('.scene')!.onclick = () => advance()
+    el('sound').onclick = () => {
+      toggleSound()
+      setToggle('sound', '音效', enabled)
+    }
+    el('music').onclick = () => {
+      toggleMusic()
+      setToggle('music', '音乐', musicOn)
+    }
+    show(document.fullscreenEnabled, 'full')
+    el('full').onclick = async () => {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    }
+  }
+  private bindWindow() {
+    window.addEventListener('pointerdown', unlock, { passive: true })
+    window.addEventListener('pointerup', unlock, { passive: true })
+    const suspend = () => {
+      if (this.mode === Mode.play) this.panel(Mode.pause)
+    }
+    window.addEventListener('blur', suspend)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) suspend()
+    })
+  }
+  // Enter、Esc、空格按当前界面分派。
+  private command(code: Command) {
+    unlock()
+    switch (this.mode) {
+      case Mode.story:
+        if (code === Key.space) advance()
+        else if (code === Key.enter) this.launch()
+        else this.home()
+        return
+      case Mode.codex:
+        if (code === Key.escape) this.home()
+        return
+      case Mode.play:
+        if (this.revealing && code !== Key.escape) this.skipScene()
+        else this.toggle()
+        return
+      case Mode.pause:
+        this.toggle()
+        return
+      default:
+        if (code === Key.enter) this.toggle()
+    }
+  }
+
+  // ───── 界面切换 ─────
+  private select(duo: boolean) {
+    this.duo = duo
+    showHelp(duo)
+    // 封面按人数画人物，只需要一局初始状态。
+    this.run = stageAt(firstStage).create(duo)
+  }
+  private home() {
+    reset()
+    stopCounting()
+    this.mode = Mode.title
+    this.frozen = false
+    openTitle()
+    closeBriefing()
+    closeCodex()
+    this.select(this.duo)
+    titleMusic(true)
+  }
+  private leave() {
+    if (this.mode !== Mode.pause || this.leaving) return this.home()
+    this.leaving = true
+    setConfirm(true)
+  }
+  private codex() {
+    if (this.mode !== Mode.title) return
+    unlock()
+    this.mode = Mode.codex
+    this.frozen = true
+    show(false, 'menu', 'help')
+    openCodex()
+    pageCue()
+  }
+  // 封面和结算界面的主按钮开新的一局（先进剧情页），游戏中暂停，暂停时继续。
+  private toggle() {
+    unlock()
+    reset()
+    if (this.mode === Mode.play) return this.panel(Mode.pause)
+    if (this.mode !== Mode.pause) return this.story()
+    soundtrack(true)
+    this.resume()
+    chime()
+  }
+  // 关前剧情页：新开一局时重建本局状态，命数和分数从这里开始显示。
+  private story() {
+    unlock()
+    reset()
+    stopCounting()
+    if (this.mode === Mode.win && isPlayable(this.stage + 1)) {
+      this.stage++
+      this.stageScores = this.run.players.map(p => p.score)
+    } else if (this.mode === Mode.title) {
+      this.stage = firstStage
+      this.stageScores = []
+    }
+    this.run = stageAt(this.stage).create(this.duo)
+    this.run.players.forEach((p, i) => {
+      p.score = this.stageScores[i] ?? 0
+    })
+    this.mode = Mode.story
+    this.frozen = true
+    show(false, 'menu', 'help', 'skip-scene', 'pad', 'pause')
+    closeCodex()
+    openBriefing(chapters[this.stage - 1], this.run, this.duo, this.seen.has(this.stage))
+    this.seen.add(this.stage)
+    pageCue()
+  }
+  // 剧情页「进入第 N 关」。
+  private launch() {
+    if (this.mode !== Mode.story) return
+    unlock()
+    reset()
+    closeBriefing()
+    titleMusic(false)
+    soundtrack(true, true)
+    this.resume()
+    startCue()
+  }
+  private resume() {
+    this.mode = Mode.play
+    this.frozen = false
+    stopCounting()
+    this.elapsed = 0
+    show(false, 'menu', 'help')
+    show(this.run.boss > 0, 'pad')
+    show(this.revealing, 'skip-scene')
+    show(true, 'pause')
+  }
+  // 显示暂停或结算面板。
+  private panel(state: PanelState) {
+    soundtrack(false)
+    this.mode = state
+    this.frozen = false
+    this.leaving = false
+    reset()
+    openPanel(state, this.run)
+    if (state === Mode.pause) chime()
+    else outcome(state === Mode.win)
+  }
+
+  // ───── 帧循环 ─────
+  // 首领已沉没，正在播放战后演出。
+  private get revealing() {
+    return this.run.finale >= revealAt
+  }
+  private skipScene() {
+    if (this.mode === Mode.play && this.revealing) this.run.finale = revealAt + sceneLength
+  }
+  update(_: number, delta: number) {
+    const g = this.run
+    if (this.mode === Mode.title) g.time += delta / 1000
+    if (this.mode !== Mode.play) return
+    tick(stageAt(g.stage).ambience(g))
+    this.elapsed += Math.min(maxCatchUp, delta / 1000)
+    while (this.elapsed >= timestep) {
+      g.step(timestep)
+      this.elapsed -= timestep
+      if (!g.boss) {
+        show(false, 'pad')
+        if (this.revealing && el('skip-scene').hidden) {
+          show(true, 'skip-scene')
+          pageCue()
+        }
+      }
+      if (g.finale >= revealAt + sceneLength) {
+        for (const p of g.players) p.score += bossPoints / g.players.length
+        return this.panel(Mode.win)
+      }
+      if (g.defeated) return this.panel(Mode.lost)
+    }
+  }
+  // 直接覆盖主画布，避免每帧复制一张全屏 CanvasTexture。
+  private paint() {
+    if (this.frozen) return
+    const c = this.sys.context
+    c.save()
+    c.setTransform(scale, 0, 0, scale, 0, 0)
+    c.imageSmoothingEnabled = true
+    if (this.mode === Mode.title) drawTitle(c, this.run)
+    else drawFrame(c, this.run, this.mode === Mode.play ? 'play' : 'frozen')
+    c.restore()
+    this.frozen = this.mode !== Mode.play && this.mode !== Mode.title
+  }
+}

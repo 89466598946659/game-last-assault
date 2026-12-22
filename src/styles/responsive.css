@@ -1,0 +1,407 @@
+/* ───── 触屏 ───── */
+@media (pointer: coarse), (hover: none) {
+  .story-actions .hint::after {
+    content: '点击对话框加速 · 下一句';
+  }
+  .story-actions .keys {
+    display: none;
+  }
+}
+
+/* ───── 竖屏：容器铺满屏幕，战场画面居中，菜单与剧情页按竖排重新布局 ───── */
+@media (orientation: portrait) {
+  #game {
+    width: 100vw;
+    height: 100dvh;
+    aspect-ratio: auto;
+  }
+  #screen,
+  #lens {
+    position: absolute;
+    inset: calc(50% - 28.125vw) 0 auto;
+    height: 56.25vw;
+  }
+  #options {
+    top: max(2.5cqw, env(safe-area-inset-top));
+    right: 3cqw;
+    zoom: 1.9;
+  }
+  #help {
+    padding: 3cqw 5cqw calc(3cqw + env(safe-area-inset-bottom));
+    font-size: 3.2cqw;
+  }
+  #help b {
+    font-size: 3.3cqw !important;
+  }
+  #help span {
+    zoom: 2.3;
+  }
+  #menu[data-state='title'] {
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0 0 calc(14cqw + env(safe-area-inset-bottom));
+    background:
+      linear-gradient(0deg, var(--night) 0%, #040a0df2 40%, var(--scrim-light) 62%, #040a0d00 82%),
+      url('../../assets/scenery/assault.webp') 62% 0 / auto 62% no-repeat,
+      var(--night);
+  }
+  #menu[data-state='title'] .panel {
+    zoom: 2.35;
+  }
+  #menu:not([data-state='title']) .panel {
+    zoom: 1.75;
+  }
+
+  #story {
+    display: flex;
+    flex-direction: column;
+    gap: 4cqw;
+    padding: calc(19cqw + env(safe-area-inset-top)) 5cqw calc(5cqw + env(safe-area-inset-bottom));
+    font-size: 3.4cqw;
+  }
+  #story .scene {
+    background-position: 58% 30%;
+  }
+  #story .scene::after {
+    background:
+      linear-gradient(180deg, var(--scrim-heavy), var(--scrim-faint) 30%, #040a0d66 50%, #040a0df5 72%);
+  }
+  #story :is(.chapter, #story-roster, .talk, .story-actions) {
+    position: relative;
+    inset: auto;
+    width: auto;
+  }
+  #story .tag {
+    font-size: 3.2cqw;
+    gap: 2cqw;
+  }
+  #story .tag::before {
+    width: 7cqw;
+    height: 3cqw;
+  }
+  #story h2 {
+    font-size: 11cqw;
+    margin-top: 2cqw;
+  }
+  #story .en {
+    font-size: 3.6cqw;
+    letter-spacing: 1.2cqw;
+  }
+  .mission {
+    margin-top: 3cqw;
+    padding: 1.5cqw 3cqw;
+    gap: 1.5cqw;
+    font-size: 3.4cqw;
+    border-left-width: 0.8cqw;
+  }
+  .mission div {
+    gap: 2.5cqw;
+  }
+  #story-roster {
+    display: flex;
+    gap: 2.5cqw;
+  }
+  .pilot {
+    flex: 1;
+    min-width: 0;
+    gap: 2.5cqw;
+    padding: 1.6cqw 2.5cqw 1.6cqw 1.6cqw;
+    border-left-width: 0.8cqw;
+  }
+  .pilot .avatar {
+    width: 12cqw;
+  }
+  .pilot dt {
+    font-size: 3.4cqw;
+  }
+  .pilot dt b {
+    font-size: 3.2cqw;
+  }
+  .pilot dd span {
+    font-size: 2.8cqw;
+  }
+  .pilot dd em {
+    font-size: 4.2cqw;
+  }
+  #story .talk {
+    margin-top: auto;
+    gap: 2cqw;
+  }
+  #story-log {
+    gap: 1cqw;
+    padding-left: 2cqw;
+  }
+  #story-log p {
+    max-width: none;
+    font-size: 3.2cqw;
+  }
+  #story-line {
+    column-gap: 3.5cqw;
+    min-height: 44cqw;
+    padding: 3.5cqw 4cqw 2.5cqw 3.5cqw;
+    border-width: 0.4cqw;
+  }
+  #story-line .avatar {
+    width: 17cqw;
+  }
+  #story-who {
+    flex-wrap: wrap;
+    gap: 0.5cqw 2cqw;
+    font-size: 4.4cqw;
+  }
+  #story-who small {
+    font-size: 2.9cqw;
+  }
+  #story-line.record #story-who::after {
+    font-size: 2.6cqw;
+  }
+  #story-text {
+    margin-top: 1.5cqw;
+    min-height: 4.95em;
+    font-size: 4.3cqw;
+  }
+  #story-line .meta {
+    grid-column: 2;
+    font-size: 3cqw;
+  }
+  #story-line .next {
+    border-width: 1.8cqw 1.5cqw 0;
+  }
+  .story-actions {
+    flex-wrap: wrap;
+    gap: 2.5cqw;
+  }
+  .story-actions .hint {
+    order: -1;
+    flex: 1 0 100%;
+    justify-content: center;
+    font-size: 3cqw;
+  }
+  #story-back {
+    padding: 0 4cqw;
+    font-size: 3.6cqw;
+  }
+  #story-go {
+    flex: 1;
+    padding: 3.2cqw 4cqw 3.2cqw 5cqw;
+  }
+  #story-go b {
+    font-size: 4.6cqw;
+  }
+  #story-go b::before {
+    border-left-width: 2.4cqw;
+    border-top-width: 1.5cqw;
+    border-bottom-width: 1.5cqw;
+    margin-right: 2.4cqw;
+  }
+
+  #codex {
+    padding: calc(4cqw + env(safe-area-inset-top)) 4cqw calc(4cqw + env(safe-area-inset-bottom));
+    font-size: 3.6cqw;
+  }
+  #codex > header {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3cqw;
+    padding-bottom: 3cqw;
+  }
+  #codex .title {
+    flex: 1;
+  }
+  #codex .tag {
+    font-size: 3cqw;
+    gap: 2cqw;
+  }
+  #codex .tag::before {
+    width: 7cqw;
+    height: 3cqw;
+  }
+  #codex h2 {
+    font-size: 8.5cqw;
+  }
+  #codex-close {
+    padding: 2.4cqw 4cqw;
+    font-size: 3.8cqw;
+    border-radius: 1cqw;
+  }
+  #codex-tabs {
+    order: 3;
+    flex: 1 0 100%;
+    overflow-x: auto;
+    touch-action: pan-x;
+    scrollbar-width: none;
+    gap: 1.5cqw;
+  }
+  #codex-tabs button {
+    flex: none;
+    padding: 1.8cqw 3.4cqw 1.5cqw;
+    border-radius: 1cqw;
+  }
+  #codex-tabs b {
+    font-size: 3.8cqw;
+  }
+  #codex-tabs small {
+    font-size: 2.2cqw;
+  }
+  .codex-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 3cqw;
+    padding-top: 3cqw;
+  }
+  #codex-list {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 30cqw;
+    overflow-x: auto;
+    overflow-y: hidden;
+    touch-action: pan-x;
+    gap: 2cqw;
+    padding: 0.5cqw 0.5cqw 2cqw;
+  }
+  .entry {
+    grid-template-rows: 20cqw auto;
+    gap: 1.5cqw;
+    padding: 1.6cqw;
+    border-radius: 1cqw;
+  }
+  .entry b {
+    font-size: 3.6cqw;
+  }
+  .entry small {
+    font-size: 2.6cqw;
+  }
+  .entry[aria-selected='true']::after {
+    height: 0.8cqw;
+  }
+  .art.cover span {
+    font-size: 6cqw;
+    left: 2cqw;
+  }
+  .art.locked span {
+    font-size: 10cqw;
+  }
+  #codex-detail {
+    gap: 3cqw;
+    padding: 4cqw 4.5cqw 5cqw;
+    border-width: 0.4cqw;
+  }
+  #codex-detail > .art {
+    height: 42cqw;
+  }
+  #codex-detail > .art.cover span {
+    font-size: 9cqw;
+  }
+  #codex-detail header small {
+    font-size: 3cqw;
+  }
+  #codex-detail h3 {
+    font-size: 6.4cqw;
+  }
+  #codex-detail header em {
+    font-size: 3cqw;
+    letter-spacing: 0.8cqw;
+  }
+  #codex-detail dl {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  #codex-detail dl div {
+    padding: 2cqw 2.5cqw;
+  }
+  #codex-detail dl div + div {
+    border-left: 0;
+  }
+  #codex-detail dl div:nth-child(even) {
+    border-left: 1px solid var(--line);
+  }
+  #codex-detail dl div:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  #codex-detail dt {
+    font-size: 3cqw;
+  }
+  #codex-detail dd {
+    margin-top: 0.8cqw;
+    font-size: 3.8cqw;
+  }
+  #codex-detail ul {
+    gap: 1.6cqw;
+  }
+  #codex-detail h4 {
+    margin-top: 1cqw;
+    padding-top: 3cqw;
+    font-size: 3.4cqw;
+  }
+  .transcript {
+    gap: 2.4cqw;
+  }
+  .transcript p,
+  .faction {
+    grid-template-columns: 1fr;
+    gap: 0.6cqw;
+  }
+}
+
+/* ───── 横屏手机：可视高度有限，压缩剧情页的纵向空间 ───── */
+@media (orientation: landscape) and (max-height: 500px) {
+  #story-log p:not(:last-child) {
+    display: none;
+  }
+  #story .chapter {
+    top: 3cqw;
+  }
+  #story-line {
+    min-height: 0;
+    padding-top: 1cqw;
+    padding-bottom: 0.8cqw;
+  }
+  #story-line .avatar {
+    width: 7.6cqw;
+    min-width: 44px;
+  }
+  #story-text {
+    min-height: 3.1em;
+    line-height: 1.55;
+  }
+  #story .talk {
+    bottom: 9cqw;
+  }
+  .story-actions {
+    bottom: 1.6cqw;
+  }
+  #story-roster {
+    top: 8.8cqw;
+    grid-auto-flow: column;
+  }
+  .pilot {
+    min-width: 0;
+  }
+  .entry {
+    grid-template-rows: 7cqw auto;
+  }
+}
+
+/* ───── 战后演出的跳过键与触屏按下状态 ───── */
+#skip-scene {
+  position: absolute;
+  right: 3%;
+  bottom: 6%;
+  color: var(--amber);
+  background: #1b252c;
+  border: 1px solid #f3b85a75;
+  border-radius: 0.45cqw;
+  width: 11cqw;
+  height: 7cqw;
+  font-size: 2.3cqw;
+}
+#pad button.pressed {
+  border-color: #ffdc91;
+  box-shadow: inset 0 0 1.8cqw #ffa72388;
+  color: white;
+}
+@media (pointer: coarse) {
+  #skip-scene {
+    min-height: 32px;
+    min-width: 50px;
+  }
+}

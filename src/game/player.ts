@@ -1,0 +1,51 @@
+import type { Pose } from '../render/actors'
+import { groundY, livesPerStage, spawnProtection } from './constants'
+import { Gun } from './weapons'
+
+// 玩家的状态与姿势。移动、射击和拾取由 Run 处理。
+export class Player {
+  score = 0
+  constructor(readonly partner = false) {}
+  x = 64
+  y = groundY
+  vy = 0
+  dir = 1
+  angle = 0
+  low = false
+  moving = false
+  stride = 0
+  landing = 0
+  kick = 0
+  // 脚下承托面的高度，腾空时为 0。
+  floor = groundY
+  // 离开平台后仍可起跳的时间，以及提前按跳的缓冲时间。
+  grace = 0.1
+  buffer = 0
+  cooldown = 0
+  spreadRounds = 0
+  followUpThreshold = 0
+  protection = spawnProtection
+  respawn = 0
+  lives = livesPerStage
+  get active() {
+    return this.lives > 0 && this.respawn === 0
+  }
+  gun: Gun = Gun.rifle
+  boosted = false
+  // 敌人瞄准的高度（腰部）。玩家子弹的出生点不用它，用 muzzle 算出的枪口。
+  get aimY() {
+    return this.y - (this.low ? 8 : 18)
+  }
+  // 当前绘制姿势。绘制、枪口位置和受击判定都从这里取，保证三者用的是同一帧。
+  pose(time: number): Pose {
+    return {
+      time,
+      partner: this.partner,
+      step: this.moving && this.floor ? this.stride : undefined,
+      air: !this.floor ? this.vy : undefined,
+      low: this.low,
+      kick: this.kick,
+      landing: this.landing,
+    }
+  }
+}

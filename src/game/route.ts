@@ -1,0 +1,250 @@
+import * as sfx from '../audio'
+import { W, collapseDelay, gravity, groundY, leadX, waterSurface, waterY } from './constants'
+import { barrelHeight, barrelWidth, coreHeight, coreRadius, coreX, fortGuns, fortSink } from './geometry'
+import { STEEL, toPlatforms, type RouteLayout } from './layout'
+import type { Player } from './player'
+import { Run, type Bullet } from './run'
+import { Post, drone, guard, guardSpec, maxReinforcements, turret, type Guard } from './units'
+import type { Supply } from './weapons'
+
+// 吊箱的飞行高度，以及箱体中心到箱底的距离。
+const flightY = 83
+const crateHalf = 10
+
+// 向右推进的横版关卡：镜头跟随、增援、空投、油桶，以及带圆形核心的固定首领。
+export abstract class RouteRun extends Run {
+  readonly layout: RouteLayout
+  reinforcementWait = 4
+  reinforcementDir = -1
+  flight?: { x: number; y: number; age: number; cargo?: Supply }
+  private nextFlight = 0
+  private lastAdvance = 0
+  private advanceX = 0
+  private readonly fixedGuardCount: number
+  private readonly announced = new Set<string>()
+
+  constructor(stage: number, duo: boolean, openingText: string, barHp: number, layout: RouteLayout) {
+    super(stage, duo, openingText, barHp)
+    this.layout = layout
+    this.platforms = toPlatforms(layout.terrain)
+    this.barrels = layout.fuel.map(([x, y]) => ({ x, y, active: true }))
+    this.drones = layout.drones.map(([x, y]) => drone(x, y))
+    this.turrets = layout.turrets.map(([x, y]) => turret(x, y))
+    this.items = layout.drops.map(([x, y, gun]) => ({ x, y, gun, taken: false }))
+    this.enemies = [
+      ...layout.patrols.map(([x, y, post], i) => guard(x, y, 1.1 + (i % 3) * 0.38, 0, post)),
+      ...(layout.rooftop ?? []).map(([x, y, wait]) => guard(x, y, wait, 0, Post.roof)),
+    ]
+    this.fixedGuardCount = this.enemies.length
+  }
+
+  // 镜头可到达的最右位置，推到这里即进入首领战。
+  get camEnd() {
+    return this.layout.length - W
+  }
+  get progress() {
+    return this.cam / this.camEnd
+  }
+  get inFort() {
+    return this.cam >= this.camEnd
+  }
+  protected get rightEdge() {
+    return this.layout.bossX - 12
+  }
+
+  // 本关独有的机关，在镜头移动之后、增援之前执行。
+  protected updateMachinery(_dt: number) {}
+
+  protected advance(dt: number) {
+    const lead = this.players.reduce((a, b) => (b.active && (!a.active || b.x > a.x) ? b : a))
+    const scroll = Math.min(this.camEnd, Math.max(this.cam, lead.x - leadX)) - this.cam
+    this.cam += scroll
+    // 玩家子弹随镜头平移，按屏幕坐标飞行：跑动中斜射在画面上仍是 40 度，不会被卷轴拉陡。
+    for (const b of this.bullets)
+      if (!b.enemy) {
+        b.x += scroll
+        b.ox += scroll
+      }
+    // 队友掉出画面时从领跑者上方归队，避免被镜头推入墙内。
+    for (const p of this.players)
+      if (p.active && p.x < this.cam + 10) {
+        p.x = lead.x
+        p.y = lead.y - 40
+        p.vy = 0
+        p.floor = p.grace = 0
+        p.protection = Math.max(p.protection, 1)
+      }
+    this.updateMachinery(dt)
+    this.updateSupplies(dt)
+    this.reinforce(dt)
+  }
+  protected announce(player: Player, previousX: number) {
+    for (const { at, text, seconds = 1.8, once } of this.layout.hints) {
+      if (previousX >= at || player.x < at || (once && this.announced.has(text))) continue
+      this.announced.add(text)
+      this.notify(text, seconds)
+    }
+  }
+  protected explode() {
+    const { bossX } = this.layout
+    const top = Math.min(groundY - 32, 100 + 180 * fortSink(this.finale))
+    this.burst(bossX + 5 + Math.random() * 94, top + Math.random() * (groundY - 16 - top), 48)
+  }
+
+  // ───── 空投 ─────
+  private updateSupplies(dt: number) {
+    const flights = this.layout.flights ?? []
+    const route = flights[this.nextFlight]
+    if (!this.flight && route && this.cam >= route.at) {
+      this.flight = { x: this.cam + 545, y: flightY, age: 0, cargo: route.gun }
+      this.nextFlight++
+    }
+    const plane = this.flight
+    if (plane) {
+      plane.age += dt
+      plane.x -= (plane.cargo ? 78 : 145) * dt
+      plane.y = flightY + flights[this.nextFlight - 1].wave * Math.sin(plane.age * 2.5)
+      if (plane.x < this.cam - 65) this.flight = undefined
+    }
+    // 以箱底扫过的高度找最近的承托面。桥面塌陷后继续落到水面。
+    for (const item of this.items) {
+      if (item.taken || item.vy === undefined) continue
+      const bottom = item.y + crateHalf
+      let surface = waterSurface
+      for (const p of this.platforms) {
+        if (p.timer >= collapseDelay || item.x < p.x || item.x >= p.x + p.w || p.y < bottom) continue
+        surface = Math.min(surface, p.y)
+      }
+      item.vy += 480 * dt
+      item.y = Math.min(surface - crateHalf, item.y + item.vy * dt)
+      if (item.y === surface - crateHalf) item.vy = 0
+    }
+  }
+
+  // ───── 增援 ─────
+  // 只取主路表面。断桥下是河水，地图两端沿岸向画外延伸。
+  protected roadY(x: number) {
+    x = Math.max(0, Math.min(this.layout.length - 1, x))
+    return (
+      this.platforms.find(p => p.type !== STEEL && p.timer < collapseDelay && x >= p.x && x < p.x + p.w)?.y ?? waterY
+    )
+  }
+  private reinforce(dt: number) {
+    // 回收离场或阵亡的增援，固定巡逻兵保留原有状态。
+    for (let i = this.enemies.length - 1; i >= this.fixedGuardCount; i--) {
+      const e = this.enemies[i]
+      if (this.inFort || e.life <= 0 || e.x < this.cam - 32 || e.x > this.cam + 512) this.enemies.splice(i, 1)
+    }
+    if (this.inFort || !this.players.some(p => p.active)) return
+    if (this.cam >= this.advanceX + 36) {
+      this.advanceX = this.cam
+      this.lastAdvance = this.time
+    }
+    // 关底前 320 像素内不再发起新预警。
+    if (this.cam > this.camEnd - 320 && this.reinforcementWait > 1) return
+    const stalled = this.time - this.lastAdvance >= 2
+    // 停留时缩短下一波的等待，预警开始后不再更换来袭方向。
+    if (this.reinforcementWait > 1 && this.time > 4) {
+      if (stalled) this.reinforcementWait = Math.min(this.reinforcementWait, 2.8)
+      else this.reinforcementDir = -1
+    }
+    if (this.enemies.length >= this.fixedGuardCount + maxReinforcements) return
+    this.reinforcementWait -= dt
+    if (this.reinforcementWait > 0) return
+    const dir = this.reinforcementDir
+    const x = this.cam + (dir > 0 ? -24 : 504)
+    this.enemies.push(guard(x, this.roadY(x), 1.6, dir))
+    this.reinforcementDir = -dir
+    // 瓶颈处由固定守军和机关主攻，开阔路段加强机动增援。
+    const interval = this.layout.reinforcements.find(([until]) => this.cam < until)?.[1] ?? 4
+    this.reinforcementWait = stalled ? 2.8 : interval
+  }
+  protected charge(e: Guard, dt: number) {
+    // 近身或已经跑过玩家时直接冲锋，不贴脸开枪。
+    const ahead = (this.target(e.x).x - e.x) * e.runDir
+    if (ahead < 90) e.wait = Infinity
+    const ground = this.roadY(e.x)
+    if (e.wait <= 0.5 && !e.vy && e.y === ground) return
+    const dx = e.runDir * (ground === waterY ? 68 : 108) * dt
+    // 提前起跳越过台阶，落水后也能跃上对岸。
+    if (e.y === ground && this.roadY(e.x + e.runDir * 26) < ground) e.vy = -330
+    e.vy += gravity * dt
+    e.y += e.vy * dt
+    const next = this.roadY(e.x + dx)
+    if (next >= ground || e.y <= next) {
+      e.x += dx
+      e.travel += Math.abs(dx) / 4
+    }
+    const floor = this.roadY(e.x)
+    if (e.y >= floor) {
+      e.y = floor
+      e.vy = 0
+    }
+  }
+
+  // ───── 命中 ─────
+  protected hits(b: Bullet, dt: number) {
+    return (
+      this.hitFlight(b) ||
+      this.hitBarrel(b) ||
+      this.hitTurret(b) ||
+      this.hitMachinery(b) ||
+      this.hitDrone(b) ||
+      this.hitGuard(b) ||
+      this.hitArmor(b, dt)
+    )
+  }
+  // 本关独有的可摧毁机关。
+  protected hitMachinery(_b: Bullet) {
+    return false
+  }
+  private hitFlight(b: Bullet) {
+    const plane = this.flight
+    if (!plane?.cargo || Math.abs(b.x - plane.x) > 15 || Math.abs(b.y - plane.y) > 12) return false
+    this.items.push({ x: plane.x, y: plane.y, gun: plane.cargo, taken: false, vy: 20 })
+    plane.cargo = undefined
+    this.debris(b.x, b.y, 'hit')
+    sfx.impact(true)
+    return true
+  }
+  private hitBarrel(b: Bullet) {
+    const barrel = this.barrels.find(
+      o => o.active && Math.abs(b.x - o.x) <= barrelWidth / 2 && b.y >= o.y - barrelHeight && b.y <= o.y,
+    )
+    if (!barrel) return false
+    barrel.active = false
+    this.burst(barrel.x, barrel.y - barrelHeight / 2, 42)
+    for (const e of this.enemies) {
+      if (e.life <= 0 || Math.hypot(e.x - barrel.x, e.y - barrel.y) >= 94) continue
+      e.life = 0
+      this.award(b, guardSpec.points)
+      this.burst(e.x, e.y - 14)
+    }
+    return true
+  }
+  // 首领外壳挡下所有子弹，只有圆形核心会扣血。
+  private hitArmor(b: Bullet, dt: number) {
+    const { bossX } = this.layout
+    // 斜上射击可越过上层炮口打到后排枪手，核心及下层装甲仍会挡弹。
+    const armorTop = b.vy < 0 ? groundY + fortGuns.upper + 7 : groundY - 120
+    if (!this.inFort || b.x < bossX || b.y <= armorTop || b.y > groundY) return false
+    const x = bossX + coreX
+    const y = groundY - coreHeight
+    // 从本步起点向前投影。瞄偏时由装甲挡住，命中时等弹头实际到达圆形核心。
+    const dx = x - (b.x - b.vx * dt)
+    const dy = y - (b.y - b.vy * dt)
+    const speed = Math.hypot(b.vx, b.vy) || 1
+    const along = (dx * b.vx + dy * b.vy) / speed
+    const offset = (dx * b.vy - dy * b.vx) / speed
+    const halfChord = Math.sqrt(Math.max(0, coreRadius ** 2 - offset ** 2))
+    if (Math.abs(offset) > coreRadius || along < -halfChord) {
+      this.debris(b.x, b.y, 'hit')
+      sfx.impact(true)
+      return true
+    }
+    if (along - halfChord > speed * dt) return false
+    this.debris(b.x, b.y, 'hit')
+    this.hitBoss(b.damage, x, y)
+    return true
+  }
+}

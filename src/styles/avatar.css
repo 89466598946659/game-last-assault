@@ -1,0 +1,58 @@
+/* ───── 人物头像 ───── */
+.avatar {
+  --who: var(--muted);
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  color: var(--who);
+  background: radial-gradient(circle at 50% 30%, #34413a, #0d1311 72%);
+  border: 0.14cqw solid color-mix(in srgb, var(--who) 70%, transparent);
+  box-shadow: inset 0 0 1.2cqw #000c, 0 0.2cqw 0.5cqw #000a;
+}
+.avatar canvas,
+.avatar svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.avatar svg {
+  fill: color-mix(in srgb, var(--who) 26%, #1b2420);
+}
+.avatar .mark {
+  fill: var(--who);
+}
+.avatar .line {
+  fill: none;
+  stroke: var(--who);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+/* 说话人配色：剧情页、通讯记录和图谱共用。 */
+.hero,
+[data-who='hero'] {
+  --who: var(--hero);
+}
+.partner,
+[data-who='partner'] {
+  --who: var(--partner);
+}
+.general,
+[data-who='general'] {
+  --who: var(--amber);
+}
+.intel,
+[data-who='intel'] {
+  --who: #7fdcc4;
+}
+.voss,
+[data-who='voss'] {
+  --who: #ff6a55;
+}
+.klein,
+[data-who='klein'] {
+  --who: #c99bff;
+}
+.narrator,
+[data-who='narrator'] {
+  --who: var(--sand);
+}
