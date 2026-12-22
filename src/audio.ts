@@ -255,6 +255,10 @@ function notes(frequencies:number[],spacing:number){
  })
 }
 export const selectCue=(duo:boolean)=>cue('select',()=>notes(duo?[988,1480]:[1175,1568],.038),'ui')
+// 剧情页：打字时的轻微电台噪点，换句时的短提示音。
+export const typeCue=()=>cue('type',()=>tone(1500+Math.random()*500,1100,.022,.01),'type')
+export const lineCue=()=>cue('line',()=>notes([880,1320],.03),'ui')
+export const pageCue=()=>click()
 export const startCue=()=>cue('start',()=>notes([523,784,1047,1568],.064),'ui')
 
 // 以下事件已有录音，合成音只在录音未就绪时使用。

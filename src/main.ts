@@ -8,7 +8,10 @@ import { landscape, W, H, scale, scenery } from './art'
 import { actors } from './actors'
 import { Run, finaleDuration } from './game'
 import { draw } from './draw'
-import { el, bind, reset } from './input'
+import { el, bind, reset, type Command } from './input'
+import { openBriefing, closeBriefing, advance } from './briefing'
+import { openCodex, closeCodex, browse } from './codex'
+import { chapters, stageLabel } from './story'
 import {
   unlock,
   enabled,
@@ -22,6 +25,7 @@ import {
   startCue,
   selectCue,
   titleMusic,
+  pageCue,
 } from './audio'
 
 const keys = (...names: string[]) => names.map(n => `<kbd>${n}</kbd>`).join('')
@@ -62,10 +66,15 @@ function countUp(scores: number[]) {
   counting = requestAnimationFrame(frame)
 }
 
-// 唯一的场景：负责封面、游戏、暂停、结算之间的切换。Phaser 只用来驱动帧循环并提供主画布。
+type Mode = 'title' | 'codex' | 'story' | 'play' | 'pause' | 'win' | 'lost'
+// 唯一的场景：负责封面、图谱、剧情页、游戏、暂停、结算之间的切换。Phaser 只用来驱动帧循环并提供主画布。
 class Assault extends Phaser.Scene {
   run = new Run()
-  mode: 'title' | 'play' | 'pause' | 'win' | 'lost' = 'title'
+  mode: Mode = 'title'
+  // 当前关卡（从 1 开始）。目前只有第一关可玩，过关后进入下一关的剧情页留待第二关接入。
+  stage = 1
+  // 本次打开页面后看过剧情的关卡，重玩时剧情页直接显示全部台词。
+  seen = new Set<number>()
   background!: ReturnType<typeof landscape>
   elapsed = 0
   duo = false
@@ -105,9 +114,13 @@ class Assault extends Phaser.Scene {
     this.state('title')
     el('title').textContent = '绝境突击'
     el('sub').textContent = 'LAST ASSAULT'
-    el('start').querySelector('b')!.textContent = '开始突击'
+    el('start').querySelector('b')!.textContent = '进行游戏'
     el('home').hidden = el('stats').hidden = true
-    el('modes').hidden = el('brief').hidden = false
+    el('modes').hidden = el('brief').hidden = el('archive').hidden = false
+    el('menu').hidden = el('help').hidden = false
+    el('pad').hidden = el('pause').hidden = true
+    closeBriefing()
+    closeCodex()
     this.select(this.duo)
     titleMusic(true)
   }
@@ -131,10 +144,19 @@ class Assault extends Phaser.Scene {
       if (['ArrowLeft', 'ArrowUp', 'Digit1'].includes(event.code)) choose(false)
       if (['ArrowRight', 'ArrowDown', 'Digit2'].includes(event.code)) choose(true)
     })
-    bind((pauseOnly) => {
-      if (!pauseOnly || this.mode === 'play' || this.mode === 'pause') this.toggle()
-    })
+    bind(
+      code => this.command(code),
+      code => {
+        if (this.mode === 'codex') browse(code)
+      },
+    )
     el('start').onclick = el('pause').onclick = () => this.toggle()
+    el('archive').onclick = () => this.codex()
+    el('codex-close').onclick = () => this.home()
+    el('story-back').onclick = () => this.home()
+    el('story-go').onclick = () => this.launch()
+    el('story-line').onclick = () => advance()
+    el('story').querySelector<HTMLElement>('.scene')!.onclick = () => advance()
     el('sound').onclick = () => {
       toggleSound()
       el('sound').textContent = enabled ? '音效 开' : '音效 关'
@@ -157,7 +179,20 @@ class Assault extends Phaser.Scene {
       if (document.hidden && this.mode === 'play') this.panel('pause')
     })
   }
-  // 开始、继续或暂停。封面和结算界面点按钮会开新的一局。
+  // Enter、Esc、空格按当前界面分派。
+  command(code: Command) {
+    unlock()
+    const mode = this.mode
+    if (mode === 'story') {
+      if (code === 'Space') advance()
+      else if (code === 'Enter') this.launch()
+      else this.home()
+    } else if (mode === 'codex') {
+      if (code === 'Escape') this.home()
+    } else if (mode === 'play' || mode === 'pause') this.toggle()
+    else if (code === 'Enter') this.toggle()
+  }
+  // 封面和结算界面的主按钮开新的一局（先进剧情页），游戏中暂停，暂停时继续。
   toggle() {
     unlock()
     reset()
@@ -165,18 +200,59 @@ class Assault extends Phaser.Scene {
       this.panel('pause')
       return
     }
-    const resume = this.mode === 'pause'
+    if (this.mode !== 'pause') {
+      this.story()
+      return
+    }
+    soundtrack(true)
+    this.resume()
+    chime()
+  }
+  // 关前剧情页：新开一局时重建本局状态，命数和分数从这里开始显示。
+  story() {
+    unlock()
+    reset()
+    cancelAnimationFrame(counting)
+    if (this.mode !== 'story') {
+      this.stage = 1
+      this.run = new Run(this.duo)
+    }
+    this.mode = 'story'
+    this.frozen = true
+    el('menu').hidden = el('help').hidden = true
+    el('pad').hidden = el('pause').hidden = true
+    closeCodex()
+    openBriefing(chapters[this.stage - 1], this.run, this.duo, this.seen.has(this.stage))
+    this.seen.add(this.stage)
+    pageCue()
+  }
+  // 剧情页「进入第 N 关」。
+  launch() {
+    if (this.mode !== 'story') return
+    unlock()
+    reset()
+    closeBriefing()
     titleMusic(false)
-    soundtrack(true, !resume)
-    if (!resume) this.run = new Run(this.duo)
+    soundtrack(true, true)
+    this.resume()
+    startCue()
+  }
+  private resume() {
     this.mode = 'play'
     this.frozen = false
     cancelAnimationFrame(counting)
     this.elapsed = 0
     el('menu').hidden = el('help').hidden = true
     el('pad').hidden = el('pause').hidden = false
-    if (resume) chime()
-    else startCue()
+  }
+  codex() {
+    if (this.mode !== 'title') return
+    unlock()
+    this.mode = 'codex'
+    this.frozen = true
+    el('menu').hidden = el('help').hidden = true
+    openCodex()
+    pageCue()
   }
   // 显示暂停或结算面板。
   panel(state: 'pause' | 'lost' | 'win') {
@@ -185,8 +261,10 @@ class Assault extends Phaser.Scene {
     this.mode = state
     this.frozen = false
     this.state(state)
-    el('modes').hidden = el('brief').hidden = true
+    el('modes').hidden = el('brief').hidden = el('archive').hidden = true
     el('home').hidden = el('stats').hidden = false
+    const chapter = chapters[this.stage - 1]
+    el('label').innerHTML = `<b>${stageLabel(chapter.stage)}</b><i></i>${chapter.name}`
     this.leaving = false
     el('home').textContent = '返回首页'
     el('home').classList.remove('confirm')

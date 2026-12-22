@@ -172,6 +172,20 @@ export function portrait(c: Pen, x: number, y: number, partner: boolean) {
   c.drawImage(icon, x, y, 16, 16)
 }
 
+// 剧情页与图谱用的半身像：取站立帧的头肩部分，换色规则与战场一致。
+export function bust(partner: boolean, size = 256) {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingQuality = 'high'
+  ctx.filter = 'brightness(1.18) saturate(1.2)'
+  if (partner) ctx.drawImage(partnerBody.image, 100, 0, 176, 176, 0, 4, size, size)
+  else ctx.drawImage(hero.image, 118, 0, 176, 176, 0, 4, size, size)
+  ctx.filter = 'none'
+  uniform(ctx, partner)
+  return canvas
+}
+
 const sprites = new WeakMap<Frame, Map<string, HTMLCanvasElement>>()
 export type Pose = {
   aimDown?: boolean

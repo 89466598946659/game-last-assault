@@ -54,16 +54,18 @@ function controlCode(e: KeyboardEvent) {
   if (e.key === '.') return 'Period'
   return e.key
 }
-export function bind(toggle: (pauseOnly: boolean) => void) {
+export type Command = 'Enter' | 'Escape' | 'Space'
+export function bind(command: (code: Command) => void, arrow: (code: string) => void) {
   window.addEventListener('keydown', (e) => {
     const code = controlCode(e)
     if (!controls.has(code) || e.metaKey || e.ctrlKey || e.altKey) return
     // 在输入法开始收集字母前接管游戏键，保留系统和浏览器快捷键。
     e.preventDefault()
     if (code === 'Enter' || code === 'Escape' || code === 'Space') {
-      if (!e.repeat) toggle(code !== 'Enter')
+      if (!e.repeat) command(code)
       return
     }
+    if (code.startsWith('Arrow')) arrow(code)
     if (keys.has(code)) return
     keys.add(code)
     if (code === 'Comma' || code === 'Numpad1') fired[1] = true
