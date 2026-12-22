@@ -1,12 +1,17 @@
+import { aftermath, drawAftermath, revealAt, sceneLength } from './aftermath'
+import { frontline } from './battlefield'
+import { canyonBackground, canyonImages } from './canyonArt'
+import { ledges, outposts, liftStops } from './canyon'
+import { foundry, prepareMill, millBackground } from './mill'
 import { prepareEffects } from './effects'
 import { prepareMachines } from './machines'
-import { end, terrain, rivers } from './level'
+import { end, terrain, millTerrain, rivers } from './level'
 import { prepareProps } from './props'
 import Phaser from 'phaser'
 import './style.css'
 import { landscape, W, H, scale, scenery } from './art'
 import { actors } from './actors'
-import { Run, finaleDuration } from './game'
+import { Run } from './game'
 import { draw } from './draw'
 import { el, bind, reset, type Command } from './input'
 import { openBriefing, closeBriefing, advance } from './briefing'
@@ -71,8 +76,9 @@ type Mode = 'title' | 'codex' | 'story' | 'play' | 'pause' | 'win' | 'lost'
 class Assault extends Phaser.Scene {
   run = new Run()
   mode: Mode = 'title'
-  // 当前关卡（从 1 开始）。目前只有第一关可玩，过关后进入下一关的剧情页留待第二关接入。
+  // 当前关卡（从 1 开始）。
   stage = 1
+  stageScores: number[] = []
   // 本次打开页面后看过剧情的关卡，重玩时剧情页直接显示全部台词。
   seen = new Set<number>()
   background!: ReturnType<typeof landscape>
@@ -118,7 +124,7 @@ class Assault extends Phaser.Scene {
     el('home').hidden = el('stats').hidden = true
     el('modes').hidden = el('brief').hidden = el('archive').hidden = false
     el('menu').hidden = el('help').hidden = false
-    el('pad').hidden = el('pause').hidden = true
+    el('skip-scene').hidden = el('pad').hidden = el('pause').hidden = true
     closeBriefing()
     closeCodex()
     this.select(this.duo)
@@ -128,6 +134,7 @@ class Assault extends Phaser.Scene {
     this.background = landscape(end)
     this.cameras.main.on(Phaser.Cameras.Scene2D.Events.POST_RENDER, this.paint, this)
     this.home()
+    el('skip-scene').onclick = () => this.skipScene()
     el('home').onclick = () => this.leave()
     const choose = (duo: boolean) => {
       unlock()
@@ -183,6 +190,10 @@ class Assault extends Phaser.Scene {
   command(code: Command) {
     unlock()
     const mode = this.mode
+    if (mode === 'play' && this.run.finale >= revealAt && code !== 'Escape') {
+      this.skipScene()
+      return
+    }
     if (mode === 'story') {
       if (code === 'Space') advance()
       else if (code === 'Enter') this.launch()
@@ -191,6 +202,9 @@ class Assault extends Phaser.Scene {
       if (code === 'Escape') this.home()
     } else if (mode === 'play' || mode === 'pause') this.toggle()
     else if (code === 'Enter') this.toggle()
+  }
+  private skipScene() {
+    if (this.mode === 'play' && this.run.finale >= revealAt) this.run.finale = revealAt + sceneLength
   }
   // 封面和结算界面的主按钮开新的一局（先进剧情页），游戏中暂停，暂停时继续。
   toggle() {
@@ -213,14 +227,21 @@ class Assault extends Phaser.Scene {
     unlock()
     reset()
     cancelAnimationFrame(counting)
-    if (this.mode !== 'story') {
+    if (this.mode === 'win' && chapters[this.stage]?.ready) {
+      this.stage++
+      this.stageScores = this.run.players.map(p => p.score)
+    } else if (this.mode === 'title') {
       this.stage = 1
-      this.run = new Run(this.duo)
+      this.stageScores = []
     }
+    this.run = new Run(this.duo, this.stage)
+    this.run.players.forEach((p, i) => {
+      p.score = this.stageScores[i] ?? 0
+    })
     this.mode = 'story'
     this.frozen = true
     el('menu').hidden = el('help').hidden = true
-    el('pad').hidden = el('pause').hidden = true
+    el('skip-scene').hidden = el('pad').hidden = el('pause').hidden = true
     closeCodex()
     openBriefing(chapters[this.stage - 1], this.run, this.duo, this.seen.has(this.stage))
     this.seen.add(this.stage)
@@ -243,7 +264,9 @@ class Assault extends Phaser.Scene {
     cancelAnimationFrame(counting)
     this.elapsed = 0
     el('menu').hidden = el('help').hidden = true
-    el('pad').hidden = el('pause').hidden = false
+    el('pad').hidden = this.run.boss <= 0
+    el('skip-scene').hidden = this.run.finale < revealAt
+    el('pause').hidden = false
   }
   codex() {
     if (this.mode !== 'title') return
@@ -270,10 +293,10 @@ class Assault extends Phaser.Scene {
     el('home').classList.remove('confirm')
     reset()
     el('menu').hidden = el('help').hidden = false
-    el('pad').hidden = el('pause').hidden = true
-    el('title').textContent = { pause: '暂停行动', lost: '突击失败', win: '哨站攻克' }[state]
-    el('sub').textContent = { pause: 'OPERATION PAUSED', lost: 'MISSION FAILED', win: 'MISSION COMPLETE' }[state]
-    const progress = Math.round(Math.min(1, g.cam / (end - W)) * 100) + '%'
+    el('skip-scene').hidden = el('pad').hidden = el('pause').hidden = true
+    el('title').textContent = { pause: '暂停行动', lost: '突击失败', win: g.canyon ? '夜枭击落' : g.factory ? '工厂攻克' : '哨站攻克' }[state]
+    el('sub').textContent = { pause: 'OPERATION PAUSED', lost: 'MISSION FAILED', win: g.canyon ? '低温罐坠河 · 流向新塔城' : g.factory ? '冷库已空 · 日志指向鹰巢' : '缴获货运单 · 追查北岭钢铁厂' }[state]
+    const progress = Math.round(Math.min(1, g.progress) * 100) + '%'
     const lives = g.players.reduce((sum, p) => sum + p.lives, 0)
     el('stats').innerHTML = [
       ...g.players.map((p, i) =>
@@ -286,20 +309,28 @@ class Assault extends Phaser.Scene {
     if (state !== 'pause' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       countUp(g.players.map(p => p.score))
     }
-    el('start').querySelector('b')!.textContent = state === 'pause' ? '继续突击' : '再来一局'
+    el('start').querySelector('b')!.textContent = state === 'pause' ? '继续突击' :
+      state === 'win' && chapters[this.stage]?.ready ? '下一关' : '重玩本关'
     if (state === 'pause') chime()
     else outcome(state === 'win')
   }
   update(_: number, delta: number) {
     const g = this.run
     if (this.mode === 'play') {
-      tick()
+      tick(g.stage, g.progress, g.finale >= revealAt)
       // 固定按每秒 60 步推进逻辑，帧率波动不影响手感；单帧最多补 0.1 秒。
       this.elapsed += Math.min(0.1, delta / 1000)
       while (this.elapsed >= 1 / 60) {
         g.step(1 / 60)
         this.elapsed -= 1 / 60
-        if (g.finale >= finaleDuration) {
+        if (!g.boss) {
+          el('pad').hidden = true
+          if (g.finale >= revealAt && el('skip-scene').hidden) {
+            el('skip-scene').hidden = false
+            pageCue()
+          }
+        }
+        if (g.finale >= revealAt + sceneLength) {
           for (const p of g.players) p.score += 3000 / g.players.length
           this.panel('win')
           break
@@ -319,8 +350,19 @@ class Assault extends Phaser.Scene {
     c.save()
     c.setTransform(scale, 0, 0, scale, 0, 0)
     c.imageSmoothingEnabled = true
-    if (this.mode !== 'title') this.background(c, g.cam, g.time)
+    if(g.finale >= revealAt + 0.34) {
+      drawAftermath(c,g)
+      c.restore()
+      this.frozen = this.mode !== 'play'
+      return
+    }
+    if (this.mode !== 'title') {
+      if (g.canyon) canyonBackground(c,g)
+      else if (g.factory) millBackground(c, g.cam, g.time)
+      else this.background(c, g.cam, g.time)
+    }
     draw(c, g, this.mode === 'title' ? 'title' : this.mode === 'play' ? 'play' : 'frozen')
+    if (g.finale >= revealAt) drawAftermath(c,g)
     c.restore()
     this.frozen = this.mode !== 'play' && this.mode !== 'title'
   }
@@ -329,8 +371,12 @@ async function boot() {
   await Promise.all([
     prepareMachines(),
     prepareEffects(),
-    prepareProps(terrain, rivers),
-    ...[...actors, ...scenery].map(image => image.decode()),
+    prepareProps([...terrain, ...millTerrain,...ledges,...outposts,...liftStops], rivers),
+    aftermath.decode(),
+    frontline.decode(),
+    foundry.decode(),
+    prepareMill(),
+    ...[...actors, ...scenery,...canyonImages].map(image => image.decode()),
   ])
   new Phaser.Game({
     type: Phaser.CANVAS,

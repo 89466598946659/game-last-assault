@@ -212,7 +212,8 @@ export function gunshot(gun: string, interval: number) {
   cue(shots[gun] ?? 'shot-rifle', () => synthShot(gun), 'gun')
 }
 // 游戏进行中每帧调用：停火后结束连发循环。
-export function tick() {
+export function tick(stage: number, progress: number, scene: boolean) {
+  soundscape(stage, progress, scene)
   const v = slots.hold
   if (ctx && v?.src.loop && ctx.currentTime - lastShot > holdGap) v.src.loop = false
 }
@@ -277,6 +278,7 @@ export function outcome(win: boolean) {
 export function toggleSound() {
   unlock()
   enabled = !enabled
+  if(!enabled){ stopBed(); fade(slots.hold) }
   if (ctx) effects.gain.setTargetAtTime(+enabled, ctx.currentTime, 0.005)
   click()
 }
@@ -324,6 +326,7 @@ export function soundtrack(active:boolean,restart=false){
   track=undefined
  }
  if(!active){
+  stopBed()
   fade(slots.hold,.02)
   return
  }
@@ -333,4 +336,61 @@ export function soundtrack(active:boolean,restart=false){
   fade(slots.finale)
  }
  startTrack(now)
+}
+
+// 关卡底噪走音效总线。每局只保持一条风声和一条低频机械声。
+let bed: { wind:AudioBufferSourceNode; hum:OscillatorNode; filter:BiquadFilterNode; air:GainNode; engine:GainNode } | undefined
+let nextDetail=0
+function soundscape(stage:number,progress:number,scene:boolean){
+  if(!ctx || !playing || !enabled)return
+  const now=ctx.currentTime
+  if(!bed){
+    const wind=ctx.createBufferSource(), hum=ctx.createOscillator()
+    const filter=ctx.createBiquadFilter(),air=ctx.createGain(),engine=ctx.createGain()
+    wind.buffer=noiseBuffer
+    wind.loop=true
+    filter.type='lowpass'
+    air.gain.value=engine.gain.value=0
+    wind.connect(filter).connect(air).connect(effects)
+    hum.connect(engine).connect(effects)
+    wind.start();hum.start()
+    bed={wind,hum,filter,air,engine}
+    nextDetail=now+1
+  }
+  const {filter,air,hum,engine}=bed
+  const cold=stage===2 && progress>0.6 && progress<0.83
+  const river=stage===3 || (stage===1 && [0.1,0.3,0.63].some(x=>Math.abs(x-progress)<0.055))
+  const cutoff=river?1500:stage===1?480:cold?980:320
+  filter.frequency.setTargetAtTime(cutoff*(1+0.14*Math.sin(now*1.6)),now,0.2)
+  air.gain.setTargetAtTime(river?0.115:0.067,now,0.18)
+  hum.frequency.setTargetAtTime(cold?96:stage===3?68:54,now,0.15)
+  engine.gain.setTargetAtTime(stage===2?0.022:stage===3&&progress===1&&!scene?0.034:0,now,0.16)
+  if(now<nextDetail)return
+  nextDetail=now+2.8+Math.random()*2
+  if(stage===1 && !scene){
+    for(let i=0;i<3;i++)voice(effects,now+i*0.085,3600,3870,0.062,0.009,'sine')
+  }else if(stage===2){
+    tone(2550,380,0.72,0.067,'noise')
+    tone(460,130,0.26,0.021,'triangle')
+  }else tone(450,130,0.8,0.055,'noise')
+}
+function stopBed(){
+  if(!ctx||!bed)return
+  const now=ctx.currentTime
+  for(const bus of [bed.air,bed.engine])bus.gain.setTargetAtTime(0,now,0.02)
+  bed.wind.stop(now+0.13)
+  bed.hum.stop(now+0.13)
+  bed=undefined
+}
+export function stone(){
+  tone(700,105,0.24,0.19,'noise')
+  tone(123,48,0.13,0.055,'triangle')
+}
+export function press(){
+  tone(100,28,0.35,0.19,'sine')
+  tone(1850,155,0.23,0.26,'noise')
+  tone(360,210,0.29,0.045,'triangle')
+}
+export function alarm(){
+  if(ctx&&enabled)notes([690,540],0.104)
 }

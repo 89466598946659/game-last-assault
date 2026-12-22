@@ -1,3 +1,6 @@
+import { drawRaider, drawOwl } from './canyonArt'
+import { drawCrawler, grinder } from './mill'
+import { fortX } from './level'
 import { el } from './input'
 import type { Pen } from './art'
 import { muzzle, soldier, type Pose } from './actors'
@@ -117,8 +120,6 @@ function heading(text: string) {
 }
 
 const futureBosses: [string, string, string][] = [
-  ['绞肉机', 'THE GRINDER', '盘踞北岭钢铁厂装配车间的改装巨型机械臂。'],
-  ['夜枭', 'NIGHT OWL', '鹰巢机场负责护航的武装飞行器，起飞后整个峡谷都在它的射程之内。'],
   ['巨像', 'COLOSSUS', '在新塔城市中心游荡的变异巨人，残破的身躯上还挂着军服碎片。'],
   ['猛犸', 'MAMMOTH', '在永冬基地外围巡逻的重型战车，冰原上最坚硬的移动堡垒。'],
   ['寄生母体', 'BROOD MOTHER', '守在地下实验室底层入口的寄生生命体，培养舱里的怪物都由它孕育。'],
@@ -219,6 +220,24 @@ const sections: Section[] = [
         tips: ['斜射或起跳射击都能打到。步枪 4 发、机枪 2 发即可击落。'],
       },
       {
+        name: '索降突击兵',
+        en: 'RAPPELLER',
+        tag: '第三关 · 黑蝎山地部队',
+        art: () => scene(48,68,c => drawRaider(c,24,64,-1,0,0,0)),
+        stats: [['生命','4'],['分值','350'],['第三关','18 名']],
+        text: '沿黑索从上方降入峡谷，悬停在岩台旁朝最近的队员连射两发。',
+        tips: ['趁敌人还在下降时向上射击。两枪之间只有短暂间隔，保持移动。'],
+      },
+      {
+        name: '履带巡检机',
+        en: 'CRAWLER',
+        tag: '第二关 · 黑蝎机械',
+        art: () => scene(46,30,c => drawCrawler(c,23,26,0,0)),
+        stats: [['生命', '6'], ['分值', '300'], ['第二关', '9 台']],
+        text: '被改装成冲撞武器的低矮巡检机。红灯闪烁后沿生产线向左冲刺，撞上台阶就会报废。',
+        tips: ['站射会越过机身。趴下用步枪打三发，或跳过它。'],
+      },
+      {
         name: '固定炮台',
         en: 'TURRET',
         tag: '黑蝎机械',
@@ -241,14 +260,35 @@ const sections: Section[] = [
         art: () =>
           scene(120, 184, c => drawFort(c, 0, 182, { cannonFlash: 0, finale: 0, flash: 0, bossWait: 1, volley: 0 }), 4),
         stats: [['血量', '3 管 × 55'], ['分值', '3000'], ['弱点', '中央红色核心'], ['护卫', '顶部蹲射兵 2 名']],
-        text: '封锁河谷三桥的装甲堡垒。上下两门炮交替开火，炮口红光就是攻击预告。外壳免疫所有武器，包括激光，只有命中中央红色核心才会扣血。每打掉一管血都会炸一下，之后开火加快，最后一管剩不到一半时最为猛烈。',
+        text: '封锁河谷三桥的装甲堡垒。上下两门炮交替开火，炮口红光就是攻击预告。外壳免疫所有武器，包括激光，只有命中中央红色核心才会扣血。第二阶段下炮改为双发，最后一管血时双炮会同时亮灯并齐射。',
         tips: ['堡垒前最后一块平台与核心等高，站在上面平射就能打中核心。', '先用斜上射击清掉顶部守卫，再专心打核心。'],
+      },
+      {
+        name: '绞肉机',
+        en: 'THE GRINDER',
+        tag: '第二关 · 巨型机械臂',
+        art: () => scene(250,220,c => {
+          c.translate(130-fortX,2)
+          grinder(c,{ armX:fortX-69, armFrom:fortX-69, armAge:0.96, flash:0, finale:0 })
+        },4),
+        stats: [['血量','3 管 × 55'], ['通关奖励','3000'], ['弱点','机座红色核心']],
+        text: '北岭钢铁厂的装配机械臂。红光锁定落点后重砸，冲击波沿地面向两侧扩散。第二阶段会重新锁定再砸一次。最后一管血时，第一锤会沿地面横推。',
+        tips: ['红光标出落点，黄箭头标出横推方向。往反方向撤，再跳过冲击波。'],
+      },
+      {
+        name: '夜枭',
+        en: 'NIGHT OWL',
+        tag: '第三关 · 武装飞行器',
+        art: () => scene(190,78,c => drawOwl(c,95,50,0,1,0)),
+        stats: [['单人','3 管 × 90'],['双人','3 管 × 120'],['通关奖励','3000'],['弱点','机腹红色核心']],
+        text: '鹰巢机场的跑道被封锁后，黑蝎将最后一批低温罐装上了这架垂直起降的护航机。双炮亮灯后开火。左发动机起火后会间歇俯冲，双侧起火后每轮都俯冲齐射。',
+        tips: ['追到机身下方向上射击，红色核心受到双倍伤害。红圈锁定后立即横移，避开扇形齐射。'],
       },
       ...futureBosses.map(([name, en, text], i): Entry => ({
         name,
         en,
-        tag: stageName(i + 2) + ' · 未开放',
-        art: silhouette(chapters[i + 1].tint),
+        tag: stageName(i + 4) + ' · 未开放',
+        art: silhouette(chapters[i + 3].tint),
         text,
         locked: true,
       })),

@@ -1,8 +1,9 @@
+import { breach } from './battlefield'
 import { drawFlash, teamColors } from './effects'
 import { picture, texture, type Pen } from './art'
 
 // 机械单位只接收世界坐标与动画状态，不依赖关卡地图。
-import { coreX, coreHeight, coreRadius, fortGuns, fortSink, turretPivot, turretReach } from './machineGeometry'
+import { coreX, coreHeight, coreRadius, fortGuns, fortPorts, fortSink, turretPivot, turretReach } from './machineGeometry'
 
 function variants(w: number, h: number, paint: (c: Pen) => void) {
   const normal = texture(w, h, c => {
@@ -131,7 +132,7 @@ export function drawTurret(c: Pen, t: { x: number; y: number; angle: number; rec
   c.restore()
 }
 
-export function drawFort(c: Pen, x: number, y: number, state: { cannonFlash: number; finale: number; flash: number; bossWait: number; volley: number }) {
+export function drawFort(c: Pen, x: number, y: number, state: { cannonFlash: number; finale: number; flash: number; bossWait: number; volley: number; phase?: number; time?: number; firedPorts?: number[] }) {
   // 先让连环爆炸覆盖完整堡垒，再让塔身逐渐下沉，地面以下的部分裁掉。
   const progress = fortSink(state.finale)
   if (progress > 0) {
@@ -151,15 +152,18 @@ export function drawFort(c: Pen, x: number, y: number, state: { cannonFlash: num
   }
   c.drawImage(fort.body, x, y - 180, 120, 180)
   if (state.flash > 0) c.drawImage(red, x + coreX - 16, y - coreHeight - 16, 32, 32)
-  if (state.cannonFlash > 0 && !state.finale) {
+  const phase = state.phase ?? 0
+  if (phase) breach(c,x+83,y-104,state.time ?? 0,10)
+  if (phase===2) breach(c,x+30,y-128,state.time ?? 0,8)
+  if (state.finale) return
+  if (state.cannonFlash > 0) for (const port of state.firedPorts ?? []) {
     c.save()
-    c.translate(x + fortGuns.x, y + (state.volley % 2 ? fortGuns.lower : fortGuns.upper))
+    c.translate(x + fortGuns.x, y + port)
     c.scale(-1, 1)
     drawFlash(c, 'enemy', 22 + 110 * state.cannonFlash)
     c.restore()
   }
-  if (state.bossWait < 0.45 && !state.finale) {
-    const gunY = y + (state.volley % 2 ? fortGuns.upper : fortGuns.lower)
-    c.drawImage(red, x + fortGuns.x - 11, gunY - 11, 22, 22)
+  if (state.bossWait < 0.55) for(const port of fortPorts(phase,state.volley)){
+    c.drawImage(red, x + fortGuns.x - 11, y + port - 11, 22, 22)
   }
 }

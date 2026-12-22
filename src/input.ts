@@ -2,6 +2,7 @@
 export const el = (id: string) => document.getElementById(id)!
 // 当前按住的按键；触屏的射击按钮以 'fire' 记入。
 const keys = new Set<string>()
+const touches = new Map<number, string>()
 let dx = 0,
   dy = 0,
   stickId = -1
@@ -36,6 +37,8 @@ function release() {
 // 切换暂停、开局时清空输入，避免按键残留。
 export function reset() {
   keys.clear()
+  touches.clear()
+  for (const id of ['fire', 'jump']) el(id).classList.remove('pressed')
   fired.fill(false)
   release()
   jumped.fill(false)
@@ -88,24 +91,31 @@ export function bind(command: (code: Command) => void, arrow: (code: string) => 
     thumb.style.transform = 'translate(' + x * f + 'px,' + y * f + 'px)'
   }
   stick.onpointerdown = (e) => {
+    if (stickId !== -1) return
     stickId = e.pointerId
     stick.setPointerCapture(stickId)
     move(e)
   }
   stick.onpointermove = move
-  stick.onlostpointercapture = (e) => {
+  stick.onpointerup = stick.onpointercancel = stick.onlostpointercapture = (e: PointerEvent) => {
     if (stickId === e.pointerId) release()
   }
   for (const name of ['fire', 'jump']) {
     const node = el(name)
     node.onpointerdown = (e) => {
       node.setPointerCapture(e.pointerId)
+      touches.set(e.pointerId, name)
+      node.classList.add('pressed')
       if (name === 'jump') jumped[0] = true
       else {
         fired[0] = true
         keys.add(name)
       }
     }
-    node.onlostpointercapture = () => keys.delete(name)
+    node.onpointerup = node.onpointercancel = node.onlostpointercapture = (e: PointerEvent) => {
+      if (!touches.delete(e.pointerId) || [...touches.values()].includes(name)) return
+      node.classList.remove('pressed')
+      keys.delete(name)
+    }
   }
 }

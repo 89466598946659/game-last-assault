@@ -1865,3 +1865,27 @@ h1 {
     grid-template-rows: 7cqw auto;
   }
 }
+
+#skip-scene {
+  position: absolute;
+  right: 3%;
+  bottom: 6%;
+  color: var(--amber);
+  background: #1b252c;
+  border: 1px solid #f3b85a75;
+  border-radius: 0.45cqw;
+  width: 11cqw;
+  height: 7cqw;
+  font-size: 2.3cqw;
+}
+#pad button.pressed {
+  border-color: #ffdc91;
+  box-shadow: inset 0 0 1.8cqw #ffa72388;
+  color: white;
+}
+@media (pointer: coarse) {
+  #skip-scene {
+    min-height: 32px;
+    min-width: 50px;
+  }
+}

@@ -1,8 +1,8 @@
 import { texture, W, H, type Pen } from './art'
 import { portrait } from './actors'
 import { teamColors } from './effects'
-import { end, rivers } from './level'
-import { bossBarHp, bossBars, spawnProtection, type Run } from './game'
+import { end, rivers, belts } from './level'
+import { bossBars, spawnProtection, type Run } from './game'
 
 // 战斗 HUD：深色金属铭牌 + 细线描边，与写实场景统一。
 // 文字只在数值变化时重绘到小画布，每帧只做贴图和少量色块，避免每帧排版文字。
@@ -123,15 +123,18 @@ function playerCard(c: Pen, label: string, partner: boolean, lives: number, gun:
 // 推进进度轨道：桥梁位置标刻度，终点标堡垒。
 // 单人和双人宽度不同，各缓存一条。
 const tracks = new Map<number, HTMLCanvasElement>()
-function track(w: number) {
-  let tile = tracks.get(w)
+function track(w: number, stage: number) {
+  const key = stage*1000+w
+  let tile = tracks.get(key)
   if (!tile) {
     tile = texture(w, 6, c => {
       c.fillStyle = '#050a0cb0'
       c.fillRect(0, 2, w, 2)
-      // 镜头左缘约在领跑者身后 155 像素，按此把桥位换算成进度。
+      // 峡谷按六段等分标记高度，横向关卡标记桥或传送带。
       c.fillStyle = 'rgba(241, 234, 216, 0.4)'
-      for (const [x] of rivers) c.fillRect(w * Math.max(0, Math.min(1, (x - 155) / (end - W))) - 0.25, 1, 0.5, 4)
+      const ticks = stage === 3 ? [1,2,3,4,5].map(i => i / 6)
+        : (stage === 2 ? belts : rivers).map(([x]) => (x - 155) / (end - W))
+      for (const fraction of ticks) c.fillRect(w * fraction - 0.25, 1, 0.5, 4)
       c.fillStyle = danger
       c.beginPath()
       c.moveTo(w - 2.5, 0.5)
@@ -140,7 +143,7 @@ function track(w: number) {
       c.lineTo(w - 5, 3)
       c.fill()
     })
-    tracks.set(w, tile)
+    tracks.set(key, tile)
   }
   return tile
 }
@@ -148,32 +151,34 @@ function track(w: number) {
 // 堡垒血条的外框、标题与分段刻度预先画好，只有血量是动态色块。
 const barColors = ['#ba1727', '#ee4140', '#ff8975']
 const boss = { x: 128, y: 46, w: 224, h: 17, barX: 52, barY: 6.5, barW: 132, barH: 4 }
-const bossFrame = texture(boss.w, boss.h, c => {
+const bossFrames = ['装甲堡垒', '绞肉机', '夜枭'].map(name => texture(boss.w, boss.h, c => {
   plate(c, 0, 0, boss.w, boss.h)
   c.shadowColor = '#000c'
   c.shadowBlur = 3
   c.letterSpacing = '0.6px'
-  text(c, '装甲堡垒', 7, 11.6, 7, ink, fonts.text, 600)
+  text(c, name, 7, 11.6, 7, ink, fonts.text, 600)
   c.shadowBlur = 0
   c.fillStyle = '#000000b0'
   c.fillRect(boss.barX - 0.5, boss.barY - 0.5, boss.barW + 1, boss.barH + 1)
   c.strokeStyle = hairline
   c.lineWidth = 0.25
   c.strokeRect(boss.barX - 0.5, boss.barY - 0.5, boss.barW + 1, boss.barH + 1)
-})
+}))
 let trail = 0,
   trailTime = 0
 
 function drawBoss(c: Pen, g: Run) {
+  const bossBarHp = g.barHp
   const hp = Math.max(0, g.boss)
   if (hp > trail || g.time < trailTime) trail = hp
   // 受击后白色残影条以固定速度追上当前血量。
-  trail = Math.max(hp, trail - (g.time - trailTime) * 22)
+  trail = Math.max(hp, trail - (g.time - trailTime) * bossBarHp * 0.4)
   trailTime = g.time
   const bars = Math.ceil(hp / bossBarHp)
   const rest = hp - (bars - 1) * bossBarHp
-  const { x, y, barX, barY, barW, barH } = boss
-  c.drawImage(bossFrame, x, y, boss.w, boss.h)
+  const { x, barX, barY, barW, barH } = boss
+  const y = g.factory ? 233 : boss.y
+  c.drawImage(bossFrames[g.stage-1], x, y, boss.w, boss.h)
   const bx = x + barX,
     by = y + barY
   if (bars > 1) {
@@ -321,8 +326,8 @@ export function drawHud(c: Pen, g: Run) {
     }
   })
   const tw = g.players.length * (card.w + card.gap) - card.gap
-  const progress = Math.min(1, g.cam / (end - W))
-  c.drawImage(track(tw), 8, 36, tw, 6)
+  const progress = Math.min(1, g.progress)
+  c.drawImage(track(tw, g.stage), 8, 36, tw, 6)
   c.fillStyle = amber
   c.fillRect(8, 38, tw * progress, 2)
   c.fillStyle = ink
@@ -332,7 +337,7 @@ export function drawHud(c: Pen, g: Run) {
     const tile = noticeCard(g.message)
     const h = tile.height / (tile.width / 260)
     c.globalAlpha = Math.min(1, g.notice / 0.3)
-    c.drawImage(tile, 110, 52, 260, h)
+    c.drawImage(tile, 110, g.canyon && h < 30 ? 244 : 52, 260, h)
     c.globalAlpha = 1
   }
 }

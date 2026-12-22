@@ -1,3 +1,6 @@
+import { drawSites } from './battlefield'
+import { cliffPlatform, drawCanyon } from './canyonArt'
+import { deck, grinder, millLine } from './mill'
 import { drawBarrel, drawSupply, drawTransport, drawBridge, drawPlatform } from './props'
 import { drawDrone, drawTurret, drawFort } from './machines'
 // 每帧绘制场景物体与 HUD：平台、角色、子弹、粒子、堡垒和提示文字。
@@ -35,16 +38,22 @@ export function draw(c: Pen, g: Run, view: 'title' | 'play' | 'frozen') {
   const cam = g.cam
   c.save()
   const shake = g.shake > 0 && g.finale === 0 ? Math.ceil(g.shake * 9) : 0
-  c.translate(-cam + Math.round(Math.sin(g.time * 109) * shake), Math.round(Math.sin(g.time * 83) * shake))
-  for (const [x, w, y] of rivers) {
+  c.translate(-cam + Math.round(Math.sin(g.time * 109) * shake), -g.camY + Math.round(Math.sin(g.time * 83) * shake))
+  drawSites(c, g)
+  for (const [x, w, y] of g.stage === 1 ? rivers : []) {
     if (x <= cam + W && x + w >= cam) drawBridge(c, x, y, w, g.time)
   }
   for (const p of g.platforms) {
     if (p.x > cam + W || p.x + p.w < cam || p.timer >= 0.53) continue
-    if (p.type) drawPlatform(c, p.x, p.y, p.w, p.type === 2)
+    if (g.canyon && (p.y<g.camY-50 || p.y>g.camY+270)) continue
+    if (g.canyon) cliffPlatform(c,p,g.time)
+    else if (p.type) drawPlatform(c, p.x, p.y, p.w, p.type === 2)
+    else if (g.factory) deck(c, p.x, p.y, p.w, cam)
     else ground(c, p.x, p.y, p.w)
     if (p.timer > 0 && Math.floor(p.timer * 14) % 2) box(c, p.x, p.y, p.w, 4, danger)
   }
+  if (g.canyon) drawCanyon(c,g)
+  if (g.factory) millLine(c,g)
   if (!g.inFort && g.reinforcementWait <= 1) {
     // 屏幕边缘的双箭头朝向来兵的冲锋方向。
     const dir = g.reinforcementDir
@@ -66,14 +75,18 @@ export function draw(c: Pen, g: Run, view: 'title' | 'play' | 'frozen') {
   if (plane) drawTransport(c, plane.x, plane.y, plane.age, plane.cargo)
   const bob = Math.sin(g.time * 4) * 3
   for (const p of g.items) {
-    if (p.taken || p.x < cam - 13 || p.x > cam + W + 13) continue
+    if (g.canyon && g.inFort) break
+    if (p.y < g.camY-20 || p.y > g.camY+290 || p.taken || p.x < cam - 13 || p.x > cam + W + 13) continue
     // 只有预置补给浮动，空投始终按实际位置绘制。
     const y = p.vy === undefined ? p.y + bob : p.y
     drawSupply(c, p.x, y, p.gun)
   }
-  if (cam + W > fortX) drawFort(c, fortX, fortY, g)
+  if (cam + W > fortX) {
+    if (g.factory) grinder(c,g)
+    else drawFort(c, fortX, fortY, g)
+  }
   for (const e of g.enemies)
-    if (e.life > 0 && e.x >= cam - 10 && e.x <= cam + 495) {
+    if (e.life > 0 && e.y >= g.camY && e.y < g.camY+315 && e.x >= cam - 10 && e.x <= cam + 495) {
       const target = g.target(e.x)
       // 行走时面朝行走方向，背对目标时枪口放平；准备开火时转身瞄准目标。
       const toward = Math.sign(target.x - e.x) || 1
@@ -139,9 +152,19 @@ export function draw(c: Pen, g: Run, view: 'title' | 'play' | 'frozen') {
       c.restore()
     } else c.drawImage(palette[b.gun], b.x - 8, b.y - 8, 16, 16)
   }
-  for (const [x, w] of rivers) {
+  for (const [x, w] of g.stage === 1 ? rivers : []) {
     if (x <= cam + W && x + w >= cam) drawWater(c, x, w, g.time)
   }
   c.restore()
-  if (view === 'play') drawHud(c, g)
+  if (view === 'play' && !g.finale) {
+    if (g.hurt > 0) {
+      const edge = g.hurtX < W / 2 ? 0 : W
+      const tint = c.createLinearGradient(edge, 0, edge === 0 ? 78 : W-78, 0)
+      tint.addColorStop(0, `rgba(245,57,30,${g.hurt*2.2})`)
+      tint.addColorStop(1, '#df2d1400')
+      c.fillStyle=tint
+      c.fillRect(0,0,W,H)
+    }
+    drawHud(c, g)
+  }
 }
