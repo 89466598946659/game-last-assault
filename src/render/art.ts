@@ -114,7 +114,7 @@ export function tint(c: Pen, width: number, height: number, color: string) {
 export const dusk = (light: number) => `rgba(14,10,20,${1 - light})`
 export const struck = 'rgba(255,240,196,0.62)'
 
-// 红区贴地，两侧立边线，与第二关冲压机的预警一致。
+// 红区贴地，两侧立边线，与第二关「绞肉机」的预警一致。
 export function dangerZone(c: Pen, x: number, w: number, time: number, top = 60, bottom = groundY) {
   box(c, x, top, w, bottom - top, '#fe28161c')
   box(c, x, top, 0.8, bottom - top, '#ff5d50aa')

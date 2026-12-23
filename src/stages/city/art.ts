@@ -8,7 +8,7 @@ import { drawIncoming } from '../../render/hud'
 import { ashes, grain, heatGlow, puff, rubbleChips, slime } from '../../render/grains'
 import { drawBridge, drawPlatform } from '../../render/props'
 import { drawGunDamage, drawSites, plume, type Site } from '../../render/sites'
-import { colossusPose, coreSize, leapHalf, leapTop, moves, slamHalf, slamReach, slamTop, stepTime, stompHalf, sweepBand, sweepReach, centerX, type Colossus, type ColossusPose } from './colossus'
+import { colossusPose, coreSize, moves, type ColossusPose } from './colossus'
 import { floods, slabWarning, slabWidth } from './layout'
 import { slabY, type CityRun } from './run'
 
@@ -343,6 +343,11 @@ export function drawColossus(c: Pen, pose: ColossusPose, g: Pick<CityRun, 'guns'
   c.save()
   c.scale(dir, 1)
   arm(1)
+  // 远侧手臂的火和烟画在身体后面，躯干挡住断口时不会浮在腰间。
+  c.save()
+  c.scale(dir, 1)
+  drawArmDamage(c, g, 1, pose.arms[1].elbow)
+  c.restore()
   leg(1)
   leg(0)
   place(c, limbs.torso, joints.hip, flip(pose.hip), pose.lean * dir)
@@ -352,10 +357,7 @@ export function drawColossus(c: Pen, pose: ColossusPose, g: Pick<CityRun, 'guns'
   const { x, y } = pose.core
   // 原图已画出核心的裂纹，这里只叠加光晕。击倒后逐渐熄灭。
   heatGlow(c, x, y, coreSize * 1.45, g.time, g.flash > 0, Math.max(0, 1 - (g.finale ?? 0) / 1.6))
-  for (const i of [0, 1]) {
-    const { elbow } = pose.arms[i]
-    drawArmDamage(c, g, i, elbow)
-  }
+  drawArmDamage(c, g, 0, pose.arms[0].elbow)
 }
 function drawArmDamage(c: Pen, g: Pick<CityRun, 'guns' | 'time'>, i: number, { x, y }: Spot) {
   // 共用炮口的受损效果，按手臂血量折算。
@@ -369,42 +371,17 @@ function drawCar(c: Pen, x: number, y: number, angle: number, hit: number) {
   c.drawImage(hit > 0 ? struckCar : tiles.sedan, -28, -10, 56, 20)
   c.restore()
 }
-// 各招式的预警：红区标出伤害范围。
-function telegraph(c: Pen, b: Colossus, time: number) {
-  const x = centerX(b)
-  if (b.move === 'walk' && b.to !== b.from) {
-    c.save()
-    c.globalAlpha = 0.35 + 0.5 * Math.min(1, b.age / stepTime)
-    oval(c, b.to, groundY, stompHalf, 3, '#ff3a1c')
-    c.restore()
-  }
-  if (b.move === 'slam' && b.age < moves.slam.hit) dangerZone(c, x + b.dir * slamReach - slamHalf, slamHalf * 2, time, slamTop)
-  if (b.move === 'leap' && b.lockX !== undefined && b.age < moves.leap.hit) dangerZone(c, b.lockX - leapHalf, leapHalf * 2, time, leapTop)
-  if (b.move === 'throw' && b.lockX !== undefined && b.age < moves.throw.hit) dangerZone(c, b.lockX - slamHalf, slamHalf * 2, time, slamTop)
-  if (b.move === 'sweep' && b.age < moves.sweep.hit) {
-    const [top, bottom] = sweepBand
-    c.save()
-    c.globalAlpha = 0.5 + 0.3 * Math.sin(time * 26)
-    box(c, b.dir > 0 ? x : x - sweepReach, groundY - top, sweepReach, top - bottom, '#ff3a1c55')
-    box(c, b.dir > 0 ? x : x - sweepReach, groundY - bottom, sweepReach, 1, '#ff6a45')
-    c.restore()
-  }
-}
 export function cityBoss(c: Pen, g: CityRun) {
   for (const a of g.acid) drawAcid(c, a)
   if (g.cam + W < g.layout.length - 200) return
   const b = g.giant
-  if (g.inFort && !g.finale) telegraph(c, b, g.time)
   const pose = colossusPose(b, g.time, g.finale)
   if (b.move === 'throw' && b.age > 0.3 && b.age < moves.throw.hit && g.guns[1].life > 0) drawCar(c, pose.arms[1].hand.x, pose.arms[1].hand.y - 8, 0, 0)
   c.save()
   c.globalAlpha = 1 - 0.25 * fortSink(g.finale)
   drawColossus(c, pose, g)
   c.restore()
-  for (const car of g.cars) {
-    dangerZone(c, car.target - slamHalf, slamHalf * 2, g.time, slamTop)
-    drawCar(c, car.x, car.y, car.age * 5 * Math.sign(car.vx || 1), car.hit)
-  }
+  for (const car of g.cars) drawCar(c, car.x, car.y, car.age * 5 * Math.sign(car.vx || 1), car.hit)
 }
 
 // 战后演出的动态细节，motion 为已播放秒数。

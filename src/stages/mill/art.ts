@@ -1,20 +1,26 @@
 import { H, W, groundY } from '../../game/constants'
-import { armPose, coreHeight, coreRadius, coreX, fortSink } from '../../game/geometry'
+import { armPose, coreHeight, coreRadius, coreX, fortPortHeights, fortSink } from '../../game/geometry'
 import { SOLID, type Platform } from '../../game/layout'
-import { hitFlash } from '../../game/units'
+import { hitFlash, muzzleWarning } from '../../game/units'
 import { box, picture, texture, type Pen } from '../../render/art'
+import { drawCannon } from '../../render/machines'
 import { drawPlatform } from '../../render/props'
-import { breach, drawSites, plume, type Site } from '../../render/sites'
+import { breach, drawSites, plume, shadeSites, type Site } from '../../render/sites'
 import {
   armHalf,
   belts,
+  cannonPivot,
+  cannonReach,
   coldZone,
   furnaceZone,
   impactAt,
   pressAge,
   pressHalf,
+  pressShaking,
   presses,
+  pressShake,
   ram,
+  ramLock,
   ramTop,
   ramTravel,
 } from './layout'
@@ -59,7 +65,7 @@ export function millBackground(c: Pen, { cam, camEnd, time }: MillRun) {
   if (cold) box(c, 0, 0, W, H, `rgba(5,55,83,${cold * 0.42})`)
   const heat = within(cam, furnaceZone, 280, 300)
   if (heat) box(c, 0, 0, W, H, `rgba(205,68,12,${heat * 0.16})`)
-  // 近景承重柱与工段编号
+  // 近景承重柱
   for (let i = 0; i < 6; i++) {
     const x = 65 + i * 470 - cam * 0.44
     if (x < -60 || x > W + 30) continue
@@ -72,11 +78,6 @@ export function millBackground(c: Pen, { cam, camEnd, time }: MillRun) {
       box(c, x - 16, y, 32, 8, '#263442')
       for (const dx of [-12, 12]) disc(c, x + dx, y + 4, 1, edge)
     }
-    box(c, x - 25, 77, 50, 23, black)
-    box(c, x - 24, 78, 48, 21, i === 4 ? '#225675' : '#97441f')
-    c.font = 'bold 14px monospace'
-    c.fillStyle = '#ffe7b6'
-    c.fillText(['A-01', 'B-02', 'B-03', 'C-04', 'COLD', 'D-06'][i], x - 17, 93)
   }
   for (let i = 0; i < 42; i++) {
     const x = (((i * 83 - cam * 0.65 + time * 9) % W) + W) % W
@@ -85,9 +86,9 @@ export function millBackground(c: Pen, { cam, camEnd, time }: MillRun) {
 }
 // 同一张图集的四个区域分别是机座、油缸、巡检机和检修地板。
 const atlas = picture(new URL('../../../assets/actors/foundry.webp', import.meta.url))
-let floor: HTMLCanvasElement, roller: HTMLCanvasElement, links: HTMLCanvasElement
+let props: HTMLCanvasElement, floor: HTMLCanvasElement, roller: HTMLCanvasElement, links: HTMLCanvasElement
 export async function prepareMill() {
-  await Promise.all([foundry.decode(), atlas.decode()])
+  ;[props] = await Promise.all([shadeSites('rgba(18,28,42,0.36)'), foundry.decode(), atlas.decode()])
   floor = texture(152, 55, c => {
     c.drawImage(atlas, 611, 925, 632, 227, 0, 0, 152, 55)
     const shade = c.createLinearGradient(0, 0, 0, 55)
@@ -203,7 +204,9 @@ function piston(c: Pen, x: number, age: number, r: number, target = x, fall = 0,
   const y = bottom + (groundY - bottom) * fall
   const top = r === armHalf ? 13 : 0
   const head = r === armHalf ? 32 : 25
-  if (warning && !broken) {
+  // 只有机械臂画落点红区。
+  const marked = warning && !broken && r === armHalf
+  if (marked) {
     const pulse = 0.55 + 0.25 * Math.sin(age * 29)
     box(c, target - r, ramTop, 2 * r, ramTravel, '#fe28161f')
     for (const sign of [-1, 1]) {
@@ -220,7 +223,7 @@ function piston(c: Pen, x: number, age: number, r: number, target = x, fall = 0,
   c.drawImage(atlas, 721, 298, 490, 75, x - r, mount, 2 * r, y - head - mount + 1)
   c.drawImage(atlas, 721, 87, 490, 184, x - r, top, 2 * r, 19)
   c.drawImage(atlas, 721, 402, 490, 315, x - r, y - head, 2 * r, head)
-  if (warning && !broken) glow(c, x, top + 7, 5 + Math.sin(age * 29), '#ff1900')
+  if (marked) glow(c, x, top + 7, 5 + Math.sin(age * 29), '#ff1900')
   // 触地瞬间向两侧喷出铁屑。
   const t = impactAge - impactAt
   if (t >= 0 && t < 0.32 && !broken) {
@@ -243,7 +246,7 @@ export function millScenery(c: Pen, g: MillRun) {
     plume(c, x + age * 17, 126 - age * 12, t, 22, true)
     c.restore()
   }
-  drawSites(c, g, sites, 0.66)
+  drawSites(c, g, sites, 0.66, props)
 }
 export function millPlatform(c: Pen, p: Platform, g: MillRun) {
   if (p.type === SOLID) deck(c, p.x, p.y, p.w, g.cam)
@@ -253,7 +256,14 @@ export function millLine(c: Pen, g: MillRun) {
   for (const [x, w, speed] of belts)
     if (x + w >= g.cam && x <= g.cam + W) conveyor(c, x, w, g.time * speed, g.cam, Math.sign(speed))
   presses.forEach((x, i) => {
-    if (x >= g.cam - 25 && x <= g.cam + W + 25) piston(c, x, pressAge(g.time, i), pressHalf)
+    if (x < g.cam - 25 || x > g.cam + W + 25) return
+    const age = pressAge(g.time, i)
+    // 砸下前整台抖动，越临近幅度越大，不画红色提示。
+    const power = pressShaking(age) ? 0.6 + 1.1 * Math.min(1, age + pressShake - ramLock) : 0
+    c.save()
+    c.translate(power * Math.sin(g.time * 97), power * 0.5 * Math.sin(g.time * 71))
+    piston(c, x, age, pressHalf)
+    c.restore()
   })
   for (const b of g.crawlers)
     if (b.life > 0 && b.x >= g.cam - 20 && b.x <= g.cam + 500) drawCrawler(c, b.x, b.y, b.wait, b.hit)
@@ -268,7 +278,7 @@ export function grinder(
   c: Pen,
   bossX: number,
   g: Pick<MillRun, 'armX' | 'armFrom' | 'armAge' | 'flash' | 'finale'> &
-    Partial<Pick<MillRun, 'armSweep' | 'phase' | 'time'>>,
+    Partial<Pick<MillRun, 'armSweep' | 'phase' | 'time' | 'guns' | 'recoils' | 'cannonWait' | 'armed' | 'cannonPose'>>,
 ) {
   c.save()
   c.translate(bossX, 0)
@@ -314,8 +324,21 @@ export function grinder(
   c.drawImage(atlas, 611, 925, 632, 73, 0, base - 1, 120, groundY - base + 1)
   c.save()
   c.beginPath()
-  c.rect(-2, 0, 124, groundY)
+  // 左侧留出炮管伸出的宽度。
+  c.rect(-40, 0, 162, groundY)
   c.clip()
+  const cannon = (i: number) => {
+    const gun = g.guns?.[i]
+    if (!gun) return
+    drawCannon(c, cannonPivot, groundY + fortPortHeights[i], {
+      gun,
+      angle: g.cannonPose?.(i).angle ?? Math.PI,
+      reach: cannonReach,
+      recoil: g.finale ? 0 : (g.recoils?.[i] ?? 0),
+      armed: !g.finale && (g.cannonWait ?? Infinity) < muzzleWarning && !!g.armed?.includes(i),
+      time: g.time ?? 0,
+    })
+  }
   // 管路与反应炉分开破裂，残骸压在原位的钢底座上。
   c.save()
   c.translate(0, collapse * 126)
@@ -323,11 +346,15 @@ export function grinder(
   c.rotate(-collapse * 0.48)
   c.globalAlpha = 1 - collapse * 0.8
   c.drawImage(atlas, 15, 0, 675, 350, left - 60, 35 - seam, 120, seam - 35 + 0.2)
+  c.translate(-60, -seam)
+  cannon(0)
   c.restore()
   c.save()
   c.translate(60, base + collapse * 57)
   c.rotate(collapse * 0.24)
   c.drawImage(atlas, 15, 350, 675, 359, left - 60, seam - base, 120, base - seam)
+  c.translate(-60, -base)
+  cannon(1)
   c.restore()
   if (!g.finale) {
     glow(c, cx, cy, coreRadius * (1.3 + 0.12 * Math.sin(g.armAge * 9)), '#ff2600')

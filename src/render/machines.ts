@@ -1,6 +1,6 @@
 import { coreX, coreHeight, coreRadius, fortGuns, fortPortHeights, fortPorts, fortSink, turretPivot, turretReach } from '../game/geometry'
 import { muzzleWarning, turretSpec, type BossGun } from '../game/units'
-import { cut, picture, texture, type Pen } from './art'
+import { cut, dusk, picture, texture, tint, type Pen } from './art'
 import { drawFlash } from './effects'
 import { breach, drawGunDamage, shearGun, wreckIndex } from './sites'
 import { teamColors } from './theme'
@@ -29,11 +29,18 @@ async function loadDrone() {
 async function loadTurret() {
   const image = picture(new URL('../../assets/actors/turret.webp', import.meta.url), 1254)
   await image.decode()
+  // 只取炮台上半部的装甲炮座，装在首领机体上。
+  const mount = (c: Pen) => cut(c, image, 210, 0, 810, 600, 0, 0, 28, 21)
   return {
     body: variants(36, 32, c => cut(c, image, 68, 0, 1118, 928, 0, 0, 36, 32)),
     barrel: texture(25, 6, c => {
       c.imageSmoothingQuality = 'high'
       cut(c, image, 16, 1040, 1224, 208, 0, 0, 25, 6)
+    }),
+    mount: variants(28, 21, mount),
+    burnt: texture(28, 21, c => {
+      mount(c)
+      tint(c, 28, 21, dusk(0.4))
     }),
   }
 }
@@ -148,6 +155,31 @@ export function drawTurret(c: Pen, t: { x: number; y: number; angle: number; rec
   }
   c.restore()
   c.restore()
+}
+
+// 装在首领机体上的旋转炮。x、y 为炮耳位置，reach 为炮管长度，armed 表示炮口亮红灯。
+export function drawCannon(
+  c: Pen,
+  x: number,
+  y: number,
+  s: { gun: BossGun; angle: number; reach: number; recoil: number; armed: boolean; time: number },
+) {
+  const alive = s.gun.life > 0
+  if (alive) {
+    c.save()
+    c.translate(x, y)
+    c.rotate(s.angle)
+    c.translate(-s.recoil * 4, 0)
+    c.drawImage(turret.barrel, s.reach - 36, -4.75, 36, 9.5)
+    if (s.armed) c.drawImage(red, s.reach - 9, -9, 18, 18)
+    if (s.recoil > 0.6) {
+      c.translate(s.reach, 0)
+      drawFlash(c, 'enemy', 30 * s.recoil)
+    }
+    c.restore()
+  }
+  c.drawImage(!alive ? turret.burnt : s.gun.hit > 0 ? turret.mount.hit : turret.mount.normal, x - 10, y - 11, 28, 21)
+  drawGunDamage(c, s.gun, s.time, [x, y], [x, y])
 }
 
 export function drawFort(c: Pen, x: number, y: number, state: { cannonFlash: number; finale: number; flash: number; bossWait: number; volley: number; guns?: BossGun[]; phase?: number; time?: number; firedPorts?: number[] }) {

@@ -1,7 +1,7 @@
 import { W, H } from '../game/constants'
 import type { Run } from '../game/run'
 import { bossGunSpec, type BossGun } from '../game/units'
-import { box, picture, texture, type Pen } from './art'
+import { box, picture, texture, tint, type Pen } from './art'
 import { flames } from './grains'
 
 export const frontline = picture(new URL('../../assets/scenery/frontline.webp', import.meta.url))
@@ -118,8 +118,20 @@ export function drawGunDamage(
   }
 }
 
-// 静态摆件及其附带的火光、烟雾和探照灯。
-export function drawSites(c: Pen, g: Run, sites: readonly Site[], opacity: number) {
+// 整张摆件图集罩一层颜色。用压暗代替半透明时，摆件退到远处，又不会透出后面的背景。
+export async function shadeSites(color: string) {
+  await frontline.decode()
+  const { naturalWidth: w, naturalHeight: h } = frontline
+  const sheet = document.createElement('canvas')
+  sheet.width = w
+  sheet.height = h
+  const c = sheet.getContext('2d')!
+  c.drawImage(frontline, 0, 0)
+  tint(c, w, h, color)
+  return sheet
+}
+// 静态摆件及其附带的火光、烟雾和探照灯。传入 shadeSites 的图集时摆件不透明，opacity 只作用于火光和烟雾。
+export function drawSites(c: Pen, g: Run, sites: readonly Site[], opacity: number, sheet?: HTMLCanvasElement) {
   const t = g.time
   c.save()
   for (const [name, x, bottom, w] of sites) {
@@ -127,8 +139,9 @@ export function drawSites(c: Pen, g: Run, sites: readonly Site[], opacity: numbe
     const h = (w * sh) / sw
     const y = bottom + (w * sink) / sw
     if (x + w < g.cam - 36 || x > g.cam + W + 36 || y < g.camY - 8 || y - h > g.camY + H + 12) continue
+    c.globalAlpha = sheet ? 1 : opacity
+    c.drawImage(sheet ?? frontline, sx, sy, sw, sh, x, y - h, w, h)
     c.globalAlpha = opacity
-    c.drawImage(frontline, sx, sy, sw, sh, x, y - h, w, h)
     if (name === 'line') {
       for (let i = 0; i < 8; i++) {
         const phase = (t * 2 + i / 8) % 1

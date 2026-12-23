@@ -1,6 +1,6 @@
 // 每个游戏事件对应一个函数。
 import { Gun } from '../game/weapons'
-import { Slot, ctx, cue, enabled, notes, play, slots, tone } from './mixer'
+import { Slot, ctx, cue, enabled, fade, notes, play, slots, tone } from './mixer'
 
 // 枪声合成音。初始步枪暂无录音；S、M、L 在录音未就绪时也用这里的声音。
 function synthShot(gun: Gun) {
@@ -22,16 +22,26 @@ function synthShot(gun: Gun) {
   tone(fast ? 920 : 650, 155, 0.035, 0.042)
 }
 
-// 可以按住连发的枪：按住时循环录音中段，松开后关闭循环，让录音自带的尾音自然放完。
-// tap 为点射时播放的录音，缺省时点射也用 hold 录音；loop 为循环区间（秒）。
-// M 的连射录音约每 70ms 一发，循环前 0.6 秒（约九发）。
-const sustained: Partial<Record<Gun, { tap?: string; hold: string; loop: [number, number] }>> = {
-  M: { tap: 'shot-machine', hold: 'shot-machine-burst', loop: [0, 0.6] },
+// M 的单发录音在这段时间（秒）还有第二个峰，压低后一发只听到一声。
+const echo = [0.062, 0.13] as const
+// M 的前几发逐发播放，短按几发就响几声。
+function machineShot(now: number) {
+  const v = play('shot-machine', { slot: Slot.gun })
+  if (!v) return false
+  const gain = v.env.gain
+  const level = gain.value
+  gain.setValueAtTime(level, now)
+  gain.setTargetAtTime(level * 0.2, now + echo[0], 0.004)
+  gain.setTargetAtTime(level, now + echo[1], 0.01)
+  return true
 }
-// 两次开火间隔小于此值视为按住不放。
-const holdGap = 0.2
-let lastGun: Gun | undefined,
-  lastShot = -1
+// 从这一发起改用连发录音。
+const burstFrom = 4
+// 连发录音约每 70ms 一发，循环前 0.6 秒，0.66 秒之后是停火的尾音。
+const burst = { name: 'shot-machine-burst', pace: 0.07, loop: 0.6, tail: 0.66 }
+// 最近一次连发的时刻和射击间隔。
+let lastBurst = -1,
+  burstInterval: number = burst.pace
 // 循环点对齐到波形的上升过零点，避免接缝处咔哒响。
 function zeroCross(buffer: AudioBuffer, time: number) {
   const data = buffer.getChannelData(0)
@@ -41,29 +51,35 @@ function zeroCross(buffer: AudioBuffer, time: number) {
       if (i > 0 && i < data.length && data[i - 1] < 0 && data[i] >= 0) return i / buffer.sampleRate
   return time
 }
-function hold(gun: Gun, interval: number) {
-  const spec = sustained[gun]!
-  const v = play(spec.hold, { slot: Slot.hold, loop: true })
-  if (!v) return
-  // 按机枪实际射击间隔放慢连发录音。
-  if (gun === Gun.machine) v.src.playbackRate.value = 0.07 / interval
-  const buffer = v.src.buffer!
-  const start = v.src.loopStart
-  v.src.loopEnd = zeroCross(buffer, Math.min(start + spec.loop[1], buffer.duration))
-  v.src.loopStart = zeroCross(buffer, start + spec.loop[0])
-  return v
+function machineBurst(now: number, interval: number) {
+  if (!slots.hold?.src.loop) {
+    const v = play(burst.name, { slot: Slot.hold, loop: true })
+    if (!v) return false
+    fade(slots.gun)
+    const { src } = v
+    const start = src.loopStart
+    src.loopEnd = zeroCross(src.buffer!, start + burst.loop)
+    src.loopStart = zeroCross(src.buffer!, start)
+  }
+  // 按实际射击间隔放慢录音，途中拾取 R 也随之调整。
+  slots.hold!.src.playbackRate.value = burst.pace / interval
+  lastBurst = now
+  burstInterval = interval
+  return true
+}
+// 停火后结束连发循环并接上尾音，游戏进行中每帧调用。
+export function settleHold() {
+  if (!ctx || !slots.hold?.src.loop || ctx.currentTime - lastBurst < burstInterval * 1.5) return
+  const tail = play(burst.name, { slot: Slot.hold, offset: burst.tail })
+  if (tail) tail.src.playbackRate.value = burst.pace / burstInterval
 }
 const shots: Partial<Record<Gun, string>> = { S: 'shot-spread', M: 'shot-machine', L: 'shot-laser' }
-export function gunshot(gun: Gun, interval: number) {
+// streak 为按住以来 M 连射到第几发。
+export function gunshot(gun: Gun, interval: number, streak: number) {
   if (!ctx || !enabled) return
-  const now = ctx.currentTime
-  const spec = sustained[gun]
-  if (spec) {
-    const held = gun === lastGun && now - lastShot < holdGap
-    lastGun = gun
-    lastShot = now
-    if (held && slots.hold?.src.loop) return
-    if (held || !spec.tap ? hold(gun, interval) : play(spec.tap, { slot: Slot.hold })) return
+  if (gun === Gun.machine) {
+    const now = ctx.currentTime
+    if (streak >= burstFrom ? machineBurst(now, interval) : machineShot(now)) return
   }
   // TODO: 补录 初始步枪枪声 shot-rifle.mp3，补上后删掉这里的合成音。
   cue(shots[gun] ?? 'shot-rifle', () => synthShot(gun), Slot.gun)
@@ -158,9 +174,3 @@ export function engine() {
   tone(260, 540, 0.8, 0.06, 'noise')
 }
 export const alarm = () => notes([690, 540], 0.104)
-
-// 停火后结束连发循环，游戏进行中每帧调用。
-export function settleHold() {
-  const v = slots.hold
-  if (ctx && v?.src.loop && ctx.currentTime - lastShot > holdGap) v.src.loop = false
-}

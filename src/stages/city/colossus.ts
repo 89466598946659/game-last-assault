@@ -48,7 +48,7 @@ export const slamReach = 50
 export const slamHalf = 28
 export const leapHalf = 42
 export const stompHalf = 17
-// 砸地、车落地和跃砸的伤害上沿（画面纵坐标），与红区一致，站在医院门口的高台上同样会被砸中。
+// 砸地、车落地和跃砸的伤害上沿（画面纵坐标），站在医院门口的高台上同样会被砸中。
 export const slamTop = 150
 export const leapTop = 100
 // 各阶段的动作快慢。

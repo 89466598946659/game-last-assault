@@ -131,12 +131,12 @@ export const millLayout: RouteLayout = {
   hints: [
     { at: 125, text: '履带巡检机 · 趴射或跳过' },
     { at: 410, text: '传送带 · 留意箭头方向' },
-    { at: 615, text: '冲压机 · 红光亮起时离开' },
+    { at: 615, text: '冲压机 · 抖动时马上离开' },
     { at: 1350, text: '装配线 · 走上层钢架避开逆向带' },
     { at: 2280, text: '高炉区 · 留意前方冲头' },
     { at: 3470, text: '冷库转运线 · 注意连续冲压' },
     { at: 4510, text: '重型车间 · 突破最后防线' },
-    { at: length - 700, text: '绞肉机 · 躲开红区，高台打核心' },
+    { at: length - 700, text: '绞肉机 · 躲开红区，双炮可击毁' },
   ],
 }
 
@@ -163,6 +163,8 @@ export const armHalf = 29
 export const ramTop = 67
 export const ramTravel = groundY - ramTop
 export const ramLock = 0.85
+// 冲压机不画红区，砸下前先抖动这么久（秒）。
+export const pressShake = 1
 export const impactAt = 1.02
 // 冲头下沿和预警共用同一时间线。前 ramLock 秒锁定，砸下后短暂停留再收回。
 export function ram(age: number) {
@@ -171,4 +173,10 @@ export function ram(age: number) {
   const depth = drop * drop - smooth(clamp01((age - 1.27) / 0.45))
   return { warning: age >= 0 && age < ramLock, bottom: ramTop + depth * ramTravel }
 }
-export const pressAge = (time: number, index: number) => (time + index * 1.37) % 3.6
+// 冲压机的动作时间，抖动从 ramLock - pressShake 开始，到 ramLock 砸下。
+export const pressAge = (time: number, index: number) => ((time + index * 1.37) % 3.6) + ramLock - pressShake
+export const pressShaking = (age: number) => age < ramLock
+
+// 「绞肉机」机座左侧的两门炮：炮耳到机座左缘的距离和炮管长度。高度与第一关堡垒相同，共用命中判定。
+export const cannonPivot = 14
+export const cannonReach = 30

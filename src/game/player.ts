@@ -27,6 +27,8 @@ export class Player {
   buffer = 0
   cooldown = 0
   spreadRounds = 0
+  // 按住开火以来 M 已连射的发数，松开、重按或换枪后清零。
+  streak = 0
   followUpThreshold = 0
   protection = spawnProtection
   respawn = 0

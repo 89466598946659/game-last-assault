@@ -147,7 +147,7 @@ const partnerAim: Actor = {
     [660, 675, 1145, 1145, 868, 1120, 950],
   ],
 }
-// 斜射跑动图集：上排斜上、下排斜下，各四个步态。静止和腾空仍用瞄准图集。
+// 斜射跑动图集：上排斜上、下排斜下，各四个步态。静止时用瞄准图集，腾空用下面的腾空图集。
 const heroRun: Actor = {
   image: picture(new URL('../../assets/actors/hero-diagonal.webp', import.meta.url), 1774),
   size: 0.092,
@@ -179,7 +179,28 @@ const partnerRun: Actor = {
     [1380, 455, 1730, 879, 1528, 1710, 652],
   ],
 }
-const actors = [hero, patrol, kneelingPatrol, kneelingDown, runner, snowPatrol, snowKneeling, snowKneelingDown, snowRunner, ...crowd, aim, partnerBody, partnerAim, heroRun, partnerRun]
+// 腾空瞄准图集：斜上、斜下、正上，双腿与平射跳跃一样蜷起。正下射沿用瞄准图集，那张本来就是蜷腿。
+const heroAir: Actor = {
+  image: picture(new URL('../../assets/actors/hero-air.webp', import.meta.url), 1152),
+  size: 0.125,
+  partner: false,
+  frames: [
+    [0, 0, 384, 336, 144, 267, 63],
+    [384, 0, 768, 336, 528, 693, 253],
+    [768, 0, 1152, 336, 912, 933, 9],
+  ],
+}
+const partnerAir: Actor = {
+  image: picture(new URL('../../assets/actors/partner-air.webp', import.meta.url), 1152),
+  size: 0.125,
+  partner: true,
+  frames: [
+    [0, 0, 384, 336, 144, 267, 64],
+    [384, 0, 768, 336, 528, 693, 255],
+    [768, 0, 1152, 336, 912, 933, 8],
+  ],
+}
+const actors = [hero, patrol, kneelingPatrol, kneelingDown, runner, snowPatrol, snowKneeling, snowKneelingDown, snowRunner, ...crowd, aim, partnerBody, partnerAim, heroRun, partnerRun, heroAir, partnerAir]
 // 只处理缓存中的布料色域，避免改变皮肤、枪械和透明遮罩。
 function uniform(ctx: Pen, partner: boolean) {
   const pixels = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height)
@@ -324,7 +345,7 @@ export type Pose = {
   look?: number
   landing?: number
 }
-// 按姿势选出兵种图集和帧：趴下、空中、跑动、站立；玩家斜向或向上瞄准时换用瞄准图集。
+// 按姿势选出兵种图集和帧：趴下、空中、跑动、站立；玩家斜向或上下瞄准时换用瞄准、斜射跑动或腾空图集。
 function framing(angle: number, p: Pose): [Actor, number] {
   const snow = p.look === 1
   if (p.kind === GuardKind.kneel)
@@ -340,8 +361,10 @@ function framing(angle: number, p: Pose): [Actor, number] {
       const phase = Math.floor(p.step * 0.65 * 4 / 6) % 4
       return [p.partner ? partnerRun : heroRun, (angle > 0 ? 4 : 0) + phase]
     }
+    const steep = Math.abs(angle) >= 1.2
+    if (p.air !== undefined && !(steep && angle > 0)) return [p.partner ? partnerAir : heroAir, steep ? 2 : angle > 0 ? 1 : 0]
     actor = p.partner ? partnerAim : aim
-    frame = (angle > 0 ? 2 : 0) + (Math.abs(angle) < 1.2 ? 1 : 0)
+    frame = (angle > 0 ? 2 : 0) + (steep ? 0 : 1)
   }
   return [actor, frame]
 }
@@ -391,7 +414,7 @@ function mask(actor: Actor, frame: Frame) {
 // 受击判定用它而不是固定矩形：跑动时两腿张开、趴下时身体前后伸展，矩形都会漏判或误判。
 // 坐标换算与 soldier 的绘制变换一一对应，改绘制偏移时这里要同步。
 // 枪管不算身体：从枪口沿枪管往回 gunLength 像素、半宽 gunHalf 的长条内不判定。
-// 枪管长度按图集量得约 8 像素；站立、趴下、跑跳时枪管水平，瞄准图集沿瞄准角度。
+// 枪管长度按图集量得约 8 像素；站立、趴下、跑跳时枪管水平，瞄准和腾空图集沿瞄准角度。
 const gunLength = 8,
   gunHalf = 2.5
 export function touches(x: number, y: number, dir: number, angle: number, p: Pose, px: number, py: number, radius: number) {

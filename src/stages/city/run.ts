@@ -26,6 +26,7 @@ import {
   colossusPose,
   coreSize,
   leapHalf,
+  leapStart,
   leapTop,
   moves,
   slamHalf,
@@ -62,7 +63,7 @@ const carLife = 14
 const shockwaveSpeed = 100
 // 每个阶段依次使用的招式，两招之间走几步。
 const routines: readonly { steps: number; moves: readonly Move[] }[] = [
-  { steps: 3, moves: ['throw', 'slam'] },
+  { steps: 2, moves: ['throw', 'slam'] },
   { steps: 2, moves: ['leap', 'throw', 'sweep', 'slam'] },
   { steps: 2, moves: ['leap', 'throw', 'slam', 'leap', 'sweep'] },
 ]
@@ -88,7 +89,10 @@ export class CityRun extends RouteRun {
   }))
   acid: { x: number; y: number; vx: number; vy: number; splash: number }[] = []
   cars: { x: number; y: number; vx: number; vy: number; life: number; hit: number; age: number; target: number }[] = []
-  giant: Colossus = colossus(arena[1] - 40)
+  // 决战开始时从右侧画面外跃入，落稳前不受伤害。
+  giant: Colossus = colossus(this.layout.length + 80)
+  private entering = true
+  bossWait = 0.35
   private horde = 0
   private pending = 0
   private spawnWait = 0
@@ -351,6 +355,13 @@ export class CityRun extends RouteRun {
       this.bossWait -= dt
       return
     }
+    if (this.entering && g.move === 'walk') {
+      g.move = 'leap'
+      g.age = leapStart
+      g.origin = centerX(g)
+      g.lockX = arena[1] - 40
+      sfx.groan()
+    }
     const before = g.age
     g.age += dt * tempo[this.phase]
     const reached = (at: number) => before < at && g.age >= at
@@ -393,7 +404,11 @@ export class CityRun extends RouteRun {
     }
     if (g.age < spec.end) return
     this.steps = 0
-    this.stride()
+    if (this.entering) {
+      // 入场后不踱步，直接出第一招。
+      this.entering = false
+      this.begin(routines[this.phase].moves[this.routine++])
+    } else this.stride()
   }
   // 选招。对应的手臂已打残时改用砸地。
   private begin(move: Move) {
@@ -549,6 +564,10 @@ export class CityRun extends RouteRun {
     const dx = core.x - b.x
     const dy = core.y - b.y
     if (Math.hypot(dx, dy) < coreSize) {
+      if (this.entering) {
+        sfx.impact(true)
+        return true
+      }
       this.hitBoss(b.damage, core.x, core.y)
       return true
     }
@@ -556,7 +575,7 @@ export class CityRun extends RouteRun {
     const speed = Math.hypot(b.vx, b.vy) || 1
     if (dx * b.vx + dy * b.vy > 0 && Math.abs(dx * b.vy - dy * b.vx) / speed < coreSize) return false
     const i = arms.findIndex(
-      (arm, i) => this.guns[i].life > 0 && Math.min(segment(b.x, b.y, arm.elbow, arm.hand), segment(b.x, b.y, arm.shoulder, arm.elbow)) < 9,
+      (arm, i) => !this.entering && this.guns[i].life > 0 && Math.min(segment(b.x, b.y, arm.elbow, arm.hand), segment(b.x, b.y, arm.shoulder, arm.elbow)) < 9,
     )
     if (i >= 0) {
       const { elbow } = arms[i]

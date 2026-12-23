@@ -18,7 +18,7 @@ export const maxReinforcements = 3
 // 首领血量分为多管，打掉一管后进入下一阶段。
 export const bossBars = 3
 export const bossPoints = 3000
-export const bossBarHp = { fort: 55, grinder: 55, owl: { solo: 45, duo: 60 }, colossus: { solo: 76, duo: 100 }, mammoth: { solo: 98, duo: 128 } }
+export const bossBarHp = { fort: 55, grinder: { solo: 80, duo: 105 }, owl: { solo: 45, duo: 60 }, colossus: { solo: 100, duo: 130 }, mammoth: { solo: 98, duo: 128 } }
 // 首领的炮口可单独击毁，毁掉后不再开火，换阶段也不恢复。
 export const bossGunSpec = { life: 24, points: 500 }
 export const bossGun = () => ({ life: bossGunSpec.life, hit: 0 })
@@ -70,7 +70,17 @@ export const infected = (x: number, y: number, dir: number, fast = false, look =
   look,
 })
 
-export const drone = (x: number, y: number) => ({ x, y, base: x, alt: y, wait: 1.45, life: droneSpec.life, hit: 0 })
+export const drone = (x: number, y: number) => ({
+  x,
+  y,
+  base: x,
+  alt: y,
+  wait: 1.45,
+  life: droneSpec.life,
+  hit: 0,
+  // 首次命中它的是玩家第几次开火，用来保证一枪打不落。
+  firstRound: undefined as number | undefined,
+})
 export const turret = (x: number, y: number) => ({
   x,
   y,

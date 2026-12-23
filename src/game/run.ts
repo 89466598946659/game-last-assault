@@ -46,6 +46,8 @@ export type Bullet = {
   partner: boolean
   gun: Gun
   passed?: boolean
+  // 玩家第几次开火。散射一枪的多颗弹丸同号，敌弹为 0。
+  round: number
   // 出生点（枪口），draw.ts 据此把刚出膛的子弹藏在枪口火光里。
   ox: number
   oy: number
@@ -97,6 +99,7 @@ export abstract class Run {
   cannonFlash = 0
   // 首领被击毁后经过的时间。
   finale = 0
+  private rounds = 0
 
   constructor(
     readonly stage: number,
@@ -130,6 +133,10 @@ export abstract class Run {
   protected readonly bulletFloor: number = 255
   // 玩家可到达的最右端。
   protected abstract get rightEdge(): number
+  // 双人时被落后的队友拖住，暂时不能越过的横坐标。
+  protected leash(_player: Player) {
+    return Infinity
+  }
   // 首领开火，在守卫和炮台之后执行。
   protected updateBoss(_dt: number) {}
   // 打掉一管血时调用。
@@ -172,6 +179,10 @@ export abstract class Run {
   }
   get defeated() {
     return this.players.every(p => p.lives <= 0)
+  }
+  // 还有命的队友，阵亡等待复活时也算。单人或队友命数耗尽时为空。
+  protected mate(player: Player) {
+    return this.players.find(p => p !== player && p.lives > 0)
   }
   target(x: number) {
     const [one, two] = this.players
@@ -223,6 +234,7 @@ export abstract class Run {
     enemy: boolean,
     gun: Gun = Gun.rifle,
     partner = false,
+    round = 0,
   ) {
     if (enemy) speed = Math.min(speed * enemyBulletPace, baseBulletSpeed)
     this.bullets.push({
@@ -234,6 +246,7 @@ export abstract class Run {
       partner,
       damage: weapons[gun].damage,
       gun,
+      round,
       ox: x,
       oy: y,
     })
@@ -444,17 +457,22 @@ export abstract class Run {
     }
     return false
   }
-  // 有生命值的机械单位共用的受击反馈（闪白和金属声，不冒火星），返回是否击毁。
-  protected strike(unit: { life: number; hit: number }, b: Bullet, points: number) {
+  // 有生命值的机械单位共用的受击反馈（闪白和命中声，不冒火星），返回是否击毁。
+  protected strike(unit: { life: number; hit: number }, b: Bullet, points: number, sound = () => sfx.impact(true)) {
     unit.life -= b.damage
     unit.hit = hitFlash
-    sfx.impact(true)
+    sound()
     if (unit.life > 0) return false
     this.award(b, points)
     return true
   }
+  // 首领炮口与核心的命中声相同。
+  private bossHitSound() {
+    sfx.bossHit()
+    sfx.coreHit()
+  }
   protected hitBossGun(gun: BossGun, b: Bullet, x: number, y: number) {
-    if (this.strike(gun, b, bossGunSpec.points)) this.burst(x, y, 32)
+    if (this.strike(gun, b, bossGunSpec.points, this.bossHitSound)) this.burst(x, y, 32)
   }
   protected hitTurret(b: Bullet) {
     // 判定框上沿含炮管高度，站立平射（枪口在脚底上方约 31 像素）也能命中。
@@ -466,6 +484,10 @@ export abstract class Run {
   protected hitDrone(b: Bullet) {
     const d = this.drones.find(d => d.life > 0 && Math.abs(d.x - b.x) <= 13 && Math.abs(d.y - b.y) <= 8)
     if (!d) return false
+    // 激光一枪击落，其他武器至少两枪：首次命中的那一枪无论中几颗弹丸，都留 1 点生命。
+    d.firstRound ??= b.round
+    if (b.gun === Gun.laser) d.life = Math.min(d.life, b.damage)
+    else if (b.round === d.firstRound) d.life = Math.max(d.life, b.damage + 1)
     if (this.strike(d, b, droneSpec.points)) this.burst(d.x, d.y)
     return true
   }
@@ -488,8 +510,7 @@ export abstract class Run {
   }
   protected hitBoss(damage: number, x: number, y: number) {
     this.flash = 0.075
-    sfx.bossHit()
-    sfx.coreHit()
+    this.bossHitSound()
     const bars = Math.ceil(this.boss / this.barHp)
     this.boss -= damage
     // 打掉一管血时炸一下，提示进入下一阶段。
@@ -558,7 +579,7 @@ export abstract class Run {
       player.vx += Math.max(-change, Math.min(change, goal - player.vx))
     } else player.vx = goal
     const wanted = player.x + (player.vx + this.drift(player)) * dt
-    player.x = Math.max(this.cam + 10, Math.min(this.rightEdge, wanted))
+    player.x = Math.max(this.cam + 10, Math.min(this.rightEdge, this.leash(player), wanted))
     // 实地平台从侧面挡住玩家；钢架平台只在下落时接住脚。
     for (const p of this.platforms) {
       if (p.type !== SOLID || player.y <= p.y) continue
@@ -569,8 +590,8 @@ export abstract class Run {
     }
     // 被墙或边界挡住后不保留惯性。
     if (player.x !== wanted) player.vx = 0
-    // 松手滑行时保持站姿，不播放跑步动作。
-    player.moving = player.x !== from && (!player.skating || input.x !== 0)
+    // 松手后滑行，或被传送带、移动平台带着走时保持站姿，不播放跑步动作。
+    player.moving = player.x !== from && input.x !== 0
   }
   private fall(player: Player, previousFloor: number, dt: number) {
     const from = player.y
@@ -616,6 +637,7 @@ export abstract class Run {
     const laser = player.gun === Gun.laser
     const scatter = player.gun === Gun.spread
     if (!scatter || !input.fire || input.firePressed) player.spreadRounds = 0
+    if (player.gun !== Gun.machine || !input.fire || input.firePressed) player.streak = 0
     // 连射主轮之间交替补 1、2 发。只在跨过半程时触发，补射不重置主轮冷却。
     const followUp =
       player.spreadRounds >= 2 &&
@@ -639,9 +661,11 @@ export abstract class Run {
       player.followUpThreshold = interval / 2 + epsilon
     }
     const speed = player.boosted ? boostedBulletSpeed : baseBulletSpeed
-    for (const d of fan) this.shoot(gun.x, gun.y, a + d, speed, false, player.gun, player.partner)
+    this.rounds++
+    for (const d of fan) this.shoot(gun.x, gun.y, a + d, speed, false, player.gun, player.partner, this.rounds)
     if (!followUp) player.cooldown = interval + (player.cooldown > -dt ? player.cooldown : 0)
-    sfx.gunshot(player.gun, interval)
+    player.streak++
+    sfx.gunshot(player.gun, interval, player.streak)
   }
   private updateSparks(dt: number) {
     this.blasts = this.blasts.filter(b => {

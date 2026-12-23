@@ -1,5 +1,5 @@
 import * as sfx from '../audio'
-import { W, collapseDelay, gravity, groundY, leadX, waterSurface, waterY } from './constants'
+import { W, collapseDelay, duoLeadX, gravity, groundY, leadX, maxScroll, tetherX, waterSurface, waterY } from './constants'
 import { barrelHeight, barrelWidth, coreHeight, coreRadius, coreX, fortGuns, fortPortHeights, fortSink } from './geometry'
 import { STEEL, toPlatforms, type RouteLayout } from './layout'
 import type { Player } from './player'
@@ -62,24 +62,26 @@ export abstract class RouteRun extends Run {
   // 本关独有的机关，在镜头移动之后、增援之前执行。
   protected updateMachinery(_dt: number) {}
 
+  // 镜头当前最多能推进到哪里。与魂斗罗一致：队友还在画面左缘时镜头不动，不把人拖走。
+  private scrollLimit(player: Player) {
+    const mate = this.mate(player)
+    return mate ? Math.max(this.cam, Math.min(this.camEnd, mate.x - tetherX)) : this.camEnd
+  }
+  // 镜头被队友拖住时，前面的人停在推进线上。进入首领战后不再限制。
+  protected leash(player: Player) {
+    const limit = this.scrollLimit(player)
+    return limit < this.camEnd ? limit + duoLeadX : Infinity
+  }
   protected advance(dt: number) {
     const lead = this.players.reduce((a, b) => (b.active && (!a.active || b.x > a.x) ? b : a))
-    const scroll = Math.min(this.camEnd, Math.max(this.cam, lead.x - leadX)) - this.cam
+    const goal = Math.min(this.scrollLimit(lead), lead.x - (this.mate(lead) ? duoLeadX : leadX))
+    const scroll = Math.max(0, Math.min(goal - this.cam, maxScroll * dt))
     this.cam += scroll
     // 玩家子弹随镜头平移，按屏幕坐标飞行：跑动中斜射在画面上仍是 40 度，不会被卷轴拉陡。
     for (const b of this.bullets)
       if (!b.enemy) {
         b.x += scroll
         b.ox += scroll
-      }
-    // 队友掉出画面时从领跑者上方归队，避免被镜头推入墙内。
-    for (const p of this.players)
-      if (p.active && p.x < this.cam + 10) {
-        p.x = lead.x
-        p.y = lead.y - 40
-        p.vx = p.vy = 0
-        p.floor = p.grace = 0
-        p.protection = Math.max(p.protection, 1)
       }
     this.updateMachinery(dt)
     this.updateSupplies(dt)
