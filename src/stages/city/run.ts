@@ -26,15 +26,18 @@ import {
   colossusPose,
   coreSize,
   leapHalf,
+  leapTop,
   moves,
   slamHalf,
   slamReach,
+  slamTop,
   stepTime,
   stompHalf,
   strideLength,
   sweepBand,
   sweepReach,
   sweepTime,
+  tempo,
   type Colossus,
   type Move,
 } from './colossus'
@@ -55,13 +58,13 @@ import {
 
 const acidGravity = 420
 const carGravity = 560
-const carLife = 8
+const carLife = 14
 const shockwaveSpeed = 100
 // 每个阶段依次使用的招式，两招之间走几步。
 const routines: readonly { steps: number; moves: readonly Move[] }[] = [
-  { steps: 4, moves: ['throw'] },
-  { steps: 3, moves: ['sweep', 'throw', 'slam'] },
-  { steps: 2, moves: ['leap', 'sweep', 'leap', 'throw'] },
+  { steps: 3, moves: ['throw', 'slam'] },
+  { steps: 2, moves: ['leap', 'throw', 'sweep', 'slam'] },
+  { steps: 2, moves: ['leap', 'throw', 'slam', 'leap', 'sweep'] },
 ]
 
 // 碰撞用的线段距离。
@@ -349,7 +352,7 @@ export class CityRun extends RouteRun {
       return
     }
     const before = g.age
-    g.age += dt
+    g.age += dt * tempo[this.phase]
     const reached = (at: number) => before < at && g.age >= at
     if (g.move === 'walk') {
       if (g.age < stepTime) return
@@ -358,8 +361,8 @@ export class CityRun extends RouteRun {
       sfx.stomp()
       this.steps++
       const { steps, moves: list } = routines[this.phase]
-      if (this.steps >= steps && this.begin(list[this.routine++ % list.length])) return
-      this.stride()
+      if (this.steps >= steps) this.begin(list[this.routine++ % list.length])
+      else this.stride()
       return
     }
     const spec = moves[g.move]
@@ -373,8 +376,10 @@ export class CityRun extends RouteRun {
     if (g.move === 'sweep' && g.age >= spec.hit && g.age < spec.hit + sweepTime) this.sweep()
     if (g.move === 'slam' && reached(spec.hit)) {
       const x = centerX(g) + g.dir * slamReach
-      this.quake(x, slamHalf)
+      this.quake(x, slamHalf, slamTop)
       this.shockwaves(x)
+      // 第二阶段起溅起两块碎石斜飞出去，高台上也要留意。
+      if (this.phase) for (const a of [-0.85, 0.85 - Math.PI]) this.shoot(x, groundY - 12, a, shockwaveSpeed, true)
       this.burst(x, groundY - 4, 30, sfx.press)
     }
     if (g.move === 'leap' && reached(spec.hit)) {
@@ -382,7 +387,7 @@ export class CityRun extends RouteRun {
       g.feet = [g.feet[0] + shift, g.feet[1] + shift]
       // 位移已并入脚的位置，起点与落点重合后姿势不再叠加。
       g.origin = g.lockX = centerX(g)
-      this.quake(g.origin, leapHalf)
+      this.quake(g.origin, leapHalf, leapTop)
       this.shockwaves(g.origin)
       this.burst(g.origin, groundY - 4, 40, sfx.press)
     }
@@ -390,22 +395,17 @@ export class CityRun extends RouteRun {
     this.steps = 0
     this.stride()
   }
-  // 选招。对应的手臂已打残时改用砸地或继续走。
+  // 选招。对应的手臂已打残时改用砸地。
   private begin(move: Move) {
     const g = this.giant
-    if (move === 'throw' && this.guns[1].life <= 0) move = this.phase ? 'slam' : 'walk'
+    if (move === 'throw' && this.guns[1].life <= 0) move = 'slam'
     if (move === 'sweep' && this.guns[0].life <= 0) move = 'slam'
-    if (move === 'walk') {
-      this.steps = 0
-      return false
-    }
     g.move = move
     g.age = 0
     g.origin = centerX(g)
     g.lockX = undefined
     g.dir = Math.sign(this.target(g.origin).x - g.origin) || g.dir
     if (move !== 'throw' && move !== 'leap') sfx.alarm()
-    return true
   }
   // 迈出下一步：朝玩家走，贴近时继续向前穿过，到边界折返。
   private stride() {
@@ -423,11 +423,11 @@ export class CityRun extends RouteRun {
     g.from = g.feet[g.swing]
     g.to = g.feet[1 - g.swing] + g.dir * strideLength
   }
-  // 地面冲击：只伤站在地面附近的玩家。
-  private quake(x: number, half: number) {
+  // 冲击 top 以下的玩家，踩踏只伤站在地面附近的人。
+  private quake(x: number, half: number, top = groundY - 14) {
     this.shake = 0.15
     this.debris(x, groundY, 'dust')
-    for (const p of this.players) if (Math.abs(p.x - x) < half + 5 && p.y > groundY - 14) this.damage(p)
+    for (const p of this.players) if (Math.abs(p.x - x) < half + 5 && p.y > top) this.damage(p)
   }
   private shockwaves(x: number) {
     for (const a of [0, Math.PI]) this.shoot(x, groundY - 9, a, shockwaveSpeed, true)
@@ -468,7 +468,7 @@ export class CityRun extends RouteRun {
       for (const p of this.players)
         if (Math.abs(p.x - car.x) < 24 && car.y + 10 > p.y - (p.low ? 14 : 34) && car.y - 10 < p.y) this.damage(p)
       if (car.y < groundY - 10) return true
-      this.quake(car.x, slamHalf)
+      this.quake(car.x, slamHalf, slamTop)
       this.burst(car.x, groundY - 10, 42)
       return false
     })

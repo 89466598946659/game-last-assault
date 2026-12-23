@@ -2,18 +2,19 @@ import { H, W, groundY } from '../../game/constants'
 import { fortSink } from '../../game/geometry'
 import { BRIDGE, SOLID, type Platform } from '../../game/layout'
 import { bossGunSpec, giantArmLife, spitterSpec } from '../../game/units'
-import { box, cut, picture, texture, type Pen } from '../../render/art'
-import { drawWater } from '../../render/effects'
+import { box, cliffs, cut, dangerZone, deepen, dusk, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import { drawWater, ember } from '../../render/effects'
 import { drawIncoming } from '../../render/hud'
+import { ashes, grain, heatGlow, puff, rubbleChips, slime } from '../../render/grains'
 import { drawBridge, drawPlatform } from '../../render/props'
 import { drawGunDamage, drawSites, plume, type Site } from '../../render/sites'
-import { colossusPose, coreSize, leapHalf, moves, slamHalf, slamReach, stepTime, stompHalf, sweepBand, sweepReach, centerX, type Colossus, type ColossusPose } from './colossus'
+import { colossusPose, coreSize, leapHalf, leapTop, moves, slamHalf, slamReach, slamTop, stepTime, stompHalf, sweepBand, sweepReach, centerX, type Colossus, type ColossusPose } from './colossus'
 import { floods, slabWarning, slabWidth } from './layout'
 import { slabY, type CityRun } from './run'
 
 const skyline = picture(new URL('../../../assets/scenery/city.webp', import.meta.url))
 const street = picture(new URL('../../../assets/scenery/street.webp', import.meta.url), 1254)
-const rock = picture(new URL('../../../assets/scenery/rock.webp', import.meta.url))
+const road = picture(new URL('../../../assets/scenery/road.webp', import.meta.url), 1536)
 const mutants = picture(new URL('../../../assets/actors/mutants.webp', import.meta.url), 1536)
 const giant = picture(new URL('../../../assets/actors/colossus.webp', import.meta.url), 1536)
 
@@ -30,14 +31,6 @@ const props = {
   roadblock: [784, 1116, 456, 124, 88, 0.86],
 } as const
 type Prop = keyof typeof props
-// 预生成贴图时给已画内容罩一层颜色：黑色压暗，浅黄表示受击。不用画布滤镜，旧版 Safari 不支持。
-function tint(c: Pen, width: number, height: number, color: string) {
-  c.globalCompositeOperation = 'source-atop'
-  box(c, 0, 0, width, height, color)
-  c.globalCompositeOperation = 'source-over'
-}
-const dusk = (light: number) => `rgba(14,10,20,${1 - light})`
-const struck = 'rgba(255,240,196,0.62)'
 const tiles = {} as Record<Prop, HTMLCanvasElement>
 const heightOf = (name: Prop) => (props[name][4] * props[name][3]) / props[name][2]
 
@@ -91,9 +84,8 @@ const sites: readonly Site[] = [
 
 let ground: HTMLCanvasElement
 let struckCar: HTMLCanvasElement
-const groundTile = 240
 export async function prepareCity() {
-  await Promise.all([skyline, street, rock, mutants, giant].map(image => image.decode()))
+  await Promise.all([skyline, street, road, mutants, giant].map(image => image.decode()))
   for (const name of Object.keys(props) as Prop[]) {
     const [x, y, w, h, width, light] = props[name]
     tiles[name] = texture(width, heightOf(name), c => {
@@ -116,25 +108,19 @@ export async function prepareCity() {
       })
     beastTiles[name] = [paint(false), paint(true)]
   }
-  // 路面：岩石纹理放大压暗成碎石路基，左右镜像拼接避免接缝，上沿加路缘石。
-  ground = texture(groundTile, 100, c => {
-    const half = groundTile / 2
-    c.drawImage(rock, rock.width * 0.4, rock.height * 0.55, rock.width * 0.22, rock.height * 0.3, 0, 0, half, 100)
-    c.save()
-    c.translate(groundTile, 0)
-    c.scale(-1, 1)
-    c.drawImage(rock, rock.width * 0.4, rock.height * 0.55, rock.width * 0.22, rock.height * 0.3, 0, 0, half, 100)
-    c.restore()
-    box(c, 0, 0, groundTile, 100, '#29262ea8')
-    const shade = c.createLinearGradient(0, 0, 0, 70)
-    shade.addColorStop(0, '#2a262c66')
-    shade.addColorStop(1, '#0b0a10ea')
+  // 破损的柏油路和路基，原图底部已接近全黑。
+  ground = seamless(248, 100, 28, c => {
+    box(c, 0, 5, 276, 95, '#0b0807')
+    cut(c, road, 0, 2, 1536, 326, 0, 0, 276, 58.6)
+    const shade = c.createLinearGradient(0, 0, 0, 58)
+    shade.addColorStop(0, '#17121c40')
+    shade.addColorStop(0.3, '#120e1666')
+    shade.addColorStop(0.8, '#0c090bb0')
+    shade.addColorStop(1, '#0b0807')
+    c.globalCompositeOperation = 'source-atop'
     c.fillStyle = shade
-    c.fillRect(0, 0, groundTile, 100)
-    box(c, 0, 0, groundTile, 3.4, '#77706b')
-    box(c, 0, 0, groundTile, 0.8, '#b5a591')
-    box(c, 0, 3.4, groundTile, 1.4, '#15131a')
-    for (let x = 0; x < groundTile; x += 30) box(c, x, 0.8, 0.6, 2.6, '#3a363a')
+    c.fillRect(0, 0, 276, 59)
+    deepen(c, 276, 34, 62, 0.5, l => cut(l, road, 0, 118, 1536, 212, 0, 0, 276, 62))
   })
   limbs = {
     torso: limb([110, 0, 370, 508], torsoSize),
@@ -154,7 +140,9 @@ export function cityBackground(c: Pen, { cam, camEnd, time }: CityRun) {
   // 飘散的火星与灰烬。
   for (let i = 0; i < 40; i++) {
     const x = (((i * 83 - cam * 0.6 + time * 11) % W) + W) % W
-    box(c, x, 240 - ((i * 73 + time * (12 + (i % 9))) % 230), 0.9, 1.3, i % 3 ? '#ffa35a90' : '#b8a8a870')
+    const y = 240 - ((i * 73 + time * (12 + (i % 9))) % 230)
+    if (i % 3) c.drawImage(ember, x - 1.3, y - 1.3, 2.6, 2.6)
+    else grain(c, ashes, i, x, y, 2.4 + (i % 4) * 0.5)
   }
 }
 
@@ -187,13 +175,9 @@ export function cityPlatform(c: Pen, p: Platform, g: CityRun) {
     drawPlatform(c, p.x, p.y, p.w, p.type === BRIDGE)
     return
   }
-  c.save()
-  c.beginPath()
-  c.rect(p.x, p.y, p.w, H - p.y)
-  c.clip()
-  for (let x = Math.floor(Math.max(p.x, g.cam) / groundTile) * groundTile; x < Math.min(p.x + p.w, g.cam + W); x += groundTile)
-    c.drawImage(ground, x, p.y, groundTile, 100)
-  c.restore()
+  // 路面碎石略高出碰撞面。
+  pave(c, ground, p.x, p.y - 1, p.w, Math.max(p.x, g.cam), Math.min(p.x + p.w, g.cam + W))
+  if (p.y < 200) cliffs(c, p.x, p.y, p.w)
 }
 export function cityWater(c: Pen, g: CityRun) {
   for (const [x, w] of floods) if (x + w > g.cam && x < g.cam + W) drawWater(c, x, w, g.time)
@@ -202,17 +186,6 @@ export function cityWater(c: Pen, g: CityRun) {
 function slabBody(c: Pen, x: number, y: number) {
   c.drawImage(tiles.slab, x, y - 1, slabWidth, heightOf('slab'))
 }
-// 红区贴地，两侧立边线，与第二关冲压机的预警一致。
-function dangerZone(c: Pen, x: number, w: number, time: number, top = 60) {
-  box(c, x, top, w, groundY - top, '#fe28161c')
-  box(c, x, top, 0.8, groundY - top, '#ff5d50aa')
-  box(c, x + w - 0.8, top, 0.8, groundY - top, '#ff5d50aa')
-  c.save()
-  c.globalAlpha = 0.55 + 0.3 * Math.sin(time * 26)
-  box(c, x, groundY - 3, w, 3, '#ff4b26')
-  c.restore()
-}
-
 export function cityMachinery(c: Pen, g: CityRun) {
   for (const slab of g.slabs) {
     if (slab.x + slabWidth < g.cam || slab.x > g.cam + W || slab.age < 0) continue
@@ -222,7 +195,9 @@ export function cityMachinery(c: Pen, g: CityRun) {
     const n = Math.floor((slab.age / slabWarning) * 18)
     for (let i = 0; i < n; i++) {
       const t = (slab.age * 1.7 + i * 0.137) % 1
-      box(c, slab.x + ((i * 37) % slabWidth), t * t * groundY, 1.4, 2.4, '#d6c3a4b0')
+      const x = slab.x + ((i * 37) % slabWidth)
+      if (i % 3) puff(c, i, x, t * t * groundY, 2.4 + (i % 4))
+      else grain(c, rubbleChips, i, x, t * t * groundY, 3 + (i % 5) * 0.7, i + slab.age * 6)
     }
     slabBody(c, slab.x, slabY(slab))
   }
@@ -233,12 +208,6 @@ export function cityMachinery(c: Pen, g: CityRun) {
   if (g.strayWarning) drawIncoming(c, g.cam + (g.reinforcementDir > 0 ? 6 : W - 6), g.reinforcementDir, g.time)
 }
 
-function oval(c: Pen, x: number, y: number, rx: number, ry: number, color: string) {
-  c.fillStyle = color
-  c.beginPath()
-  c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
-  c.fill()
-}
 // 怪物图集的裁切框，后两项是脚底锚点的横坐标和显示比例。
 const beasts = {
   idle: [40, 98, 440, 354, 250, 0.104],
@@ -302,13 +271,17 @@ function drawAcid(c: Pen, a: CityRun['acid'][number]) {
     const t = 1 - a.splash / 0.35
     c.save()
     c.globalAlpha = 1 - t
-    for (let i = 0; i < 7; i++) oval(c, a.x + (i - 3) * 4 * (0.4 + t), a.y - Math.sin((i * Math.PI) / 6) * 9 * t, 1.8, 1.5, '#a6e83c')
+    // 摊开的黏液和向两侧溅起的大小液滴。
+    slime(c, 1, a.x, a.y, 15 * (0.7 + t * 0.6), 0, 1.3 + t * 0.6)
+    for (let i = 0; i < 9; i++) {
+      const side = (i - 4) / 4
+      slime(c, i, a.x + side * 19 * (0.25 + t), a.y - (1 - side * side * 0.6) * 34 * t * (1 - t) - (i % 3) * 2 * t, 3.4 + (i % 4) * 1.5, i, 1.2)
+    }
     c.restore()
     return
   }
-  oval(c, a.x, a.y, 5.4, 5.4, '#16260a')
-  oval(c, a.x, a.y, 4.3, 4.3, '#86d62c')
-  oval(c, a.x - 1, a.y - 1, 1.9, 1.9, '#efffb8')
+  // 边飞边翻滚变形，大小与判定范围一致。
+  slime(c, Math.abs(Math.round(a.vx)), a.x, a.y, 18, a.x * 0.05, 1 + Math.sin(a.x * 0.16) * 0.1)
 }
 
 // ───── 巨像 ─────
@@ -359,10 +332,13 @@ export function drawColossus(c: Pen, pose: ColossusPose, g: Pick<CityRun, 'guns'
     if (g.guns[i].life > 0) span(c, limbs.forearm, joints.elbow[0], joints.elbow[1], flip(elbow), flip(hand), i === 1)
   }
   const leg = (i: number) => {
-    const { hip, knee, ankle } = pose.legs[i]
-    place(c, limbs.boot, joints.ankle, flip(ankle), 0, i === 1)
-    span(c, limbs.shin, joints.knee[0], joints.knee[1], flip(knee), flip(ankle), i === 1)
+    const { hip, knee, ankle, heel } = pose.legs[i]
+    place(c, limbs.boot, joints.ankle, flip(ankle), heel, i === 1)
+    const calf = () => span(c, limbs.shin, joints.knee[0], joints.knee[1], flip(knee), flip(ankle), i === 1)
+    // 跪地时小腿画在前面，护膝盖住大腿的断面。
+    if (heel <= 0.3) calf()
     span(c, limbs.thigh, joints.thigh[0], joints.thigh[1], flip(hip), flip(knee), i === 1)
+    if (heel > 0.3) calf()
   }
   c.save()
   c.scale(dir, 1)
@@ -374,17 +350,8 @@ export function drawColossus(c: Pen, pose: ColossusPose, g: Pick<CityRun, 'guns'
   place(c, limbs.strap, joints.strap, flip(pose.arms[0].shoulder), pose.lean * dir)
   c.restore()
   const { x, y } = pose.core
-  const r = coreSize * (1.35 + Math.sin(g.time * 7) * 0.12) + (g.flash > 0 ? 7 : 0)
-  const light = c.createRadialGradient(x, y, 0, x, y, r)
-  light.addColorStop(0, g.flash > 0 ? '#ffffff' : '#fff0c0dd')
-  light.addColorStop(0.3, '#ff4a1cb0')
-  light.addColorStop(1, '#ff200000')
-  c.save()
-  // 击倒后核心逐渐熄灭。
-  c.globalAlpha *= Math.max(0, 1 - (g.finale ?? 0) / 1.6)
-  c.fillStyle = light
-  c.fillRect(x - r, y - r, r * 2, r * 2)
-  c.restore()
+  // 原图已画出核心的裂纹，这里只叠加光晕。击倒后逐渐熄灭。
+  heatGlow(c, x, y, coreSize * 1.45, g.time, g.flash > 0, Math.max(0, 1 - (g.finale ?? 0) / 1.6))
   for (const i of [0, 1]) {
     const { elbow } = pose.arms[i]
     drawArmDamage(c, g, i, elbow)
@@ -411,9 +378,9 @@ function telegraph(c: Pen, b: Colossus, time: number) {
     oval(c, b.to, groundY, stompHalf, 3, '#ff3a1c')
     c.restore()
   }
-  if (b.move === 'slam' && b.age < moves.slam.hit) dangerZone(c, x + b.dir * slamReach - slamHalf, slamHalf * 2, time, 150)
-  if (b.move === 'leap' && b.lockX !== undefined && b.age < moves.leap.hit) dangerZone(c, b.lockX - leapHalf, leapHalf * 2, time, 100)
-  if (b.move === 'throw' && b.lockX !== undefined && b.age < moves.throw.hit) dangerZone(c, b.lockX - slamHalf, slamHalf * 2, time, 150)
+  if (b.move === 'slam' && b.age < moves.slam.hit) dangerZone(c, x + b.dir * slamReach - slamHalf, slamHalf * 2, time, slamTop)
+  if (b.move === 'leap' && b.lockX !== undefined && b.age < moves.leap.hit) dangerZone(c, b.lockX - leapHalf, leapHalf * 2, time, leapTop)
+  if (b.move === 'throw' && b.lockX !== undefined && b.age < moves.throw.hit) dangerZone(c, b.lockX - slamHalf, slamHalf * 2, time, slamTop)
   if (b.move === 'sweep' && b.age < moves.sweep.hit) {
     const [top, bottom] = sweepBand
     c.save()
@@ -435,7 +402,7 @@ export function cityBoss(c: Pen, g: CityRun) {
   drawColossus(c, pose, g)
   c.restore()
   for (const car of g.cars) {
-    dangerZone(c, car.target - slamHalf, slamHalf * 2, g.time, 150)
+    dangerZone(c, car.target - slamHalf, slamHalf * 2, g.time, slamTop)
     drawCar(c, car.x, car.y, car.age * 5 * Math.sign(car.vx || 1), car.hit)
   }
 }

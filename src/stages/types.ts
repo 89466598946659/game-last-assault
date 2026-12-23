@@ -45,6 +45,8 @@ export interface StageDef<R extends Run = Run> {
   machinery?(c: Pen, g: R): void
   // 首领，画在补给之后、守卫之前。
   boss?(c: Pen, g: R): void
+  // 遮挡视线的天气，盖住人物，但不盖住爆炸和子弹。
+  veil?(c: Pen, g: R): void
   // 盖在人物和子弹前面的部分，如水面。
   foreground?(c: Pen, g: R): void
   showsSupplies?(g: R): boolean

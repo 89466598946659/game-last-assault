@@ -9,6 +9,10 @@ export class Player {
   x = 64
   y = groundY
   vy = 0
+  // 水平速度。冰面上逐渐变化，其余地面直接等于输入速度。
+  vx = 0
+  // 踩在冰面上，或从冰面起跳后尚未落地。
+  skating = false
   dir = 1
   angle = 0
   low = false

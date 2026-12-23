@@ -15,6 +15,8 @@ export const thigh = 34
 // 膝到踝，靴子另占 ankleHeight，始终贴平地面。
 export const shin = 26
 export const ankleHeight = 14
+// 跪地时膝关节离地的高度，约为膝盖的半径。
+const kneeRest = 8
 export const upperArm = 36
 export const forearm = 40
 const hipHeight = 60
@@ -29,11 +31,11 @@ export const strideLength = 36
 const stepLift = 20
 // 各招式的命中时刻与总时长（秒）。
 export const moves = {
-  throw: { lock: 0.45, hit: 1, end: 1.6 },
+  throw: { lock: 0.6, hit: 1, end: 1.6 },
   sweep: { lock: 0, hit: 0.75, end: 1.45 },
   slam: { lock: 0, hit: 0.85, end: 1.6 },
   // 0.8 秒起跳，1.5 秒落地。
-  leap: { lock: 0.4, hit: 1.5, end: 2.3 },
+  leap: { lock: 0.55, hit: 1.5, end: 2.3 },
 } as const
 export const leapStart = 0.8
 const leapHeight = 78
@@ -46,6 +48,11 @@ export const slamReach = 50
 export const slamHalf = 28
 export const leapHalf = 42
 export const stompHalf = 17
+// 砸地、车落地和跃砸的伤害上沿（画面纵坐标），与红区一致，站在医院门口的高台上同样会被砸中。
+export const slamTop = 150
+export const leapTop = 100
+// 各阶段的动作快慢。
+export const tempo = [1, 1.1, 1.18] as const
 export const coreSize = 17
 
 export type Colossus = {
@@ -181,9 +188,18 @@ export function colossusPose(b: Colossus, time: number, finale = 0) {
   const legs = feet.map((foot, i) => {
     const top = { x: hip.x + (i ? 7 : -7), y: hip.y }
     const [knee, ankle] = joint(top, { x: foot.x, y: foot.y - ankleHeight }, thigh, shin, -dir)
-    // 深蹲时膝盖不穿进地面。
-    knee.y = Math.min(knee.y, groundY - 9)
-    return { hip: top, knee, ankle }
+    const sunk = knee.y - (groundY - kneeRest)
+    // 离地时脚跟随小腿放平而抬起，着地时靴底贴平。
+    const lift = clamp01((groundY - foot.y) / 10)
+    const tilt = clamp01(Math.abs(Math.atan2(ankle.x - knee.x, ankle.y - knee.y)) - 0.7) * lift
+    if (sunk <= 0) return { hip: top, knee, ankle, heel: tilt }
+    // 蹲得更低时改为跪姿：膝盖抵地，大腿和小腿保持原长，小腿向后放平，脚跟抬起。
+    const kneel = smooth(clamp01(sunk / 10))
+    knee.y = groundY - kneeRest
+    knee.x = top.x + dir * Math.sqrt(Math.max(0, thigh ** 2 - (knee.y - top.y) ** 2))
+    ankle.y = Math.min(ankle.y, groundY - ankleHeight - kneel * 5)
+    ankle.x = knee.x - dir * Math.sqrt(Math.max(0, shin ** 2 - (knee.y - ankle.y) ** 2))
+    return { hip: top, knee, ankle, heel: Math.max(tilt, kneel * 0.85) }
   })
   return { dir, lean: lean * dir, hip, core, neck: at(spine + 8, 12), chest: at(spine * 0.55), arms, legs }
 }

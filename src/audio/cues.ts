@@ -140,6 +140,23 @@ export function stomp() {
   tone(76, 25, 0.3, 0.2, 'sine')
   tone(520, 70, 0.17, 0.12, 'noise')
 }
+// 第五关：冰面碎裂、冰原兽嚎叫、战车引擎和履带冲撞。
+export function shatter() {
+  tone(2600, 900, 0.14, 0.13, 'noise')
+  tone(1900, 620, 0.2, 0.04, 'triangle')
+}
+export function gale() {
+  tone(300, 900, 1.2, 0.12, 'noise')
+  tone(170, 260, 1, 0.02, 'sine')
+}
+export function howl() {
+  tone(210, 480, 0.24, 0.05, 'sawtooth')
+  tone(480, 150, 0.4, 0.04, 'triangle')
+}
+export function engine() {
+  tone(46, 92, 0.95, 0.11, 'sawtooth')
+  tone(260, 540, 0.8, 0.06, 'noise')
+}
 export const alarm = () => notes([690, 540], 0.104)
 
 // 停火后结束连发循环，游戏进行中每帧调用。

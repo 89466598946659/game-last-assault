@@ -2,13 +2,15 @@
 export const guardSpec = { points: 200, reload: 2.4, shotSpeed: 107 }
 export const droneSpec = { life: 8, points: 350, reload: 2.5, shotSpeed: 96 }
 // lock 为炮口亮起红灯、锁定方向到开火的时间。
-export const turretSpec = { life: 12, points: 500, reload: 3, lock: 0.6, shotSpeed: 122, fan: [-0.21, 0, 0.21] }
+export const turretSpec = { life: 12, points: 500, reload: 3, lock: 0.6, shotSpeed: 122 }
 // 第四关的感染者。coil 为前扑前压低身体的时间，rest 为扑空后的停顿。
 export const infectedSpec = { points: 200, speed: 74, fastSpeed: 132, reach: 60, coil: 0.35, rest: 0.7, leapSpeed: 165 }
 // 喷吐者：glow 为喉囊发亮到吐出酸液的时间。
 export const spitterSpec = { life: 6, points: 300, reload: 2.6, glow: 0.6 }
 // 攀附者：shake 为扑下前抖落灰尘的时间。
 export const climberSpec = { life: 2, points: 300, shake: 0.5, speed: 84 }
+// 第五关的冰原兽：rise 为雪堆隆起到跃出的时间，coil 为冲刺前伏低的时间，skid 为冲过头后的停顿。
+export const beastSpec = { life: 3, points: 300, rise: 0.6, coil: 0.4, skid: 0.6, speed: 168 }
 export const crawlerSpec = { life: 6, points: 300, speed: 112 }
 // 增援的同屏上限。
 export const maxReinforcements = 3
@@ -16,7 +18,7 @@ export const maxReinforcements = 3
 // 首领血量分为多管，打掉一管后进入下一阶段。
 export const bossBars = 3
 export const bossPoints = 3000
-export const bossBarHp = { fort: 55, grinder: 55, owl: { solo: 45, duo: 60 }, colossus: { solo: 32, duo: 42 } }
+export const bossBarHp = { fort: 55, grinder: 55, owl: { solo: 45, duo: 60 }, colossus: { solo: 76, duo: 100 }, mammoth: { solo: 98, duo: 128 } }
 // 首领的炮口可单独击毁，毁掉后不再开火，换阶段也不恢复。
 export const bossGunSpec = { life: 24, points: 500 }
 export const bossGun = () => ({ life: bossGunSpec.life, hit: 0 })
@@ -55,7 +57,7 @@ export function guard(x: number, y: number, wait: number, runDir = 0, post?: Pos
     speed: 0,
     coil: 0,
     rest: 0,
-    // 外貌序号，对应 actors.ts 的感染者图集。
+    // 外貌序号。感染者对应 actors.ts 的男女图集，士兵为 1 时穿雪地服。
     look: 0,
   }
 }

@@ -15,6 +15,9 @@ export const leadX = 155
 export const gravity = 735
 export const walkSpeed = 141
 export const wadeSpeed = 80
+// 冰面：松手后的减速度（约滑行 40 像素），以及按方向键时的加速度（全速掉头约 0.45 秒）。
+export const iceFriction = 248
+export const iceGrip = 627
 export const jumpSpeed = 311
 // 危桥踩上后的坍塌延时（秒）。
 export const collapseDelay = 0.53

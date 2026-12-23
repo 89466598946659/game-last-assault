@@ -319,8 +319,8 @@ h1 {
 /* 选关 */
 #levels {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.6cqw 1cqw;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.6cqw 0.8cqw;
   margin-top: 1.1cqw;
 }
 #levels button {

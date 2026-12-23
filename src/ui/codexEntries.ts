@@ -1,6 +1,7 @@
 import { groundY, livesPerStage, pickupPoints } from '../game/constants'
 import {
   GuardKind,
+  beastSpec,
   bossBarHp,
   bossGun,
   bossGunSpec,
@@ -32,6 +33,9 @@ import { crawlerStarts } from '../stages/mill/layout'
 import { drawClimber, drawColossus, drawSpitter } from '../stages/city/art'
 import { colossus, colossusPose } from '../stages/city/colossus'
 import { cityLayout, climbers, hordeLimit, hordes, spitters } from '../stages/city/layout'
+import { drawBeast, drawMammoth } from '../stages/tundra/art'
+import { blizzard, mounds, tundraLayout } from '../stages/tundra/layout'
+import { mammoth } from '../stages/tundra/mammoth'
 import {
   chapters,
   characters,
@@ -164,7 +168,6 @@ const outpost = {
 
 // 未开放关卡的首领。关卡登记后自动移除剪影，届时在 bosses 分类补上正式条目。
 const futureBosses: [stage: number, name: string, en: string, text: string][] = [
-  [5, '猛犸', 'MAMMOTH', '在永冬基地外围巡逻的重型战车，冰原上最坚硬的移动堡垒。'],
   [6, '寄生母体', 'BROOD MOTHER', '守在地下实验室底层入口的寄生生命体，培养舱里的怪物都由它孕育。'],
   [7, '伊芙', 'EVE', '原种与克莱恩博士融合后的最终进化体，每被打退一次都会变得更强。'],
 ]
@@ -276,8 +279,8 @@ export const sections: Section[] = [
         en: 'TURRET',
         tag: '黑蝎机械',
         art: () => scene(56, 40, c => drawTurret(c, { x: 30, y: 38, angle: Math.PI * 1.08, recoil: 0, hit: 0, wait: 2 })),
-        stats: [['生命', String(turretSpec.life)], ['分值', String(turretSpec.points)], ['开火', `${every(turretSpec.reload)} · ${turretSpec.fan.length} 发扇形`], ['第一关', `${jungleLayout.turrets.length} 座`], ['第三关', `${turretPosts.length} 座`], ['第四关', `${cityLayout.turrets.length} 座`]],
-        text: '炮管持续转向瞄准你。炮口红灯亮起时方向锁定，0.6 秒后发射三发扇形炮弹。',
+        stats: [['生命', String(turretSpec.life)], ['分值', String(turretSpec.points)], ['开火', `${every(turretSpec.reload)} · 单发`], ['第一关', `${jungleLayout.turrets.length} 座`], ['第三关', `${turretPosts.length} 座`], ['第四关', `${cityLayout.turrets.length} 座`], ['第五关', `${tundraLayout.turrets.length} 座`]],
+        text: '炮管持续转向瞄准你。炮口红灯亮起时方向锁定，0.6 秒后发射一发炮弹。',
         tips: ['步枪 6 发或激光 2 发即可摧毁。看到红灯就换位置。'],
       },
       {
@@ -310,6 +313,28 @@ export const sections: Section[] = [
         stats: [['生命', String(climberSpec.life)], ['分值', String(climberSpec.points)], ['第四关', `${climbers.length} 只`]],
         text: '倒挂在高处钢架下的变异体。有人经过时先抖落灰尘，随后扑下，落地后贴着地面追击。',
         tips: ['提前用斜上射击打下来。落地后趴射或跳过它。'],
+      },
+      {
+        name: '雪地兵',
+        en: 'SNOW TROOPER',
+        tag: '第五关 · 黑蝎步兵',
+        art: () =>
+          scene(84, 50, c => {
+            soldier(c, 28, 46, -1, 0, { kind: GuardKind.patrol, time: 0, look: 1 })
+            soldier(c, 64, 46, -1, 0, { kind: GuardKind.kneel, time: 0, look: 1 })
+          }),
+        stats: [['耐久', '一枪击倒'], ['分值', String(guardSpec.points)], ['巡逻', `${tundraLayout.patrols.filter(([, , post]) => !post).length} 名`], ['蹲射', `${tundraLayout.patrols.filter(([, , post]) => post).length} 名`]],
+        text: '换上灰白冬装的黑蝎残部，守着永冬基地的外围。巡逻、蹲射和增援的打法与其他战区相同，只是在雪地里不那么显眼。',
+        tips: [`暴雪刮起后视野只剩身边一圈，圈外的敌人同样看不见你，不会开火。每次持续约 ${blizzard.blow} 秒。`],
+      },
+      {
+        name: '冰原兽',
+        en: 'FROST STALKER',
+        tag: '第五关 · 变异体',
+        art: () => scene(74, 50, c => drawBeast(c, { x: 38, y: 46, face: -1, state: 'dash', travel: 0, hit: 0 })),
+        stats: [['生命', String(beastSpec.life)], ['分值', String(beastSpec.points)], ['第五关', `${mounds.length} 只`]],
+        text: '被原种寄生的雪原猛兽，埋伏在雪堆里。雪堆隆起后跃出，落地伏低片刻，随即四足冲刺。有的会等你走过去，再从身后钻出来。',
+        tips: ['雪堆开始抖动就退开。', '伏低后马上起跳，等它冲过头刹停时再开枪。'],
       },
     ],
   },
@@ -361,7 +386,20 @@ export const sections: Section[] = [
           }, 5),
         stats: [['单人', bars(bossBarHp.colossus.solo)], ['双人', bars(bossBarHp.colossus.duo)], ['通关奖励', String(bossPoints)], ['双臂', `2 条 · 各 ${giantArmLife} 点`], ['弱点', '胸口红色核心']],
         text: '堵在新塔城医院门口的变异巨人，残破的身躯上还挂着军服碎片。它在整条街上来回走动，踩踏、投掷汽车。第二阶段加入横扫和砸地，末阶段会锁定你的位置跃起重砸，并引来零星感染者。身体能挡下所有子弹，只有命中胸口核心才会扣血。',
-        tips: ['身体可以穿过，只有落脚、挥臂和砸地会伤人。红区就是伤害范围。', '横扫时趴下，砸地后跳过冲击波。', '打残手臂后，对应的投掷或横扫就不再出现。站在较高的钢架上平射，正好打中核心。'],
+        tips: ['身体可以穿过，只有落脚、挥臂和砸地会伤人。红区就是伤害范围。', '横扫时趴下，砸地后跳过冲击波。', '打残手臂后，对应的投掷或横扫就不再出现。站在较高的钢架上平射，正好打中核心，但砸地、跃砸和投来的汽车也打得到这里，看到红区就跳下去。'],
+      },
+      {
+        name: '猛犸',
+        en: 'MAMMOTH',
+        tag: '第五关 · 重型战车',
+        art: () =>
+          scene(282, 128, c => {
+            c.translate(20, 124 - groundY)
+            drawMammoth(c, { ...mammoth(), x: 0, move: 'burst', age: 1 }, { guns: [bossGun(), bossGun()], flash: 0, time: 0 })
+          }, 4),
+        stats: [['单人', bars(bossBarHp.mammoth.solo)], ['双人', bars(bossBarHp.mammoth.duo)], ['通关奖励', String(bossPoints)], ['炮口', `主炮、机枪 · 各 ${bossGunSpec.life} 点`], ['弱点', '车首红色核心']],
+        text: '守在永冬基地闸门前的重型战车。第一阶段用主炮锁定落点，用机枪贴地扫射。第二阶段加入冲撞，停下时会震落冰锥，随后熄火约 2 秒。末阶段连撞两次，三发迫击炮弹先悬在高处，约 2 秒后落下，其间还会刮起暴雪。平时护盖遮住核心，只在开火和熄火时打开，打开后才会受伤。',
+        tips: ['站在左侧钢架上平射，正好对准核心。冲撞也到不了这里，但主炮、机枪和迫击炮打得到。', '机枪扫射时趴下。主炮瞄准没有提示，炮管一转过来就换位置，冰面上要提前刹车。', '看到炮弹悬在头顶，先离开它的正下方。', '主炮和机枪可以单独击毁，毁掉后不再使用。冲撞后熄火是最好的输出机会。'],
       },
       ...futureBosses.filter(([stage]) => !isPlayable(stage)).map(([stage, name, en, text]): Entry => ({
         name,

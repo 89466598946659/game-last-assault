@@ -10,6 +10,7 @@ import { soldier } from './actors'
 import { drawAftermath } from './aftermath'
 import { box, cover, type Pen } from './art'
 import { drawBlast, ember, laserBeam, projectile } from './effects'
+import { grain, iceChips, puff, snowflakes } from './grains'
 import { drawHud, drawIncoming, drawTag } from './hud'
 import { drawDrone, drawTurret } from './machines'
 import { drawBarrel, drawSupply, drawTransport } from './props'
@@ -25,7 +26,7 @@ export const playerShots = (color: string) => ({
 })
 const blue = playerShots(teamColors.hero.shot)
 const gold = playerShots(teamColors.partner.shot)
-const sparkColors = { water: '#c6f8ff', dust: '#c8a563', hit: '#ffdf92' }
+const sparkColors = { water: '#c6f8ff', hit: '#ffdf92' }
 // 战后演出盖住整个画面所需的时间，此后不再画战场。
 const revealFade = 0.34
 
@@ -78,6 +79,7 @@ function drawBattle(c: Pen, g: Run, stage: StageDef) {
   stage.boss?.(c, g)
   drawGuards(c, g)
   drawPlayers(c, g)
+  stage.veil?.(c, g)
   drawBlasts(c, g)
   drawBullets(c, g)
   stage.foreground?.(c, g)
@@ -170,9 +172,20 @@ function drawBlasts(c: Pen, g: Run) {
       c.drawImage(ember, p.x - r, p.y - r, 2 * r, 2 * r)
       continue
     }
+    // 尘土、雪沫和碎冰用不规则颗粒，按初速度区分大小和转向。
+    if (p.kind !== 'water' && p.kind !== 'hit') {
+      const seed = Math.abs(p.vx)
+      c.save()
+      c.globalAlpha = Math.min(1, p.life * 9)
+      if (p.kind === 'ice') grain(c, iceChips, seed, p.x, p.y, 2.6 + (seed % 7) * 0.5, seed + p.life * 14)
+      else if (p.kind === 'snow') grain(c, snowflakes, seed, p.x, p.y, 1.8 + (seed % 5) * 0.6)
+      else puff(c, seed, p.x, p.y, 3.4 + (seed % 5) * 0.7)
+      c.restore()
+      continue
+    }
     c.fillStyle = sparkColors[p.kind]
     c.beginPath()
-    c.ellipse(p.x, p.y, p.kind === 'dust' ? 1 : 1.8, 0.6, Math.atan2(p.vy, p.vx), 0, Math.PI * 2)
+    c.ellipse(p.x, p.y, 1.8, 0.6, Math.atan2(p.vy, p.vx), 0, Math.PI * 2)
     c.fill()
   }
 }

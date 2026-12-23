@@ -6,6 +6,8 @@ import {
   collapseDelay,
   epsilon,
   gravity,
+  iceFriction,
+  iceGrip,
   jumpSpeed,
   livesPerStage,
   pickupPoints,
@@ -48,7 +50,7 @@ export type Bullet = {
   ox: number
   oy: number
 }
-type SparkKind = 'dust' | 'hit' | 'water'
+type SparkKind = 'dust' | 'hit' | 'water' | 'ice' | 'snow'
 type Particle = { x: number; y: number; vx: number; vy: number; life: number; kind?: SparkKind }
 type Item = { x: number; y: number; gun: Supply; taken: boolean; vy?: number }
 
@@ -133,7 +135,7 @@ export abstract class Run {
   // 打掉一管血时调用。
   protected onPhaseChange() {}
   // 守卫和炮台是否处于交战范围。
-  protected engages(_unit: { y: number; runDir?: number }) {
+  protected engages(_unit: { x: number; y: number; runDir?: number }) {
     return true
   }
   // 增援兵的冲锋移动。
@@ -141,6 +143,14 @@ export abstract class Run {
   // 地面推力，如传送带。
   protected drift(_player: Player) {
     return 0
+  }
+  // 脚下是否为冰面。
+  protected slippery(_player: Player) {
+    return false
+  }
+  // 危桥踏板坍塌的瞬间。
+  protected breakDeck(p: Platform) {
+    this.burst(p.x + 36, p.y, 30)
   }
   protected canDrop(_player: Player) {
     return true
@@ -185,7 +195,8 @@ export abstract class Run {
         y,
         vx: Math.random() * 100 - 50,
         vy: -30 - Math.random() * 48,
-        life: 0.11 + Math.random() * 0.13,
+        // 碎冰和雪沫多停留一会儿，看得出散落。
+        life: (0.11 + Math.random() * 0.13) * (kind === 'ice' || kind === 'snow' ? 2 : 1),
         kind,
       })
   }
@@ -246,7 +257,8 @@ export abstract class Run {
     player.y = Math.max(this.camY + 48, player.y - 42)
     player.vy = player.floor = player.grace = player.buffer = 0
     player.cooldown = player.kick = player.landing = player.stride = 0
-    player.low = player.moving = false
+    player.low = player.moving = player.skating = false
+    player.vx = 0
     player.angle = 0
     player.protection = spawnProtection
   }
@@ -302,7 +314,7 @@ export abstract class Run {
     for (const p of this.platforms) {
       if (p.timer < 0) continue
       p.timer += dt
-      if (p.timer >= collapseDelay && p.timer - dt < collapseDelay) this.burst(p.x + 36, p.y, 30)
+      if (p.timer >= collapseDelay && p.timer - dt < collapseDelay) this.breakDeck(p)
     }
   }
   private updatePlayers(dt: number) {
@@ -375,7 +387,7 @@ export abstract class Run {
       d.y = d.alt + Math.sin(this.time * 3) * 10
       d.hit -= dt
       d.wait -= dt
-      if (d.wait <= 0) {
+      if (d.wait <= 0 && this.engages(d)) {
         const target = this.target(d.x)
         this.shoot(d.x, d.y, Math.atan2(target.aimY - d.y, target.x - d.x), droneSpec.shotSpeed, true)
         sfx.droneShot()
@@ -397,7 +409,7 @@ export abstract class Run {
       if (t.wait <= 0) {
         const x = t.x + turretReach * Math.cos(t.angle)
         const y = t.y - turretPivot + turretReach * Math.sin(t.angle)
-        for (const offset of turretSpec.fan) this.shoot(x, y, t.angle + offset, turretSpec.shotSpeed, true)
+        this.shoot(x, y, t.angle, turretSpec.shotSpeed, true)
         t.wait = turretSpec.reload
         t.recoil = 1
         sfx.cannon()
@@ -539,10 +551,14 @@ export abstract class Run {
   private walk(player: Player, input: Input, dt: number) {
     const speed = player.floor === this.waterline ? wadeSpeed : walkSpeed
     const from = player.x
-    player.x = Math.max(
-      this.cam + 10,
-      Math.min(this.rightEdge, player.x + (input.x * speed + this.drift(player)) * dt),
-    )
+    const goal = input.x * speed
+    if (player.floor) player.skating = this.slippery(player)
+    if (player.skating) {
+      const change = (input.x ? iceGrip : iceFriction) * dt
+      player.vx += Math.max(-change, Math.min(change, goal - player.vx))
+    } else player.vx = goal
+    const wanted = player.x + (player.vx + this.drift(player)) * dt
+    player.x = Math.max(this.cam + 10, Math.min(this.rightEdge, wanted))
     // 实地平台从侧面挡住玩家；钢架平台只在下落时接住脚。
     for (const p of this.platforms) {
       if (p.type !== SOLID || player.y <= p.y) continue
@@ -551,7 +567,10 @@ export abstract class Run {
       const right = p.x + p.w + 5
       if (player.x > left && player.x < right) player.x = from < p.x + p.w / 2 ? left : right
     }
-    player.moving = player.x !== from
+    // 被墙或边界挡住后不保留惯性。
+    if (player.x !== wanted) player.vx = 0
+    // 松手滑行时保持站姿，不播放跑步动作。
+    player.moving = player.x !== from && (!player.skating || input.x !== 0)
   }
   private fall(player: Player, previousFloor: number, dt: number) {
     const from = player.y

@@ -77,7 +77,7 @@ export abstract class RouteRun extends Run {
       if (p.active && p.x < this.cam + 10) {
         p.x = lead.x
         p.y = lead.y - 40
-        p.vy = 0
+        p.vx = p.vy = 0
         p.floor = p.grace = 0
         p.protection = Math.max(p.protection, 1)
       }

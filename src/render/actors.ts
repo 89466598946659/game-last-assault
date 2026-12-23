@@ -1,3 +1,4 @@
+import { clamp01 } from '../game/constants'
 import { GuardKind } from '../game/units'
 import { drawFlash } from './effects'
 import { cut, picture, texture, type Pen } from './art'
@@ -13,7 +14,7 @@ type Frame = [
   muzzleY: number,
 ]
 // partner 只有玩家图集填写，决定换哪套队伍色；敌兵图集留空，按原色绘制。
-type Actor = { image: HTMLImageElement; frames: Frame[]; size: number; partner?: boolean }
+type Actor = { image: HTMLImageElement; frames: Frame[]; size: number; partner?: boolean; snow?: boolean }
 const patrol: Actor = {
   image: picture(new URL('../../assets/actors/patrol.webp', import.meta.url), 1254),
   size: 0.091,
@@ -54,6 +55,12 @@ const runner: Actor = {
     [891, 838, 1244, 1243, 1040, 1230, 945],
   ],
 }
+// 第五关的雪地兵与原兵种共用图片、枪口和遮罩，只在预生成贴图时换色。
+const winter = (actor: Actor): Actor => ({ ...actor, snow: true, frames: actor.frames.map(f => [...f]) })
+const snowPatrol = winter(patrol)
+const snowKneeling = winter(kneelingPatrol)
+const snowKneelingDown = winter(kneelingDown)
+const snowRunner = winter(runner)
 // 感染市民不拿枪，枪口坐标不使用，填 0。
 const zombie: Actor = {
   image: picture(new URL('../../assets/actors/infected.webp', import.meta.url), 1254),
@@ -172,7 +179,7 @@ const partnerRun: Actor = {
     [1380, 455, 1730, 879, 1528, 1710, 652],
   ],
 }
-const actors = [hero, patrol, kneelingPatrol, kneelingDown, runner, ...crowd, aim, partnerBody, partnerAim, heroRun, partnerRun]
+const actors = [hero, patrol, kneelingPatrol, kneelingDown, runner, snowPatrol, snowKneeling, snowKneelingDown, snowRunner, ...crowd, aim, partnerBody, partnerAim, heroRun, partnerRun]
 // 只处理缓存中的布料色域，避免改变皮肤、枪械和透明遮罩。
 function uniform(ctx: Pen, partner: boolean) {
   const pixels = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height)
@@ -194,6 +201,23 @@ function uniform(ctx: Pen, partner: boolean) {
       d[i + 1] = g - tint * 0.25
       d[i + 2] = b + tint * 1.9
     }
+  }
+  ctx.putImageData(pixels, 0, 0)
+}
+
+// 军服换成灰白色，保留肤色和深色的枪械、靴子。
+function winterize(ctx: Pen) {
+  const pixels = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height)
+  const d = pixels.data
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2]
+    const light = r * 0.3 + g * 0.59 + b * 0.11
+    const skin = clamp01(((r - b) / Math.max(r, 1) - 0.42) * 6) * clamp01((light - 70) / 30)
+    const weight = clamp01((light - 26) / 34) * (1 - skin)
+    const pale = Math.min(236, 62 + light * 1.35)
+    d[i] = r + (pale * 0.95 - r) * weight
+    d[i + 1] = g + (pale - g) * weight
+    d[i + 2] = b + (Math.min(255, pale * 1.06) - b) * weight
   }
   ctx.putImageData(pixels, 0, 0)
 }
@@ -262,6 +286,7 @@ function sprite(actor: Actor, frame: Frame, zoom = 1, hit = false) {
       cut(ctx, actor.image, l, t, r - l, b - t, margin, margin, width, height)
     })
     if (actor.partner !== undefined) uniform(image.getContext('2d')!, actor.partner)
+    if (actor.snow && !hit) winterize(image.getContext('2d')!)
     variants.set(variant, image)
   }
   return image
@@ -274,7 +299,7 @@ export async function prepareActors() {
   for (const actor of actors) {
     for (const frame of actor.frames) {
       sprite(actor, frame)
-      mask(actor, frame)
+      if (!actor.snow) mask(actor, frame)
     }
     // 每套图集之间让出主线程，避免加载时页面长时间无响应。
     await new Promise((done) => setTimeout(done))
@@ -295,16 +320,18 @@ export type Pose = {
   kick?: number
   // 感染者前扑前压低身体。
   coil?: boolean
-  // 感染者外貌：0 男，1 女。
+  // 感染者外貌：0 男，1 女。士兵为 1 时穿雪地服。
   look?: number
   landing?: number
 }
 // 按姿势选出兵种图集和帧：趴下、空中、跑动、站立；玩家斜向或向上瞄准时换用瞄准图集。
 function framing(angle: number, p: Pose): [Actor, number] {
-  if (p.kind === GuardKind.kneel) return [p.aimDown ? kneelingDown : kneelingPatrol, 0]
+  const snow = p.look === 1
+  if (p.kind === GuardKind.kneel)
+    return [p.aimDown ? (snow ? snowKneelingDown : kneelingDown) : snow ? snowKneeling : kneelingPatrol, 0]
   if (p.kind === GuardKind.infected)
     return [crowd[p.look ?? 0], p.air !== undefined ? 2 : p.coil ? 1 : p.step !== undefined ? 3 + (Math.floor(p.step * 0.65) % 6) : 0]
-  let actor = p.kind === GuardKind.runner ? runner : p.kind === GuardKind.patrol ? patrol : p.partner ? partnerBody : hero
+  let actor = p.kind === GuardKind.runner ? (snow ? snowRunner : runner) : p.kind === GuardKind.patrol ? (snow ? snowPatrol : patrol) : p.partner ? partnerBody : hero
   let frame = p.low ? 1 : p.air !== undefined ? 2 : p.step !== undefined ? 3 + (Math.floor(p.step * 0.65) % 6) : 0
   if (p.kind && p.kick && p.air === undefined) frame = 1
   if (!p.kind && !p.low && Math.abs(angle) > 0.5) {

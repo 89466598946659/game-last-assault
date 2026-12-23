@@ -208,6 +208,7 @@ export const chapters: Chapter[] = [
     goal: '突破暴雪防线，摧毁重型战车「猛犸」',
     boss: '重型战车「猛犸」',
     tint: '#25384a',
+    backdrop: new URL('../assets/scenery/tundra.webp', import.meta.url).href,
     synopsis:
       '巨人倒下时，人们从它残破的军服上认出了黑蝎司令沃斯的肩章。他留下的录音揭开真相：创世纪把黑蝎当成了实验品，真正的源头在北方冰原。破晓小队冒着暴雪潜入早已「关闭」的永冬基地，正面迎上重型战车「猛犸」。',
     lines: [
@@ -216,6 +217,7 @@ export const chapters: Chapter[] = [
       { who: 'voss', text: '……创世纪说，这能让我的士兵永远不会倒下。他们骗了所有人。真正的怪物……在北方的冰底下。', record: true },
       { who: 'general', text: '终端里的发货坐标指向北境的永冬基地。那座科考站，创世纪十年前就宣布关闭了。鹈鹕送你们过去。' },
       { who: 'intel', text: '暴雪会让能见度降到十米以内。冰面很滑，起跳和刹车都要提前。基地外围有重型战车「猛犸」巡逻。' },
+      { who: 'intel', text: '还有，留意会动的雪堆和头顶的冰锥。侦察队就是在那里失去联系的。' },
       { who: 'hero', text: '冰天雪地，还有坦克。真是度假的好地方。' },
       { who: 'partner', text: '少贫嘴，跟紧我的脚印。', only: 'duo' },
       { who: 'general', text: '进去，找到原种计划的负责人伊芙琳·克莱恩博士。我要活的。' },

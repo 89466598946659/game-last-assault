@@ -2,6 +2,7 @@ import { W, H } from '../game/constants'
 import type { Run } from '../game/run'
 import { bossGunSpec, type BossGun } from '../game/units'
 import { box, picture, texture, type Pen } from './art'
+import { flames } from './grains'
 
 export const frontline = picture(new URL('../../assets/scenery/frontline.webp', import.meta.url))
 // 各关共用的场景摆件，新关卡可直接按名称复用。裁切框为原图坐标，
@@ -74,11 +75,7 @@ function burn(c: Pen, x: number, y: number, t: number, r: number) {
   c.translate(x, y)
   plume(c, 0, -2, t, r * 2.6)
   c.drawImage(fire, -r, -r * 1.4, r * 2, r * 2)
-  for (let i = 0; i < 6; i++) {
-    const age = (t * 1.8 + i / 6) % 1
-    const h = r * (0.45 + Math.sin(i * 3 + t * 12) * 0.17)
-    box(c, Math.sin(i * 8 + t * 3) * r * 0.44, -age * r * 1.4, 1.45, h * (1 - age), i % 2 ? '#ff7924' : '#ffda72')
-  }
+  flames(c, t, r)
   c.restore()
 }
 
