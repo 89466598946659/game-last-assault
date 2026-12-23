@@ -1,5 +1,6 @@
 import { W, H } from '../game/constants'
 import type { Run } from '../game/run'
+import { bossGunSpec, type BossGun } from '../game/units'
 import { box, picture, texture, type Pen } from './art'
 
 export const frontline = picture(new URL('../../assets/scenery/frontline.webp', import.meta.url))
@@ -63,6 +64,13 @@ export function breach(c: Pen, x: number, y: number, t: number, r: number) {
   c.closePath()
   c.fill()
   c.stroke()
+  c.restore()
+  burn(c, x, y, t, r)
+}
+// 只有火焰和烟，不画破口。
+function burn(c: Pen, x: number, y: number, t: number, r: number) {
+  c.save()
+  c.translate(x, y)
   plume(c, 0, -2, t, r * 2.6)
   c.drawImage(fire, -r, -r * 1.4, r * 2, r * 2)
   for (let i = 0; i < 6; i++) {
@@ -71,6 +79,45 @@ export function breach(c: Pen, x: number, y: number, t: number, r: number) {
     box(c, Math.sin(i * 8 + t * 3) * r * 0.44, -age * r * 1.4, 1.45, h * (1 - age), i % 2 ? '#ff7924' : '#ffda72')
   }
   c.restore()
+}
+
+// 从机体贴图上切掉炮管并熏黑断口，只在预生成贴图时调用。cut 为切除范围，断口一侧带锯齿。
+export function shearGun(c: Pen, cut: readonly (readonly [x: number, y: number])[], x: number, y: number, r: number) {
+  c.save()
+  c.globalCompositeOperation = 'destination-out'
+  c.fillStyle = '#000'
+  c.beginPath()
+  for (const [px, py] of cut) c.lineTo(px, py)
+  c.closePath()
+  c.fill()
+  c.globalCompositeOperation = 'source-atop'
+  const soot = c.createRadialGradient(x, y, r * 0.2, x, y, r)
+  soot.addColorStop(0, '#080605f5')
+  soot.addColorStop(0.45, '#0c0908c8')
+  soot.addColorStop(1, '#0c090800')
+  c.fillStyle = soot
+  c.fillRect(x - r, y - r, r * 2, r * 2)
+  c.restore()
+}
+// 按两门炮是否击毁挑选对应的机体贴图：0 完好，1 第一门毁，2 第二门毁，3 全毁。
+export const wreckIndex = (guns: readonly BossGun[]) =>
+  guns.reduce((index, gun, i) => index + (gun.life <= 0 ? 1 << i : 0), 0)
+// 首领炮口的受损状态：受击闪白，血量过半后起火，击毁后断口持续燃烧。stump 为断口位置。
+export function drawGunDamage(
+  c: Pen,
+  gun: BossGun,
+  t: number,
+  [x, y]: readonly [number, number],
+  stump: readonly [number, number],
+) {
+  if (gun.life <= 0) burn(c, stump[0], stump[1], t, 6)
+  else if (gun.life <= bossGunSpec.life / 2) breach(c, x, y, t, 4)
+  if (gun.life > 0 && gun.hit > 0) {
+    c.fillStyle = '#fff7ccb0'
+    c.beginPath()
+    c.arc(x, y, 7, 0, Math.PI * 2)
+    c.fill()
+  }
 }
 
 // 静态摆件及其附带的火光、烟雾和探照灯。

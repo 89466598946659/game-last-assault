@@ -1,12 +1,11 @@
 import { H, W, groundY } from '../../game/constants'
-import { fortSink } from '../../game/geometry'
+import { fortSink, owlGuns, owlSides } from '../../game/geometry'
 import { SOLID, type Platform } from '../../game/layout'
-import { GuardKind, muzzleWarning } from '../../game/units'
-import { soldier } from '../../render/actors'
-import { box, picture, type Pen } from '../../render/art'
+import { muzzleWarning, type BossGun } from '../../game/units'
+import { box, picture, texture, type Pen } from '../../render/art'
 import { drawPlatform } from '../../render/props'
-import { breach, drawSites, mist, plume, type Site } from '../../render/sites'
-import { bankAngle, harness, heightAt, ledgeWidth, rise, summit } from './layout'
+import { breach, drawGunDamage, drawSites, mist, plume, shearGun, wreckIndex, type Site } from '../../render/sites'
+import { heightAt, ledgeWidth, rise, summit } from './layout'
 import type { CanyonRun } from './run'
 
 const gorge = picture(new URL('../../../assets/scenery/canyon.webp', import.meta.url))
@@ -23,25 +22,30 @@ const sites: readonly Site[] = [
   ['cold', 373, heightAt(114), 93],
 ]
 
-export const prepareCanyon = () => Promise.all([gorge, aircraft, terrain].map(image => image.decode()))
+// 夜枭贴图，按双炮的击毁情况各备一张。原点在机身中心，即贴图的 (88, 45)。
+let owls: HTMLCanvasElement[]
+export async function prepareCanyon() {
+  await Promise.all([gorge, aircraft, terrain].map(image => image.decode()))
+  owls = [0, 1, 2, 3].map(wreck =>
+    texture(176, 58, c => {
+      c.imageSmoothingQuality = 'high'
+      c.drawImage(aircraft, 0, 0, 176, 58)
+      // 切掉吊舱下方的枪管，保留吊舱。
+      const edge = [[-10, 1.5], [-6, -0.5], [-4, 2], [-1.5, -0.5], [1, 2.5], [3.5, 0], [6, 1.5], [10, -0.5]]
+      owlSides.forEach((side, i) => {
+        if (!(wreck & (1 << i))) return
+        const x = 88 + side * owlGuns.x
+        shearGun(c, [[x - 10, 58], ...edge.map(([ex, ey]) => [x + ex, 45 + ey] as const), [x + 10, 58]], x, 44, 9)
+      })
+    }),
+  )
+}
 
 export function canyonBackground(c: Pen, g: CanyonRun) {
   const h = (W * gorge.height) / gorge.width
   const offset = (h - H) * (1 - g.progress)
   c.drawImage(gorge, 0, -offset, W, h)
   box(c, 0, 0, W, H, '#061c3080')
-  // 货梯导轨固定在峡壁上，踏板独立运动。
-  for (const lift of g.lifts) {
-    const top = lift.top - g.camY,
-      bottom = lift.bottom - g.camY
-    if (bottom < -16 || top > H) continue
-    for (const dx of [6, lift.w - 6]) {
-      const x = lift.x + dx
-      box(c, x - 1.5, top, 3, bottom - top + 13, '#122331')
-      box(c, x - 0.7, top, 0.8, bottom - top + 13, '#77817c')
-      for (let y = top; y <= bottom; y += 24) box(c, x - 2, y, 4, 2, '#554f42')
-    }
-  }
   // 瀑流与近景水雾的速度分开，瀑布顶端不越过崖线。
   for (let i = 0; i < 100; i++) {
     const y = ((i * 67 + g.time * (92 + (i % 9) * 5) - g.camY * 0.36) % 300) - 20
@@ -91,21 +95,6 @@ export function canyonPlatform(c: Pen, p: Platform, { time }: CanyonRun) {
     }
     return
   }
-  if (w === ledgeWidth.lift) {
-    drawPlatform(c, x, y, w, false)
-    for (const dx of [6, w - 6]) {
-      box(c, x + dx - 3, y, 6, 12, '#352b22')
-      box(c, x + dx - 2, y + 1, 4, 9, '#b9782d')
-      box(c, x + dx - 1, y + 2, 2, 3, '#fff2af')
-    }
-    box(c, x + 19, y + 1, 26, 11, '#172028')
-    for (let i = -1; i <= 1; i++) {
-      const at = x + 32 + i * 8
-      for (let j = -3; j <= 3; j++)
-        box(c, at + j, y + 3 + Math.abs(j), 1, 2.5, Math.sin(time * 7) > 0 ? '#ffe291' : '#fdad3b')
-    }
-    return
-  }
   if (p.type === SOLID || w === ledgeWidth.post || w === ledgeWidth.rest) {
     drawPlatform(c, x, y, w, false)
     if (p.type === SOLID) box(c, x, y + 14, w, 48, '#142e38')
@@ -129,43 +118,7 @@ export function canyonPlatform(c: Pen, p: Platform, { time }: CanyonRun) {
   c.drawImage(terrain, variant % 2 ? 780 : 14, variant < 2 ? 72 : 263, 739, 173, 0, -1.8, w, h)
   c.restore()
 }
-export function drawRaider(
-  c: Pen,
-  x: number,
-  y: number,
-  face: number,
-  time: number,
-  kick: number,
-  top: number,
-  tilt = 0,
-) {
-  const hook = y - harness
-  c.save()
-  c.strokeStyle = '#111822'
-  c.lineWidth = 2
-  c.beginPath()
-  c.moveTo(x + Math.sin(time * 2) * 4, top)
-  c.lineTo(x, hook)
-  c.stroke()
-  c.translate(x, hook)
-  c.rotate(tilt)
-  soldier(c, 0, harness, face, 0, { kind: GuardKind.patrol, air: 1, kick, time })
-  c.scale(face, 1)
-  // 安全背带和索降器复用空中姿势，绕同一挂点转动。
-  box(c, -8, -1, 5, 10, '#252a28')
-  box(c, -7, 0, 3, 6, '#67644e')
-  c.strokeStyle = '#d19149'
-  c.lineWidth = 1.4
-  c.beginPath()
-  c.moveTo(-6, 6)
-  c.lineTo(0, 0)
-  c.lineTo(4, 7)
-  c.stroke()
-  box(c, -2, -2, 4, 4, '#292e36')
-  box(c, -1, -1, 2, 2, '#ffd279')
-  c.restore()
-}
-export function drawOwl(c: Pen, x: number, y: number, time: number, wait: number, flash: number) {
+export function drawOwl(c: Pen, x: number, y: number, time: number, wait: number, flash: number, guns: BossGun[] = []) {
   for (const side of [-1, 1]) {
     const at = x + side * 42
     const flame = 10 + Math.sin(time * 38 + side) * 2 + 6 * Math.abs(Math.cos(time * 0.93))
@@ -175,7 +128,7 @@ export function drawOwl(c: Pen, x: number, y: number, time: number, wait: number
     c.fillStyle = jet
     c.fillRect(at - 6, y - 5, 12, flame + 15)
   }
-  c.drawImage(aircraft, x - 88, y - 45, 176, 58)
+  c.drawImage(owls[wreckIndex(guns)], x - 88, y - 45, 176, 58)
   // 两侧进气口上的扇叶反向转动，按俯视角压缩成椭圆。
   for (const side of [-1, 1]) {
     c.save()
@@ -194,15 +147,14 @@ export function drawOwl(c: Pen, x: number, y: number, time: number, wait: number
     c.arc(x, y, 6, 0, Math.PI * 2)
     c.fill()
   }
-  if (wait < muzzleWarning)
-    for (const side of [-1, 1]) {
-      box(c, x + side * 42 - 3, y + 5, 6, 3, Math.floor(wait * 16) % 2 ? '#fff999' : '#ff2828')
+  for (const [i, gun] of guns.entries()) {
+    const at = x + owlSides[i] * owlGuns.x
+    drawGunDamage(c, gun, time, [at, y + owlGuns.y - 2], [at, y - 1])
+    if (gun.life > 0 && wait < muzzleWarning)
+      box(c, at - 3, y + 5, 6, 3, Math.floor(wait * 16) % 2 ? '#fff999' : '#ff2828')
     }
 }
 export function drawCanyon(c: Pen, g: CanyonRun) {
-  for (const e of g.raiders)
-    if (e.active && e.life > 0 && e.y > g.camY && e.y < g.camY + 300)
-      drawRaider(c, e.x, e.y, e.face, g.time, e.kick, g.camY, e.tilt)
   for (const r of g.rocks) {
     if (r.wait > 0) {
       const y = g.camY + 46
@@ -231,8 +183,8 @@ export function drawCanyon(c: Pen, g: CanyonRun) {
   }
   if (g.inFort) {
     const fall = fortSink(g.finale)
-    if (g.diveX !== undefined && !g.finale) {
-      const aim = g.diveX
+    if (g.lockX !== undefined && !g.finale) {
+      const aim = g.lockX
       c.save()
       c.strokeStyle = '#ff775dcc'
       c.lineWidth = 0.9
@@ -250,13 +202,14 @@ export function drawCanyon(c: Pen, g: CanyonRun) {
     }
     c.save()
     c.translate(g.owl.x, g.owl.y + fall * 110)
-    c.rotate(bankAngle(g.owl.time) + fall * 0.8)
+    c.rotate(fall * 0.8)
     c.globalAlpha = 1 - fall
-    drawOwl(c, 0, 0, g.owl.time, g.bossWait, g.flash)
+    drawOwl(c, 0, 0, g.owl.time, g.bossWait, g.flash, g.guns)
     if (g.phase) breach(c, -46, -24, g.time, 6)
     if (g.phase === 2) breach(c, 39, -23, g.time, 5)
     if (g.cannonFlash > 0 && !g.finale)
-      for (const side of [-1, 1]) box(c, side * 42 - 2, 7, 4, 60 * g.cannonFlash, '#ffda77')
+      for (const [i, side] of owlSides.entries())
+        if (g.guns[i].life > 0) box(c, side * owlGuns.x - 2, 7, 4, 60 * g.cannonFlash, '#ffda77')
     c.restore()
   }
 }

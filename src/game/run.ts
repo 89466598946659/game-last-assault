@@ -19,7 +19,7 @@ import {
 import { sinkDuration, sinkStart, turretPivot, turretReach } from './geometry'
 import { SOLID, STEEL, BRIDGE, type Platform } from './layout'
 import { Player } from './player'
-import { GuardKind, bossBars, droneSpec, guardSpec, hitFlash, turretSpec, type Guard, drone, turret } from './units'
+import { GuardKind, bossBars, bossGunSpec, droneSpec, guardSpec, hitFlash, turretSpec, type BossGun, type Guard, drone, turret } from './units'
 import {
   Gun,
   Supply,
@@ -87,6 +87,8 @@ export abstract class Run {
   sparks: Particle[] = []
   blasts: { x: number; y: number; size: number; progress: number }[] = []
   boss: number
+  // 首领身上可击毁的炮口，没有炮口的首领留空。
+  guns: BossGun[] = []
   bossWait = 1.8
   volley = 0
   flash = 0
@@ -261,6 +263,7 @@ export abstract class Run {
     this.flash -= dt
     this.cannonFlash = Math.max(0, this.cannonFlash - dt)
     this.notice -= dt
+    for (const gun of this.guns) gun.hit -= dt
     this.updateBridges(dt)
     this.updatePlayers(dt)
     this.advance(dt)
@@ -438,6 +441,9 @@ export abstract class Run {
     this.award(b, points)
     return true
   }
+  protected hitBossGun(gun: BossGun, b: Bullet, x: number, y: number) {
+    if (this.strike(gun, b, bossGunSpec.points)) this.burst(x, y, 32)
+  }
   protected hitTurret(b: Bullet) {
     // 判定框上沿含炮管高度，站立平射（枪口在脚底上方约 31 像素）也能命中。
     const t = this.turrets.find(t => t.life > 0 && Math.abs(t.x - b.x) <= 15 && b.y >= t.y - 34 && b.y <= t.y)
@@ -468,12 +474,10 @@ export abstract class Run {
     }
     return false
   }
-  protected hitBoss(damage: number, x: number, y: number, core = true) {
-    if (core) {
-      this.flash = 0.075
-      sfx.bossHit()
-      sfx.coreHit()
-    } else sfx.impact(true)
+  protected hitBoss(damage: number, x: number, y: number) {
+    this.flash = 0.075
+    sfx.bossHit()
+    sfx.coreHit()
     const bars = Math.ceil(this.boss / this.barHp)
     this.boss -= damage
     // 打掉一管血时炸一下，提示进入下一阶段。
@@ -542,8 +546,10 @@ export abstract class Run {
     // 实地平台从侧面挡住玩家；钢架平台只在下落时接住脚。
     for (const p of this.platforms) {
       if (p.type !== SOLID || player.y <= p.y) continue
-      if (from <= p.x - 5 && player.x > p.x - 5) player.x = p.x - 5
-      if (from >= p.x + p.w + 5 && player.x < p.x + p.w + 5) player.x = p.x + p.w + 5
+      // 按是否已进入墙内判定，不要求本步恰好越过边界：从台边滑落时会停在边界内侧，漏判就会陷进土里。
+      const left = p.x - 5
+      const right = p.x + p.w + 5
+      if (player.x > left && player.x < right) player.x = from < p.x + p.w / 2 ? left : right
     }
     player.moving = player.x !== from
   }

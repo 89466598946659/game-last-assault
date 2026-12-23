@@ -1,6 +1,6 @@
 // 每个游戏事件对应一个函数。
 import { Gun } from '../game/weapons'
-import { Slot, ctx, cue, enabled, fade, notes, play, slots, tone } from './mixer'
+import { Slot, ctx, cue, enabled, notes, play, slots, tone } from './mixer'
 
 // 枪声合成音。初始步枪暂无录音；S、M、L 在录音未就绪时也用这里的声音。
 function synthShot(gun: Gun) {
@@ -110,12 +110,8 @@ export const bossHit = () => cue('hit-boss', () => impact(true), Slot.bossHit)
 export const cannon = () => cue('flame', () => tone(112, 30, 0.22), Slot.cannon)
 export const bossDown = () => cue('boss-down', () => {}, Slot.finale)
 export const chime = () => cue('pause', () => tone(370, 760, 0.23), Slot.ui)
-export function outcome(win: boolean) {
-  fade(slots.finale, 0.15)
-  // 最后一条命耗尽时已经播放死亡录音。
-  if (win) cue('stage-clear', () => tone(360, 1280, 0.7), Slot.ui)
-}
-
+// 首领消失时播放。与首领爆炸声共用槽位，避免被暂停等界面音打断。
+export const stageClear = () => cue('stage-clear', () => tone(360, 1280, 0.7), Slot.finale)
 
 // 机关与首领预警，只用合成音。
 export function stone() {

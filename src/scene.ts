@@ -3,10 +3,10 @@ import {
   chime,
   enabled,
   musicOn,
-  outcome,
   pageCue,
   selectCue,
   soundtrack,
+  stageClear,
   startCue,
   tick,
   titleMusic,
@@ -181,7 +181,8 @@ export class Assault extends Phaser.Scene {
     reset()
     if (this.mode === Mode.play) return this.panel(Mode.pause)
     if (this.mode !== Mode.pause) return this.story()
-    soundtrack(true)
+    // 战后演出时配乐已经结束，继续后不再重启。
+    if (!this.revealing) soundtrack(true)
     this.resume()
     chime()
   }
@@ -238,8 +239,8 @@ export class Assault extends Phaser.Scene {
     this.leaving = false
     reset()
     openPanel(state, this.run)
+    // 通关声在首领消失时已播放，最后一条命耗尽时已播放死亡录音。
     if (state === Mode.pause) chime()
-    else outcome(state === Mode.win)
   }
 
   // ───── 帧循环 ─────
@@ -263,7 +264,9 @@ export class Assault extends Phaser.Scene {
         show(false, 'pad')
         if (this.revealing && el('skip-scene').hidden) {
           show(true, 'skip-scene')
-          pageCue()
+          // 首领刚消失：停掉战斗配乐，播放通关声。
+          soundtrack(false)
+          stageClear()
         }
       }
       if (g.finale >= revealAt + sceneLength) {

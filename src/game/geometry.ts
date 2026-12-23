@@ -20,11 +20,16 @@ export function fortSink(time: number) {
   return smooth(clamp01((time - sinkStart) / sinkDuration))
 }
 
-// 下一轮炮位由开火和预警共用。末阶段每隔一轮双炮齐射。
-export function fortPorts(phase: number, round: number) {
-  if (phase === 2 && round % 2 === 1) return [fortGuns.upper, fortGuns.lower]
-  return [round % 2 ? fortGuns.upper : fortGuns.lower]
+// 两门炮的高度，顺序与 Run.guns 一致。
+export const fortPortHeights = [fortGuns.upper, fortGuns.lower]
+// 下一轮炮位由开火和预警共用。末阶段每隔一轮双炮齐射。已击毁的炮位轮空，由此留出喘息时间。
+export function fortPorts(phase: number, round: number, guns: readonly { life: number }[]) {
+  const both = phase === 2 && round % 2 === 1
+  return fortPortHeights.filter((_, i) => guns[i].life > 0 && (both || i === (round % 2 ? 0 : 1)))
 }
+// 夜枭双炮相对机身中心的位置，左右对称，顺序与 Run.guns 一致。
+export const owlGuns = { x: 42, y: 8 }
+export const owlSides = [-1, 1]
 
 // 终阶段冲头在触地后沿导轨横推。回收行程从横推终点开始。
 export function armPose(from: number, target: number, sweep: number, age: number) {

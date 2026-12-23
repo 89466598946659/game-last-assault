@@ -1,6 +1,6 @@
 import * as sfx from '../audio'
 import { W, collapseDelay, gravity, groundY, leadX, waterSurface, waterY } from './constants'
-import { barrelHeight, barrelWidth, coreHeight, coreRadius, coreX, fortGuns, fortSink } from './geometry'
+import { barrelHeight, barrelWidth, coreHeight, coreRadius, coreX, fortGuns, fortPortHeights, fortSink } from './geometry'
 import { STEEL, toPlatforms, type RouteLayout } from './layout'
 import type { Player } from './player'
 import { Run, type Bullet } from './run'
@@ -10,6 +10,9 @@ import type { Supply } from './weapons'
 // 吊箱的飞行高度，以及箱体中心到箱底的距离。
 const flightY = 83
 const crateHalf = 10
+// 首领炮口的判定范围。高度含站在地面平射的弹道（比下炮高 13 像素）。
+const gunReach = 8
+const gunHalfHeight = 15
 
 // 向右推进的横版关卡：镜头跟随、增援、空投、油桶，以及带圆形核心的固定首领。
 export abstract class RouteRun extends Run {
@@ -222,12 +225,9 @@ export abstract class RouteRun extends Run {
     }
     return true
   }
-  // 首领外壳挡下所有子弹，只有圆形核心会扣血。
+  // 首领外壳挡下所有子弹，只有圆形核心会扣血，炮口可单独击毁。
   private hitArmor(b: Bullet, dt: number) {
     const { bossX } = this.layout
-    // 斜上射击可越过上层炮口打到后排枪手，核心及下层装甲仍会挡弹。
-    const armorTop = b.vy < 0 ? groundY + fortGuns.upper + 7 : groundY - 120
-    if (!this.inFort || b.x < bossX || b.y <= armorTop || b.y > groundY) return false
     const x = bossX + coreX
     const y = groundY - coreHeight
     // 从本步起点向前投影。瞄偏时由装甲挡住，命中时等弹头实际到达圆形核心。
@@ -236,6 +236,19 @@ export abstract class RouteRun extends Run {
     const speed = Math.hypot(b.vx, b.vy) || 1
     const along = (dx * b.vx + dy * b.vy) / speed
     const offset = (dx * b.vy - dy * b.vx) / speed
+    // 炮口先于装甲判定。能打中核心的子弹照常放行，不被炮口挡下。
+    if (this.inFort && Math.abs(offset) > coreRadius && Math.abs(b.x - bossX - fortGuns.x) <= gunReach) {
+      const i = this.guns.findIndex(
+        (gun, i) => gun.life > 0 && Math.abs(b.y - groundY - fortPortHeights[i]) <= gunHalfHeight,
+      )
+      if (i >= 0) {
+        this.hitBossGun(this.guns[i], b, bossX + fortGuns.x + 6, groundY + fortPortHeights[i])
+        return true
+      }
+    }
+    // 斜上射击可越过上层炮口打到后排枪手，核心及下层装甲仍会挡弹。
+    const armorTop = b.vy < 0 ? groundY + fortGuns.upper + 7 : groundY - 120
+    if (!this.inFort || b.x < bossX || b.y <= armorTop || b.y > groundY) return false
     const halfChord = Math.sqrt(Math.max(0, coreRadius ** 2 - offset ** 2))
     if (Math.abs(offset) > coreRadius || along < -halfChord) {
       this.debris(b.x, b.y, 'hit')

@@ -4,14 +4,17 @@ export const droneSpec = { life: 8, points: 350, reload: 2.5, shotSpeed: 96 }
 // lock 为炮口亮起红灯、锁定方向到开火的时间。
 export const turretSpec = { life: 12, points: 500, reload: 3, lock: 0.6, shotSpeed: 122, fan: [-0.21, 0, 0.21] }
 export const crawlerSpec = { life: 6, points: 300, speed: 112 }
-export const raiderSpec = { life: 4, points: 350, shotSpeed: 94, descent: 108 }
 // 增援的同屏上限。
 export const maxReinforcements = 3
 
 // 首领血量分为多管，打掉一管后进入下一阶段。
 export const bossBars = 3
 export const bossPoints = 3000
-export const bossBarHp = { fort: 55, grinder: 55, owl: { solo: 90, duo: 120 } }
+export const bossBarHp = { fort: 55, grinder: 55, owl: { solo: 45, duo: 60 } }
+// 首领的炮口可单独击毁，毁掉后不再开火，换阶段也不恢复。
+export const bossGunSpec = { life: 24, points: 500 }
+export const bossGun = () => ({ life: bossGunSpec.life, hit: 0 })
+export type BossGun = ReturnType<typeof bossGun>
 // 首领炮口和无人机在开火前亮红灯的时间。
 export const muzzleWarning = 0.55
 // 受击变白的时间。

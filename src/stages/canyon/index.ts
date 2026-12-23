@@ -8,13 +8,13 @@ import {
   drawCanyon,
   prepareCanyon,
 } from './art'
-import { ledges, liftStops, outposts } from './layout'
+import { ledges, outposts } from './layout'
 import { CanyonRun } from './run'
 
 export const canyon: StageDef<CanyonRun> = {
   create: duo => new CanyonRun(duo),
   prepare: prepareCanyon,
-  platforms: [...ledges, ...outposts, ...liftStops],
+  platforms: [...ledges, ...outposts],
   background: canyonBackground,
   scenery: canyonScenery,
   platform: canyonPlatform,

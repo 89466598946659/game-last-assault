@@ -1,8 +1,8 @@
-import { coreX, coreHeight, coreRadius, fortGuns, fortPorts, fortSink, turretPivot, turretReach } from '../game/geometry'
-import { muzzleWarning, turretSpec } from '../game/units'
+import { coreX, coreHeight, coreRadius, fortGuns, fortPortHeights, fortPorts, fortSink, turretPivot, turretReach } from '../game/geometry'
+import { muzzleWarning, turretSpec, type BossGun } from '../game/units'
 import { cut, picture, texture, type Pen } from './art'
 import { drawFlash } from './effects'
-import { breach } from './sites'
+import { breach, drawGunDamage, shearGun, wreckIndex } from './sites'
 import { teamColors } from './theme'
 
 // 机械单位只接收世界坐标与动画状态，不依赖关卡地图。
@@ -37,10 +37,12 @@ async function loadTurret() {
     }),
   }
 }
+// 炮管断口到堡垒左边缘的距离。
+const fortStump = 14
 async function loadFort() {
   const image = picture(new URL('../../assets/actors/fortress.webp', import.meta.url))
   await image.decode()
-  const body = texture(120, 180, c => {
+  const intact = texture(120, 180, c => {
     c.imageSmoothingQuality = 'high'
     // 原图纵坐标 → 距基座的高度。保留炮管和反应堆比例，伸缩中间的装甲。
     const bands = [
@@ -78,7 +80,21 @@ async function loadFort() {
       c.restore()
     }
   })
-  return { body, ruins }
+  // 炮管伸在墙外，切掉后露出背景，不会在墙上留洞。
+  const bodies = [0, 1, 2, 3].map(wreck =>
+    !wreck
+      ? intact
+      : texture(120, 180, c => {
+          c.drawImage(intact, 0, 0, 120, 180)
+          fortPortHeights.forEach((port, i) => {
+            if (!(wreck & (1 << i))) return
+            const y = 180 + port
+            const edge = [[11, -9], [13, -5], [10, -3.5], [12.5, -1], [9.5, 1], [13, 3], [11, 5], [13, 9]]
+            shearGun(c, [[-1, y - 9], ...edge.map(([ex, ey]) => [ex, y + ey] as const), [-1, y + 9]], fortStump, y, 12)
+          })
+        }),
+  )
+  return { bodies, ruins }
 }
 
 let drone: Awaited<ReturnType<typeof loadDrone>>
@@ -134,16 +150,18 @@ export function drawTurret(c: Pen, t: { x: number; y: number; angle: number; rec
   c.restore()
 }
 
-export function drawFort(c: Pen, x: number, y: number, state: { cannonFlash: number; finale: number; flash: number; bossWait: number; volley: number; phase?: number; time?: number; firedPorts?: number[] }) {
+export function drawFort(c: Pen, x: number, y: number, state: { cannonFlash: number; finale: number; flash: number; bossWait: number; volley: number; guns?: BossGun[]; phase?: number; time?: number; firedPorts?: number[] }) {
   // 先让连环爆炸覆盖完整堡垒，再让塔身逐渐下沉，地面以下的部分裁掉。
   const progress = fortSink(state.finale)
+  const guns = state.guns ?? []
+  const body = fort.bodies[wreckIndex(guns)]
   if (progress > 0) {
     if (progress < 1) {
       c.save()
       c.beginPath()
       c.rect(x, y - 180, 120, 180)
       c.clip()
-      c.drawImage(fort.body, x, y - 180 + 180 * progress, 120, 180)
+      c.drawImage(body, x, y - 180 + 180 * progress, 120, 180)
       c.restore()
     }
     c.save()
@@ -152,11 +170,15 @@ export function drawFort(c: Pen, x: number, y: number, state: { cannonFlash: num
     c.restore()
     return
   }
-  c.drawImage(fort.body, x, y - 180, 120, 180)
+  c.drawImage(body, x, y - 180, 120, 180)
   if (state.flash > 0) c.drawImage(red, x + coreX - 16, y - coreHeight - 16, 32, 32)
   const phase = state.phase ?? 0
   if (phase) breach(c,x+83,y-104,state.time ?? 0,10)
   if (phase===2) breach(c,x+30,y-128,state.time ?? 0,8)
+  guns.forEach((gun, i) => {
+    const port = y + fortPortHeights[i]
+    drawGunDamage(c, gun, state.time ?? 0, [x + fortGuns.x + 6, port], [x + fortStump, port])
+  })
   if (state.finale) return
   if (state.cannonFlash > 0) for (const port of state.firedPorts ?? []) {
     c.save()
@@ -165,7 +187,7 @@ export function drawFort(c: Pen, x: number, y: number, state: { cannonFlash: num
     drawFlash(c, 'enemy', 22 + 110 * state.cannonFlash)
     c.restore()
   }
-  if (state.bossWait < muzzleWarning) for(const port of fortPorts(phase,state.volley)){
+  if (guns.length && state.bossWait < muzzleWarning) for (const port of fortPorts(phase, state.volley, guns)) {
     c.drawImage(red, x + fortGuns.x - 11, y + port - 11, 22, 22)
   }
 }

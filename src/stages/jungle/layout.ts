@@ -179,7 +179,7 @@ export const jungleLayout: RouteLayout = {
     { at: 1120, text: '山脊伏击 · 射击红桶' },
     { at: 2180, text: '车队残骸 · 前方是炮台阵地' },
     { at: 3240, text: '前方危桥 · 高路有补给' },
-    { at: length - 830, text: '堡垒前线 · 高台瞄准核心', seconds: 2 },
+    { at: length - 830, text: '堡垒前线 · 炮口可击毁，高台打核心', seconds: 2 },
   ],
 }
 

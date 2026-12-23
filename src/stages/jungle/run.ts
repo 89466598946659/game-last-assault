@@ -2,7 +2,7 @@ import * as sfx from '../../audio'
 import { groundY } from '../../game/constants'
 import { fortGuns, fortPorts } from '../../game/geometry'
 import { RouteRun } from '../../game/route'
-import { bossBarHp, muzzleWarning } from '../../game/units'
+import { bossBarHp, bossGun, muzzleWarning } from '../../game/units'
 import { openingNotice } from '../../story'
 import { jungleLayout } from './layout'
 
@@ -14,16 +14,18 @@ export class JungleRun extends RouteRun {
   firedPorts: number[] = []
   constructor(duo: boolean) {
     super(1, duo, openingNotice(1), bossBarHp.fort, jungleLayout)
+    this.guns = [bossGun(), bossGun()]
   }
   protected updateBoss(dt: number) {
     if (!this.inFort) return
     this.bossWait -= dt
     const warned = this.bossWait <= muzzleWarning && this.bossWait + dt > muzzleWarning
-    if (warned && this.phase === 2 && this.volley % 2 === 1) sfx.alarm()
+    if (warned && fortPorts(this.phase, this.volley, this.guns).length === 2) sfx.alarm()
     if (this.bossWait > 0) return
-    this.firedPorts = fortPorts(this.phase, this.volley++)
-    this.cannonFlash = 0.1
+    this.firedPorts = fortPorts(this.phase, this.volley++, this.guns)
     this.bossWait = reloads[this.phase]
+    if (!this.firedPorts.length) return
+    this.cannonFlash = 0.1
     const x = this.layout.bossX + fortGuns.x
     const target = this.target(x)
     for (const port of this.firedPorts) {

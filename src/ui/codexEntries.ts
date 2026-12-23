@@ -2,13 +2,13 @@ import { livesPerStage, pickupPoints } from '../game/constants'
 import {
   GuardKind,
   bossBarHp,
+  bossGunSpec,
   bossBars,
   bossPoints,
   crawlerSpec,
   droneSpec,
   guardSpec,
   maxReinforcements,
-  raiderSpec,
   turretSpec,
 } from '../game/units'
 import { Gun, Supply, baseBulletSpeed, boostedBulletSpeed, spread, weapons } from '../game/weapons'
@@ -19,8 +19,7 @@ import { drawDrone, drawFort, drawTurret } from '../render/machines'
 import { drawBarrel, drawPlatform, drawSupply, drawTransport } from '../render/props'
 import { teamColors } from '../render/theme'
 import { isPlayable } from '../stages'
-import { drawOwl, drawRaider } from '../stages/canyon/art'
-import { raiderSpawns } from '../stages/canyon/layout'
+import { drawOwl } from '../stages/canyon/art'
 import { jungleLayout } from '../stages/jungle/layout'
 import { drawCrawler, grinder } from '../stages/mill/art'
 import { crawlerStarts } from '../stages/mill/layout'
@@ -256,15 +255,6 @@ export const sections: Section[] = [
         tips: ['斜射或起跳射击都能打到。步枪 4 发、机枪 2 发即可击落。'],
       },
       {
-        name: '索降突击兵',
-        en: 'RAPPELLER',
-        tag: '第三关 · 黑蝎山地部队',
-        art: () => scene(48, 68, c => drawRaider(c, 24, 64, -1, 0, 0, 0)),
-        stats: [['生命', String(raiderSpec.life)], ['分值', String(raiderSpec.points)], ['第三关', `${raiderSpawns.length} 名`]],
-        text: '沿黑索从上方降入峡谷，悬停在岩台旁朝最近的队员连射两发。',
-        tips: ['趁敌人还在下降时向上射击。两枪之间只有短暂间隔，保持移动。'],
-      },
-      {
         name: '履带巡检机',
         en: 'CRAWLER',
         tag: '第二关 · 黑蝎机械',
@@ -295,9 +285,9 @@ export const sections: Section[] = [
         tag: '第一关 · 装甲堡垒',
         art: () =>
           scene(120, 184, c => drawFort(c, 0, 182, { cannonFlash: 0, finale: 0, flash: 0, bossWait: 1, volley: 0 }), 4),
-        stats: [['血量', bars(bossBarHp.fort)], ['分值', String(bossPoints)], ['弱点', '中央红色核心'], ['护卫', `顶部蹲射兵 ${outpost.rooftop} 名`]],
-        text: '封锁河谷三桥的装甲堡垒。上下两门炮交替开火，炮口红光就是攻击预告。外壳免疫所有武器，包括激光，只有命中中央红色核心才会扣血。第二阶段下炮改为双发，最后一管血时双炮会同时亮灯并齐射。',
-        tips: ['堡垒前最后一块平台与核心等高，站在上面平射就能打中核心。', '先用斜上射击清掉顶部守卫，再专心打核心。'],
+        stats: [['血量', bars(bossBarHp.fort)], ['分值', String(bossPoints)], ['弱点', '中央红色核心'], ['炮口', `2 门 · 各 ${bossGunSpec.life} 点`], ['护卫', `顶部蹲射兵 ${outpost.rooftop} 名`]],
+        text: '封锁河谷三桥的装甲堡垒。上下两门炮交替开火，炮口红光就是攻击预告。外壳免疫所有武器，包括激光，只有命中中央红色核心才会扣血。上下炮口可以单独击毁，毁掉后不再开火。第二阶段下炮改为双发，最后一管血时双炮会同时亮灯并齐射。',
+        tips: ['堡垒前最后一块平台与核心等高，站在上面平射就能打中核心。', '站在地面平射可以打掉下炮，上炮从左侧较高的钢架上平射。炮口全毁后再专心打核心。', '顶部守卫用斜上射击清掉。'],
       },
       {
         name: '绞肉机',
@@ -316,9 +306,9 @@ export const sections: Section[] = [
         en: 'NIGHT OWL',
         tag: '第三关 · 武装飞行器',
         art: () => scene(190, 78, c => drawOwl(c, 95, 50, 0, 1, 0)),
-        stats: [['单人', bars(bossBarHp.owl.solo)], ['双人', bars(bossBarHp.owl.duo)], ['通关奖励', String(bossPoints)], ['弱点', '机腹红色核心']],
-        text: '鹰巢机场的跑道被封锁后，黑蝎将最后一批低温罐装上了这架垂直起降的护航机。双炮亮灯后开火。左发动机起火后会间歇俯冲，双侧起火后每轮都俯冲齐射。',
-        tips: ['追到机身下方向上射击，红色核心受到双倍伤害。红圈锁定后立即横移，避开扇形齐射。'],
+        stats: [['单人', bars(bossBarHp.owl.solo)], ['双人', bars(bossBarHp.owl.duo)], ['通关奖励', String(bossPoints)], ['炮口', `2 门 · 各 ${bossGunSpec.life} 点`], ['弱点', '机腹红色核心']],
+        text: '鹰巢机场的跑道被封锁后，黑蝎将最后一批低温罐装上了这架垂直起降的护航机。双炮亮灯后开火。左发动机起火后会隔轮锁定落点齐射，双侧起火后每轮都锁定。机身能挡下所有子弹，只有命中机腹红色核心才会扣血。两侧炮口可以分别击毁，毁掉后不再开火。',
+        tips: ['追到机身下方向上射击，对准红色核心。先拆掉一侧炮口，弹幕就少一半。红圈锁定后立即横移，避开扇形齐射。'],
       },
       ...futureBosses.filter(([stage]) => !isPlayable(stage)).map(([stage, name, en, text]): Entry => ({
         name,

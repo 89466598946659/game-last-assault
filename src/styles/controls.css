@@ -146,18 +146,18 @@
     border-radius: 50%;
     background: radial-gradient(circle at 50% 35%, #f1ead8dd, #a59d8acc);
   }
-  #jump {
-    right: 15%;
-    width: 10%;
-    aspect-ratio: 1;
-  }
   #fire {
-    right: 2%;
+    right: 15%;
     width: 12%;
-    bottom: 10%;
     aspect-ratio: 1;
     background: radial-gradient(circle at 50% 35%, #d98a26c0, #8a4a12b0);
     border-color: #f3b85aa0;
+  }
+  #jump {
+    right: 2%;
+    width: 10%;
+    bottom: 10%;
+    aspect-ratio: 1;
   }
 }
 @media (orientation: portrait) and (pointer: coarse) {
@@ -173,10 +173,10 @@
     left: 10%;
   }
   #fire {
-    right: 8%;
+    right: 27%;
   }
   #jump {
-    right: 28%;
+    right: 8%;
   }
 }
 @media (pointer: coarse) and (min-aspect-ratio: 2/1) {
@@ -187,9 +187,9 @@
     left: -4%;
   }
   #fire {
-    right: -4%;
+    right: 9%;
   }
   #jump {
-    right: 9%;
+    right: -4%;
   }
 }
