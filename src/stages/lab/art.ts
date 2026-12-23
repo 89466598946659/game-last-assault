@@ -1,0 +1,621 @@
+import { H, W, clamp01, noWater, scale, smooth } from '../../game/constants'
+import { fortSink } from '../../game/geometry'
+import { SOLID, type Platform } from '../../game/layout'
+import { larvaSpec } from '../../game/units'
+import { soldier } from '../../render/actors'
+import { box, cliffs, cut, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import { heatGlow } from '../../render/grains'
+import { drawIncoming } from '../../render/hud'
+import { plume } from '../../render/sites'
+import {
+  floodTime, floorY, gapeTime, heartHome, inhaling, joints, lashTime, maw, mawOpen, nestWidth, nestX, shiftTime,
+  sweepTime, tentacle, type Act,
+} from './brood'
+import { gates, hallY, highRack, liftX, lowRack, muzzleReach, pools, rideSpeed, shaftEnd, sweeperBase, sweepers, wellX } from './layout'
+import { wardenPose, type Beam, type LabRun, type Warden } from './run'
+
+const shaftWall = picture(new URL('../../../assets/scenery/shaft.webp', import.meta.url), 1024)
+const corridor = picture(new URL('../../../assets/scenery/lab.webp', import.meta.url), 1983)
+const labware = picture(new URL('../../../assets/scenery/labware.webp', import.meta.url), 1536)
+const specimens = picture(new URL('../../../assets/actors/specimens.webp', import.meta.url), 1536)
+const ripples = picture(new URL('../../../assets/effects/water.webp', import.meta.url))
+const flesh = picture(new URL('../../../assets/actors/brood.webp', import.meta.url), 1536)
+
+type Crop = readonly [x: number, y: number, w: number, h: number, width: number]
+// 原图裁切框和显示宽度。
+const parts = {
+  vat: [193, 18, 311, 453, 40], cracked: [616, 18, 311, 453, 40], broken: [1042, 18, 311, 453, 40],
+  dark: [502, 876, 174, 130, 19], lit: [855, 875, 179, 130, 19.5],
+  lift: [83, 710, 1368, 132, 480],
+} as const satisfies Record<string, Crop>
+const beasts = {
+  crawl0: [43, 160, 325, 98, 30], crawl1: [401, 143, 316, 115, 29], coil: [764, 94, 273, 163, 25], leap: [1102, 79, 390, 144, 34],
+  blob0: [45, 398, 477, 161, 58], blob1: [563, 322, 350, 243, 43],
+  shield: [302, 608, 211, 385, 20], spore: [778, 709, 232, 178, 22],
+} as const satisfies Record<string, Crop>
+const organs = {
+  body: [14, 5, 577, 1014, nestWidth],
+  heart: [643, 21, 354, 345, 46], ribs: [1068, 14, 406, 382, 74],
+  sac: [622, 415, 201, 367, 30], burst: [876, 415, 208, 373, 30],
+  maw: [1138, 426, 370, 322, 74], tip: [1135, 829, 387, 131, 40],
+} as const satisfies Record<string, Crop>
+type Part = keyof typeof parts
+type Beast = keyof typeof beasts
+type Organ = keyof typeof organs
+type Name = Part | Beast | Organ
+const tiles = {} as Record<Name, { image: HTMLCanvasElement; hit: HTMLCanvasElement; w: number; h: number }>
+
+let wall: HTMLCanvasElement
+let hallway: HTMLCanvasElement
+let girder: HTMLCanvasElement
+let plating: HTMLCanvasElement
+let limb: HTMLCanvasElement
+let glow: HTMLCanvasElement
+let caustics: HTMLCanvasElement
+const causticWidth = 240
+const causticHeight = 78
+const wallHeight = 690
+const hallwayWidth = 640
+const girderWidth = 365
+const girderHeight = 14
+const platingWidth = 420
+const limbWidth = 88
+const limbHeight = 25
+
+export async function prepareLab() {
+  await Promise.all([shaftWall, corridor, labware, specimens, flesh, ripples].map(image => image.decode()))
+  const load = (sheet: HTMLImageElement, list: Record<string, Crop>) => {
+    for (const [name, [x, y, w, h, width]] of Object.entries(list)) {
+      const height = (width * h) / w
+      const paint = (hit: boolean) =>
+        texture(width, height, c => {
+          c.imageSmoothingQuality = 'high'
+          cut(c, sheet, x, y, w, h, 0, 0, width, height)
+          if (hit) tint(c, width, height, struck)
+        })
+      tiles[name as Name] = { image: paint(false), hit: paint(true), w: width, h: height }
+    }
+  }
+  load(labware, parts)
+  load(specimens, beasts)
+  load(flesh, organs)
+  // 井壁上下循环：多出的一段渐隐叠在开头。
+  wall = texture(W, wallHeight, c => {
+    c.imageSmoothingQuality = 'high'
+    c.drawImage(shaftWall, 0, 0, W, 720)
+    const tail = texture(W, 30, t => {
+      t.drawImage(shaftWall, 0, -wallHeight, W, 720)
+      t.globalCompositeOperation = 'destination-in'
+      const fade = t.createLinearGradient(0, 0, 0, 30)
+      fade.addColorStop(0, '#000')
+      fade.addColorStop(1, '#0000')
+      t.fillStyle = fade
+      t.fillRect(0, 0, W, 30)
+    })
+    c.drawImage(tail, 0, 0, W, 30)
+    box(c, 0, 0, W, wallHeight, '#03090f4a')
+  })
+  hallway = seamless(hallwayWidth, H, 34, c => {
+    c.imageSmoothingQuality = 'high'
+    cut(c, corridor, 0, 0, 1983, 793, 0, 0, hallwayWidth + 34, H)
+    box(c, 0, 0, hallwayWidth + 34, H, '#03090f3d')
+  })
+  girder = seamless(girderWidth, girderHeight, 12, c => {
+    c.imageSmoothingQuality = 'high'
+    cut(c, labware, 90, 581, 1356, 52, 0, 0, girderWidth + 12, girderHeight)
+  })
+  plating = seamless(platingWidth, 120, 20, c => {
+    c.imageSmoothingQuality = 'high'
+    cut(c, corridor, 20, 604, 1620, 156, 0, 0, platingWidth + 20, 60)
+    cut(c, corridor, 320, 604, 1620, 156, 0, 60, platingWidth + 20, 60)
+  })
+  // 触手的一段，两端裁掉圆头，方便首尾相接。
+  limb = texture(limbWidth, limbHeight, c => {
+    c.imageSmoothingQuality = 'high'
+    cut(c, flesh, 690, 837, 350, 127, 0, 0, limbWidth, limbHeight)
+  })
+  // 水纹只取亮部作为透明度，染成培养液的荧光绿，去掉原图的暖色反光。
+  caustics = seamless(causticWidth, causticHeight, 30, c => {
+    const { width, height } = c.canvas
+    c.imageSmoothingQuality = 'high'
+    c.drawImage(ripples, 0, 0, ripples.width * 0.55, ripples.height * 0.9, 0, 0, causticWidth + 30, causticHeight)
+    const pixels = c.getImageData(0, 0, width, height)
+    const d = pixels.data
+    for (let i = 0; i < d.length; i += 4) {
+      const light = Math.min(1, Math.max(0, (d[i + 2] - 62) / 120))
+      const fade = 1 - Math.floor(i / 4 / width) / height
+      d[i] = 90
+      d[i + 1] = 255
+      d[i + 2] = 196
+      d[i + 3] = 255 * light * fade * fade
+    }
+    c.putImageData(pixels, 0, 0)
+  })
+  glow = texture(24, 24, c => {
+    const light = c.createRadialGradient(12, 12, 0, 12, 12, 12)
+    light.addColorStop(0, '#fff2e8')
+    light.addColorStop(0.2, '#ff5a40e0')
+    light.addColorStop(0.5, '#ff241850')
+    light.addColorStop(1, '#ff200000')
+    c.fillStyle = light
+    c.fillRect(0, 0, 24, 24)
+  })
+}
+
+// 原点在底边中点，面朝右。
+function stand(c: Pen, name: Name, x: number, y: number, face = 1, hit = false, sx = 1, sy = 1) {
+  const { image, hit: white, w, h } = tiles[name]
+  c.save()
+  c.translate(x, y)
+  c.scale(face * sx, sy)
+  c.drawImage(hit ? white : image, -w / 2, -h, w, h)
+  c.restore()
+}
+function centered(c: Pen, name: Name, x: number, y: number, angle = 0, size = 1, hit = false) {
+  const { image, hit: white, w, h } = tiles[name]
+  c.save()
+  c.translate(x, y)
+  c.rotate(angle)
+  c.scale(size, size)
+  c.drawImage(hit ? white : image, -w / 2, -h / 2, w, h)
+  c.restore()
+}
+
+// ───── 远景 ─────
+export function labBackground(c: Pen, g: LabRun) {
+  // 井壁：横向贴着世界坐标，纵向半速，货梯运行时按实际速度上移。
+  const offset = (g.camY * 0.5 + g.ride * rideSpeed) % wallHeight
+  for (let x = -(((g.cam % W) + W) % W); x < W; x += W)
+    for (let y = -offset; y < H; y += wallHeight) c.drawImage(wall, x, y, W, wallHeight)
+  // 走廊与上方井道之间隔着一道楼板，随镜头升入画面。
+  const top = shaftEnd - g.camY
+  if (top < H && g.cam < liftX) {
+    c.save()
+    c.beginPath()
+    c.rect(0, top, liftX - g.cam, H)
+    c.clip()
+    const shift = (g.cam * 0.5) % hallwayWidth
+    for (let x = -shift; x < W; x += hallwayWidth) c.drawImage(hallway, x, top, hallwayWidth, H)
+    c.restore()
+    if (top > 0) {
+      const shade = c.createLinearGradient(0, top - 10, 0, top + 14)
+      shade.addColorStop(0, '#02060900')
+      shade.addColorStop(0.45, '#020609f0')
+      shade.addColorStop(1, '#02060900')
+      c.fillStyle = shade
+      c.fillRect(0, top - 10, W, 24)
+    }
+  }
+}
+export function labScenery(c: Pen, g: LabRun) {
+  for (const v of g.vats) {
+    if (v.x < g.cam - 30 || v.x > g.cam + W + 30) continue
+    const breaking = v.age >= 0 && v.age < larvaSpec.hatch
+    const name = v.age < 0 ? 'vat' : breaking ? 'cracked' : 'broken'
+    stand(c, name, v.x + (breaking ? Math.sin(g.time * 90) * 1.2 : 0), v.y + 1)
+  }
+  // 货梯上两块钢架的立柱。
+  for (const [x, y, w] of [lowRack, highRack])
+    for (const at of [x + 8, x + w - 11]) {
+      box(c, at, y + 10, 3, floorY - y - 10, '#1a2126')
+      box(c, at, y + 10, 0.7, floorY - y - 10, '#5d6a70')
+    }
+  if ((g.leg === 'lift' || g.leg === 'nest') && g.nestOffset < H) {
+    c.save()
+    c.translate(0, g.nestOffset)
+    drawNest(c, g)
+    c.restore()
+  }
+}
+
+// ───── 平台 ─────
+function slab(c: Pen, x: number, y: number, w: number) {
+  // 不同横坐标取不同的一段，避免每块花纹相同。
+  const from = (x * 0.73) % (girderWidth - Math.min(w, girderWidth - 1))
+  let left = 0
+  while (left < w) {
+    const start = left ? 0 : from
+    const length = Math.min(w - left, girderWidth - start)
+    c.drawImage(girder, start * scale, 0, length * scale, girder.height, x + left, y - 0.5, length, girderHeight)
+    left += length
+  }
+  for (const at of [x, x + w - 3]) {
+    box(c, at, y, 3, girderHeight - 1, '#2b3238')
+    box(c, at, y, 3, 0.8, '#8d999e')
+  }
+}
+export function labPlatform(c: Pen, p: Platform, g: LabRun) {
+  if (p.x >= liftX && p.y === floorY) {
+    // 货梯，梯板下的机械结构随镜头固定不动。
+    c.drawImage(tiles.lift.image, p.x, p.y, W, tiles.lift.h)
+    box(c, p.x, p.y + tiles.lift.h, W, 30, '#02060a99')
+    return
+  }
+  if (p.type !== SOLID) {
+    slab(c, p.x, p.y, p.w)
+    return
+  }
+  const left = Math.max(p.x, g.cam)
+  const right = Math.min(p.x + p.w, g.cam + W)
+  pave(c, plating, p.x, p.y + 10, p.w, left, right)
+  const depth = c.createLinearGradient(0, p.y + 10, 0, p.y + 70)
+  depth.addColorStop(0, '#02060a30')
+  depth.addColorStop(1, '#02060ac0')
+  c.fillStyle = depth
+  c.fillRect(left, p.y + 10, Math.max(0, right - left), 120)
+  if (p.y < hallY || p.w < 1010) cliffs(c, p.x, p.y, p.w, g.camY + H)
+  c.save()
+  c.beginPath()
+  c.rect(left, p.y - 1, Math.max(0, right - left), girderHeight + 2)
+  c.clip()
+  slab(c, p.x, p.y, p.w)
+  c.restore()
+}
+
+// ───── 机关与敌人 ─────
+export function labMachinery(c: Pen, g: LabRun) {
+  if (g.incoming) drawIncoming(c, g.cam + (g.incoming.dir > 0 ? 6 : W - 6), g.incoming.dir, g.time, g.camY + 170)
+  drawEmitters(c, g)
+  for (const b of g.beams()) if (b.live) drawBeam(c, b, g.time)
+}
+function emitter(c: Pen, x: number, y: number, angle: number, power: number, time: number) {
+  c.save()
+  c.translate(x, y)
+  c.rotate(angle)
+  // 朝左的发射器上下翻转，线缆始终垂在下方。
+  if (Math.abs(angle) > 2) c.scale(1, -1)
+  const { image, w, h } = tiles[power > 0 ? 'lit' : 'dark']
+  c.drawImage(image, -3, -h * 0.41, w, h)
+  // 炮口光只出现在镜头前方，不盖住机身。
+  if (power > 0) {
+    const r = 2 + power * 3 + Math.sin(time * 40) * power * 0.5
+    c.globalCompositeOperation = 'lighter'
+    c.beginPath()
+    c.rect(muzzleReach - 2, -r, r * 2, r * 2)
+    c.clip()
+    c.drawImage(glow, muzzleReach - r, -r, r * 2, r * 2)
+  }
+  c.restore()
+}
+function drawEmitters(c: Pen, g: LabRun) {
+  const states = g.beams()
+  for (const gate of gates) {
+    const power = states.find(b => b.x1 === gate.x1 && b.y1 === gate.y1)?.power
+    if (power === undefined) continue
+    if (gate.x1 === gate.x2) emitter(c, gate.x1, gate.y1 - muzzleReach, Math.PI / 2, power, g.time)
+    else {
+      const fromLeft = gate.x1 === muzzleReach
+      emitter(c, fromLeft ? 0 : W, gate.y1, fromLeft ? 0 : Math.PI, power, g.time)
+    }
+  }
+  for (const s of sweepers) {
+    const b = states.find(b => b.x1 === b.x2 && b.y2 === s.y - sweeperBase && b.x1 >= s.from && b.x1 <= s.to)
+    if (!b) continue
+    // 滑座沿轨道移动，光束从顶端的炮口射出，不盖住滑座。
+    box(c, s.from - 8, s.y - 1.5, s.to - s.from + 16, 2, '#10171c')
+    box(c, s.from - 8, s.y - 1.5, s.to - s.from + 16, 0.6, '#77868d')
+    box(c, b.x1 - 7, s.y - 4.5, 14, 4, '#1d262c')
+    box(c, b.x1 - 7, s.y - 4.5, 14, 0.7, '#8b999f')
+    box(c, b.x1 - 3.5, s.y - 6.4, 7, 2, '#46535a')
+    box(c, b.x1 - 3.5, s.y - 6.4, 7, 0.6, '#a9b6ba')
+  }
+}
+function drawBeam(c: Pen, b: Beam, time: number) {
+  const upright = b.x1 === b.x2
+  const flicker = 0.86 + 0.14 * Math.sin(time * 70)
+  c.save()
+  c.globalCompositeOperation = 'lighter'
+  for (const [half, color] of [[4.5, '#ff201822'], [2.4, '#ff382a70'], [1.1, '#ff8a70e0'], [0.45, '#fff4ec']] as const) {
+    c.globalAlpha = half > 1 ? flicker : 1
+    if (upright) box(c, b.x1 - half, b.y1, half * 2, b.y2 - b.y1, color)
+    else box(c, b.x1, b.y1 - half, b.x2 - b.x1, half * 2, color)
+  }
+  c.globalAlpha = flicker
+  // 端点的光斑：贴地的移动激光在顶端，其余在落点。
+  if (upright && b.y2 < hallY) c.drawImage(glow, b.x1 - 5, b.y1 - 5, 10, 10)
+  else if (upright) c.drawImage(glow, b.x1 - 8, b.y2 - 8, 16, 16)
+  else c.drawImage(glow, (b.x1 === muzzleReach ? b.x2 : b.x1) - 8, b.y1 - 8, 16, 16)
+  c.restore()
+}
+
+export function drawWarden(c: Pen, w: Warden, time: number) {
+  const pose = wardenPose(w, time)
+  soldier(c, w.x, w.y, w.face, 0, { ...pose, hit: w.hit > 0 })
+  // 放低盾牌时向下滑并向前倾。
+  const down = w.lower > 0 ? Math.min(1, w.lower / 0.12, 1) : 0
+  const { image, hit, w: width, h } = tiles.shield
+  c.save()
+  c.translate(w.x + w.face * (12 + down * 3), w.y - 2 + (pose.step === undefined ? 0 : Math.sin(w.travel * 0.65) * 0.5))
+  c.scale(w.face, 1)
+  c.rotate(down * 0.5)
+  c.drawImage(w.hit > 0 ? hit : image, -width / 2, -h + down * 13, width, h)
+  c.restore()
+}
+type LarvaLike = { x: number; y: number; vy: number; face: number; travel: number; coil: number; leap: boolean }
+export function drawLarva(c: Pen, l: LarvaLike) {
+  const name: Beast = l.coil > 0 ? 'coil' : l.vy ? 'leap' : Math.floor(l.travel * 0.5) % 2 ? 'crawl1' : 'crawl0'
+  if (!l.vy) oval(c, l.x, l.y, 11, 1.3, '#02080c88')
+  stand(c, name, l.x, l.y + 1, l.face)
+}
+type BlobLike = { x: number; y: number; vy: number; face: number; travel: number; hit: number; small: boolean; wait: number }
+export function drawSplitter(c: Pen, s: BlobLike, time: number) {
+  const size = s.small ? 0.5 : 1
+  const beat = Math.sin(time * 4 + s.travel) * 0.06
+  const name: Beast = s.vy ? 'blob1' : Math.floor(s.travel * 0.16) % 2 ? 'blob1' : 'blob0'
+  if (!s.vy) oval(c, s.x, s.y, 19 * size, 1.8, '#02080c88')
+  stand(c, name, s.x, s.y + 1, s.face, s.hit > 0, size * (1 + beat), size * (1 - beat))
+}
+
+export function labUnits(c: Pen, g: LabRun) {
+  for (const s of g.splitters) if (s.life > 0) drawSplitter(c, s, g.time)
+  for (const w of g.wardens) if (w.life > 0) drawWarden(c, w, g.time)
+  for (const l of g.larvae) drawLarva(c, l)
+  if (g.leg !== 'nest') return
+  if (!g.finale) {
+    for (const i of [1, 0]) if (g.guns[i].life > 0) drawTentacle(c, i, g.act, g.time, g.guns[i].hit > 0)
+    if (g.phase === 2) drawHangingHeart(c, g)
+  }
+  for (const s of g.spores) centered(c, 'spore', s.x, s.y, s.age * 1.4)
+}
+
+// ───── 母巢 ─────
+export type NestState = {
+  act: Act; time: number; phase: number; phaseAge: number; gape: number; shift: number; flash: number; finale: number
+  sacs: readonly { x: number; y: number; life: number; hit: number; grow: number; wait: number }[]
+}
+const pulse = (time: number) => 1 + 0.07 * Math.max(0, Math.sin(time * 7)) ** 3
+export function drawNest(c: Pen, g: NestState) {
+  const wither = fortSink(g.finale)
+  const top = floorY - 220
+  c.save()
+  c.beginPath()
+  c.rect(nestX - 70, top - 40, nestWidth + 70, 262)
+  c.clip()
+  // 倒下后露出通往巢穴的洞口。
+  if (wither) {
+    const hole = c.createRadialGradient(nestX + 110, floorY - 70, 8, nestX + 110, floorY - 70, 92)
+    hole.addColorStop(0, `rgba(190,34,40,${0.85 * wither})`)
+    hole.addColorStop(0.55, `rgba(70,8,18,${0.95 * wither})`)
+    hole.addColorStop(1, 'rgba(8,2,6,0)')
+    c.fillStyle = hole
+    c.fillRect(nestX, top, nestWidth, 220)
+  }
+  const { image, w, h } = tiles.body
+  const breath = g.finale ? 0 : Math.sin(g.time * 1.6) * 0.008
+  c.translate(nestX + w, top + wither * 170)
+  c.scale(1 + breath, 1)
+  c.globalAlpha = 1 - wither * 0.55
+  c.drawImage(image, -w, 0, w, h)
+  c.restore()
+  if (g.finale > 1.45) return
+  const open = g.phase === 0 ? clamp01(Math.min((gapeTime - g.gape) / 0.25, g.gape / 0.25)) * Number(g.gape > 0) : 1
+  if (g.phase < 2) {
+    const inhale = g.act.move === 'inhale' ? mawOpen(g.act) : 0
+    const bare = g.phase ? inhale : open
+    // 未外露时心脏沉在胸腔深处，偏暗。
+    c.save()
+    c.globalAlpha = 0.45 + 0.55 * bare
+    centered(c, 'heart', heartHome.x, heartHome.y, 0, (0.8 + 0.2 * bare) * pulse(g.time), g.flash > 0)
+    c.restore()
+    heatGlow(c, heartHome.x, heartHome.y, 30, g.time, g.flash > 0, 0.25 + 0.75 * bare)
+  }
+  if (g.phase === 0 || (g.phase === 1 && g.shift > 0)) drawRibs(c, g, open)
+  if (g.phase === 0)
+    for (const [i, s] of g.sacs.entries()) {
+      // 囊颈连到躯干上。
+      chain(c, arc({ x: s.x + 52, y: s.y - 20 }, { x: s.x + 18, y: s.y - 34 }, { x: s.x, y: s.y - 22 }, 7), 8, 3)
+      const swell = s.life > 0 && s.wait < 0.6 ? 1 + 0.12 * Math.sin(g.time * 34) : 1 + 0.03 * Math.sin(g.time * 3 + i)
+      if (s.life > 0) centered(c, 'sac', s.x, s.y - 5, 0, Math.max(0.15, smooth(s.grow)) * swell, s.hit > 0)
+      else centered(c, 'burst', s.x, s.y - 4)
+    }
+  const bite = mawOpen(g.act)
+  if (g.phase && bite > 0.02) {
+    centered(c, 'maw', maw.x + 12 - bite * 8, maw.y - 4, 0, 0.35 + 0.65 * bite)
+    if (inhaling(g.act)) drawSuction(c, g.time)
+  }
+}
+// 肋骨左右两半分别向外掀开；进入第二阶段时崩落。
+function drawRibs(c: Pen, g: NestState, open: number) {
+  const { image, w, h } = tiles.ribs
+  const fall = g.phase ? 1 - g.shift / shiftTime : 0
+  for (const side of [-1, 1]) {
+    c.save()
+    c.translate(heartHome.x, heartHome.y + fall * fall * 90)
+    c.globalAlpha = 1 - fall
+    c.translate(side * (open * 24 + fall * 26), 0)
+    c.rotate(side * (open * 0.28 + fall))
+    c.scale(1 - open * 0.42, 1)
+    const from = side < 0 ? 0 : image.width / 2
+    c.drawImage(image, from, 0, image.width / 2, image.height, side < 0 ? -w / 2 : 0, -h / 2, w / 2, h)
+    c.restore()
+  }
+}
+// 吸气时的气流：尘粒加速飞向巨口。
+function drawSuction(c: Pen, time: number) {
+  c.save()
+  for (let i = 0; i < 34; i++) {
+    const t = (time * (0.7 + (i % 5) * 0.12) + i * 0.137) % 1
+    const reach = (1 - t * t) * (110 + (i % 7) * 26)
+    const spread = Math.sin(i * 2.4) * reach * 0.42
+    c.globalAlpha = Math.min(1, t * 3) * 0.55
+    box(c, maw.x - 14 - reach, maw.y - 4 + spread - reach * 0.12, 3 + t * 9, 0.7, '#e8c9c4')
+  }
+  c.restore()
+}
+type Spot = { x: number; y: number }
+// 沿中线首尾相接地贴肢节，宽度由粗到细。
+function chain(c: Pen, line: readonly Spot[], thick: number, thin: number, light = false) {
+  for (let i = 0; i < line.length - 1; i++) {
+    const a = line[i]
+    const b = line[i + 1]
+    const t = i / (line.length - 1)
+    const width = thick + (thin - thick) * t
+    const length = Math.hypot(b.x - a.x, b.y - a.y)
+    const from = ((i * 0.31) % 0.72) * limb.width
+    c.save()
+    c.translate((a.x + b.x) / 2, (a.y + b.y) / 2)
+    c.rotate(Math.atan2(a.y - b.y, a.x - b.x))
+    if (light) c.filter = 'brightness(1.9)'
+    c.drawImage(limb, from, 0, limb.width * 0.28, limb.height, -length / 2 - 2.5, -width / 2, length + 5, width * 1.12)
+    c.restore()
+  }
+}
+const arc = (a: Spot, b: Spot, d: Spot, count: number): Spot[] =>
+  Array.from({ length: count }, (_, i) => {
+    const t = i / (count - 1)
+    const u = 1 - t
+    return { x: u * u * a.x + 2 * u * t * b.x + t * t * d.x, y: u * u * a.y + 2 * u * t * b.y + t * t * d.y }
+  })
+export function drawTentacle(c: Pen, index: number, act: Act, time: number, hit: boolean) {
+  const line = tentacle(index, act, time)
+  chain(c, line, 21, 10, hit)
+  const end = line[joints - 1]
+  const before = line[joints - 3]
+  // 出招前尖端抖动。
+  const tense = (act.move === 'lash' && !index && act.age < lashTime.lock) || (act.move === 'sweep' && index && act.age < sweepTime.wind)
+  const angle = Math.atan2(before.y - end.y, before.x - end.x) + (tense ? Math.sin(time * 46) * 0.12 : 0)
+  const { image, hit: white, w, h } = tiles.tip
+  c.save()
+  c.translate(end.x, end.y)
+  c.rotate(angle)
+  c.drawImage(hit ? white : image, -w * 0.55, -h * 0.5, w, h)
+  c.restore()
+}
+function drawHangingHeart(c: Pen, g: LabRun) {
+  const { x, y } = g.heart
+  const root = { x: heartHome.x, y: heartHome.y - 14 }
+  const bend = { x: (x + root.x) / 2, y: Math.min(y, root.y) - 34 }
+  chain(c, arc(root, bend, { x, y: y - 12 }, 11), 15, 8)
+  // 肉茎根部没入胸腔的阴影。
+  const dark = c.createRadialGradient(root.x, root.y, 0, root.x, root.y, 26)
+  dark.addColorStop(0, '#0c0207f4')
+  dark.addColorStop(0.45, '#0c0207c0')
+  dark.addColorStop(1, '#0c020700')
+  c.fillStyle = dark
+  c.fillRect(root.x - 26, root.y - 26, 52, 52)
+  centered(c, 'heart', x, y, Math.sin(g.time * 2) * 0.12, pulse(g.time * 1.4), g.flash > 0)
+  heatGlow(c, x, y, 32, g.time * 1.4, g.flash > 0, 1)
+}
+
+// ───── 培养液 ─────
+// 起伏的液面，几组不同波长、方向相反的波叠加，不会整齐重复。
+const swell = (x: number, time: number, shift: number) =>
+  Math.sin(x * 0.041 + time * 1.5 + shift) * 1.7 + Math.sin(x * 0.097 - time * 2.1 + shift * 2.3) * 0.9 + Math.sin(x * 0.23 + time * 3.3 + shift) * 0.35
+function surface(c: Pen, x: number, y: number, w: number, time: number, size: number, shift: number) {
+  for (let i = 0; i <= w; i += 4) c.lineTo(x + i, y + swell(x + i, time, shift) * size)
+  c.lineTo(x + w, y + swell(x + w, time, shift) * size)
+}
+// size 为浪高，窄池子取小值。
+function culture(c: Pen, x: number, y: number, w: number, depth: number, time: number, size = 1) {
+  if (depth <= 0) return
+  c.save()
+  c.beginPath()
+  c.rect(x, y - 40, w, depth + 40)
+  c.clip()
+  // 液体自身发光，映亮上方的井壁。
+  const halo = c.createLinearGradient(0, y - 34, 0, y)
+  halo.addColorStop(0, '#1fd69a00')
+  halo.addColorStop(1, '#1fd69a2e')
+  c.globalCompositeOperation = 'lighter'
+  c.fillStyle = halo
+  c.fillRect(x, y - 34, w, 34)
+  c.globalCompositeOperation = 'source-over'
+  // 靠里的一排浪略高略暗，与前排错开，看得出液面有纵深。
+  const back = y - 3.2 * size
+  c.beginPath()
+  surface(c, x, back, w, time * 0.8, size, 2.1)
+  c.lineTo(x + w, y + 5)
+  c.lineTo(x, y + 5)
+  c.closePath()
+  c.fillStyle = '#0d5f50d0'
+  c.fill()
+  c.beginPath()
+  surface(c, x, back, w, time * 0.8, size, 2.1)
+  c.strokeStyle = '#4fc9a470'
+  c.lineWidth = 0.5
+  c.stroke()
+  // 前排液体半透明，越深越浓，浸在里面的楼板仍隐约可见。
+  c.save()
+  c.beginPath()
+  surface(c, x, y, w, time, size, 0)
+  c.lineTo(x + w, y + depth)
+  c.lineTo(x, y + depth)
+  c.closePath()
+  c.clip()
+  const body = c.createLinearGradient(0, y, 0, y + 130)
+  body.addColorStop(0, '#167f66b4')
+  body.addColorStop(0.12, '#0b5548cc')
+  body.addColorStop(0.5, '#05352fe4')
+  body.addColorStop(1, '#03211ff4')
+  c.fillStyle = body
+  c.fillRect(x, y - 6, w, depth + 6)
+  // 两层焦散纹理反向漂移，随深度减弱。
+  c.globalCompositeOperation = 'lighter'
+  for (const [speed, alpha, drop] of [[7, 0.34, 0], [-4.5, 0.2, 9]] as const) {
+    c.globalAlpha = alpha
+    const shift = (((x * 0.9 + time * speed) % causticWidth) + causticWidth) % causticWidth
+    for (let left = x - shift; left < x + w; left += causticWidth) c.drawImage(caustics, left, y + drop, causticWidth, causticHeight)
+  }
+  c.globalAlpha = 1
+  // 气泡从深处摇晃着升起，越近液面越大。
+  for (let i = 0; i < w / 15; i++) {
+    const rise = (time * (0.16 + (i % 5) * 0.035) + i * 0.617) % 1
+    const span = Math.min(depth, 120)
+    const px = x + ((i * 61.8 + 11) % w) + Math.sin(time * 2.2 + i * 1.7) * 2.2
+    const r = (0.5 + (i % 4) * 0.32) * (0.6 + rise * 0.6)
+    c.globalAlpha = 0.6 * Math.min(1, rise * 5) * Math.min(1, (1 - rise) * 9)
+    c.beginPath()
+    c.arc(px, y + span * (1 - rise), r, 0, Math.PI * 2)
+    c.strokeStyle = '#a9ffdf'
+    c.lineWidth = 0.35
+    c.stroke()
+    box(c, px - r * 0.5, y + span * (1 - rise) - r * 0.6, r * 0.5, r * 0.4, '#e6fff5')
+  }
+  c.restore()
+  // 液面边缘：外圈柔光，内圈细亮线，波峰处更亮。
+  for (const [width, color] of [[2.6, '#3fe0ac38'], [0.8, '#8ff5d0c0']] as const) {
+    c.beginPath()
+    surface(c, x, y, w, time, size, 0)
+    c.strokeStyle = color
+    c.lineWidth = width
+    c.stroke()
+  }
+  for (let i = 0; i < w; i += 9) {
+    const px = x + i + Math.sin(i * 7.3) * 4
+    const lift = -swell(px, time, 0)
+    if (lift < 0.7) continue
+    c.globalAlpha = Math.min(1, (lift - 0.7) * 0.7)
+    oval(c, px, y - lift * size + 0.2, 2.2 + (i % 4) * 0.7, 0.5, '#e4fff4')
+  }
+  c.restore()
+}
+export function labForeground(c: Pen, g: LabRun) {
+  if (g.camY > hallY - H - 40) for (const [x, w] of pools) if (x + w > g.cam && x < g.cam + W) culture(c, x, hallY + 16, w, 60, g.time, 0.4)
+  if ((g.leg === 'well' || (g.leg === 'lift' && g.cam < liftX)) && g.fluidY < g.camY + H + 4)
+    culture(c, Math.max(wellX, g.cam), g.fluidY, liftX - Math.max(wellX, g.cam), g.camY + H - g.fluidY + 4, g.time)
+  if (g.leg !== 'nest' || g.phase < 2 || g.finale) return
+  if (g.floodY !== noWater) culture(c, liftX, g.floodY, W, g.camY + H - g.floodY, g.time)
+  else if (g.flood > floodTime.calm) {
+    // 漫上来之前地面先冒泡。
+    const power = g.flood - floodTime.calm
+    for (let i = 0; i < 40; i++) {
+      const t = (g.time * 2.2 + i * 0.29) % 1
+      c.save()
+      c.globalAlpha = (1 - t) * Math.min(1, power * 2)
+      oval(c, liftX + ((i * 73) % W), floorY - t * 12, 1 + (i % 3) * 0.8, 1 + (i % 3) * 0.8, '#7df5cd')
+      c.restore()
+    }
+  }
+}
+
+// 战后演出：残骸冒烟，孢子从洞口飘出。
+export function labDebrief(c: Pen, motion: number) {
+  plume(c, 96, 92, motion, 24)
+  for (let i = 0; i < 46; i++) {
+    const t = (motion * (0.09 + (i % 5) * 0.02) + i * 0.071) % 1
+    c.save()
+    c.globalAlpha = Math.sin(Math.PI * t) * 0.8
+    oval(c, 430 - t * 210 + Math.sin(i * 3 + motion) * 9, 130 + Math.sin(i * 7) * 34 - t * 34, 0.8 + (i % 3) * 0.4, 0.8 + (i % 3) * 0.4, '#ff9a86')
+    c.restore()
+  }
+}

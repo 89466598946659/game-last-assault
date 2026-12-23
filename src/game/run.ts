@@ -52,9 +52,13 @@ export type Bullet = {
   ox: number
   oy: number
 }
-type SparkKind = 'dust' | 'hit' | 'water' | 'ice' | 'snow'
-type Particle = { x: number; y: number; vx: number; vy: number; life: number; kind?: SparkKind }
+type SparkKind = 'dust' | 'water' | 'ice' | 'snow'
+type Particle = { x: number; y: number; vx: number; vy: number; life: number; kind: SparkKind }
 type Item = { x: number; y: number; gun: Supply; taken: boolean; vy?: number }
+
+// 跃台增援的奔跑和腾空速度。
+const raiderSpeed = 105
+export const leapSpeed = 170
 
 const blastEnd = sinkStart + sinkDuration - 0.25
 const pickupText = (gun: Supply, healed: boolean) =>
@@ -198,7 +202,7 @@ export abstract class Run {
     this.players[Number(bullet.partner)].score += points
     this.kills++
   }
-  // 尘土、水花和撞击火花。子弹打中敌人不冒火星。
+  // 尘土、水花和碎冰。用户要求子弹命中和爆炸都不喷火星，不要加回。
   protected debris(x: number, y: number, kind: SparkKind) {
     for (let i = 0; i < 6; i++)
       this.sparks.push({
@@ -211,18 +215,9 @@ export abstract class Run {
         kind,
       })
   }
-  // 爆炸火花，n 较大时同时震屏。
+  // 爆炸，n 较大时同时震屏。
   protected burst(x: number, y: number, n = 14, sound = sfx.explosion) {
     this.blasts.push({ x, y, size: 16 + n * 1.25, progress: 0 })
-    // 主体由爆炸图集表现，只保留少量受重力影响的余烬。
-    for (let i = 0; i < Math.ceil(n / 3); i++)
-      this.sparks.push({
-        x,
-        y,
-        vx: Math.random() * 144 - 72,
-        vy: Math.random() * 140 - 100,
-        life: 0.1 + Math.random() * 0.4,
-      })
     sound()
     if (n >= 30) this.shake = 0.16
   }
@@ -377,6 +372,28 @@ export abstract class Run {
       e.wait -= dt
       if (e.wait <= 0) this.fireGuard(e)
     }
+  }
+  // 从崖壁或高处跃上平台的增援：落地后转向玩家，跑出边缘就落到下一层。
+  protected pursue(e: Guard, dt: number) {
+    const target = this.target(e.x)
+    // 贴身时直接冲锋，不停下开枪。
+    if (Math.hypot(target.x - e.x, target.y - e.y) < 70) e.wait = Infinity
+    const footing = (y: number, to: number) => this.platforms.find(p => p.y >= y && p.y <= to && e.x >= p.x && e.x <= p.x + p.w)
+    const grounded = !e.vy && footing(e.y, e.y)
+    if (grounded && e.wait <= 0.5) return
+    const dx = e.runDir * (grounded ? raiderSpeed : leapSpeed) * dt
+    e.x += dx
+    e.travel += Math.abs(dx) / 4
+    if (grounded) return
+    const from = e.y
+    e.vy += gravity * dt
+    e.y += e.vy * dt
+    const floor = e.vy > 0 && footing(from, e.y)
+    if (!floor) return
+    e.y = floor.y
+    e.vy = 0
+    // 每次落地重新转向玩家。
+    e.runDir = e.face = Math.sign(target.x - e.x) || e.runDir
   }
   private fireGuard(e: Guard) {
     e.wait = e.runDir ? Infinity : guardSpec.reload

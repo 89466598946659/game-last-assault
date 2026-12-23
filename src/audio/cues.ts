@@ -173,4 +173,24 @@ export function engine() {
   tone(46, 92, 0.95, 0.11, 'sawtooth')
   tone(260, 540, 0.8, 0.06, 'noise')
 }
+// 第六关：激光充能与射出、触手挥动、巨口吸气、液面上涌。
+export function charge() {
+  tone(420, 1900, 0.42, 0.03, 'sine')
+}
+export function beam() {
+  tone(2100, 1250, 0.16, 0.035, 'sawtooth')
+  tone(3200, 900, 0.1, 0.05, 'noise')
+}
+export function lash() {
+  tone(180, 520, 0.34, 0.05, 'triangle')
+  tone(700, 1700, 0.3, 0.07, 'noise')
+}
+export function inhale() {
+  tone(260, 1300, 2.1, 0.16, 'noise')
+  tone(62, 118, 2, 0.07, 'sawtooth')
+}
+export function surge() {
+  tone(900, 180, 0.9, 0.17, 'noise')
+  tone(120, 52, 0.7, 0.07, 'sine')
+}
 export const alarm = () => notes([690, 540], 0.104)

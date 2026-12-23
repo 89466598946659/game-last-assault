@@ -87,7 +87,7 @@ export class MillRun extends RouteRun {
     const { bottom } = ram(age)
     if (bottom <= ramTop) return
     if (age >= impactAt && age - dt < impactAt) {
-      this.debris(x, groundY, 'hit')
+      this.debris(x, groundY, 'dust')
       this.shake = 0.13
       sfx.press()
     }

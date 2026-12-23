@@ -94,14 +94,14 @@ export function pave(c: Pen, tile: HTMLCanvasElement, x: number, y: number, w: n
   for (let at = Math.floor(left / span) * span; at < right; at += span) c.drawImage(tile, at, y, span, tile.height / scale)
   c.restore()
 }
-// 高台两侧压暗，与前方低处的地面拉开层次。
-export function cliffs(c: Pen, x: number, y: number, w: number) {
+// 高台两侧压暗，与前方低处的地面拉开层次。bottom 为画面底部的世界坐标，镜头会上下移动的关卡必须传入。
+export function cliffs(c: Pen, x: number, y: number, w: number, bottom = H) {
   for (const [from, to] of [[x, x + 9], [x + w, x + w - 9]]) {
     const shade = c.createLinearGradient(from, 0, to, 0)
     shade.addColorStop(0, '#04060ab0')
     shade.addColorStop(1, '#04060a00')
     c.fillStyle = shade
-    c.fillRect(Math.min(from, to), y, 9, H - y)
+    c.fillRect(Math.min(from, to), y, 9, bottom - y)
   }
 }
 

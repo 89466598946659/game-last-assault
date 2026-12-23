@@ -21,6 +21,11 @@ const details = {
   gust() {
     tone(450, 130, 0.8, 0.055, 'noise')
   },
+  // 实验室的滴水和远处的低鸣。
+  drip(now: number) {
+    for (let i = 0; i < 2; i++) voice(effects, now + i * 0.19, 1500 - i * 260, 620, 0.09, 0.018, 'sine')
+    tone(74, 58, 1.1, 0.022, 'triangle')
+  },
 }
 export type Ambience = {
   // 风声或水声的低通截止频率与音量。

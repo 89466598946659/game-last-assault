@@ -25,6 +25,8 @@ function flash(image: HTMLImageElement, team: typeof teamColors.hero) {
   })
 }
 
+// 爆炸前三帧火球的实心半径和淡出半径。
+const fireballs = [[4, 9], [15, 21], [25, 30]]
 export async function prepareEffects() {
   const water = picture(new URL('../../assets/effects/water.webp', import.meta.url))
   const blast = picture(new URL('../../assets/effects/blast.webp', import.meta.url))
@@ -39,8 +41,16 @@ export async function prepareEffects() {
     c.imageSmoothingQuality = 'high'
     const side = blast.width / 3
     c.drawImage(blast, (i % 3) * side, Math.floor(i / 3) * side, side, side, 0, 0, 72, 72)
-    // 收掉图集边缘的烟雾，避免相邻帧串色。
-    const mask = c.createRadialGradient(36, 36, 27, 36, 36, 36)
+    // 用户要求不喷火星：烟雾帧里的橙色火星取最暗通道，融进灰烟。
+    if (i >= 5) {
+      const pixels = c.getImageData(0, 0, c.canvas.width, c.canvas.height)
+      const d = pixels.data
+      for (let k = 0; k < d.length; k += 4) d[k] = d[k + 1] = d[k + 2] = Math.min(d[k], d[k + 1], d[k + 2])
+      c.putImageData(pixels, 0, 0)
+    }
+    // 前三帧裁掉火球外迸射的火星，其余帧收掉图集边缘的烟雾，避免相邻帧串色。
+    const [core, rim] = fireballs[i] ?? [27, 36]
+    const mask = c.createRadialGradient(36, 36, core, 36, 36, rim)
     mask.addColorStop(0, '#fff')
     mask.addColorStop(1, '#fff0')
     c.globalCompositeOperation = 'destination-in'

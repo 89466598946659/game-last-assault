@@ -11,6 +11,12 @@ export const spitterSpec = { life: 6, points: 300, reload: 2.6, glow: 0.6 }
 export const climberSpec = { life: 2, points: 300, shake: 0.5, speed: 84 }
 // 第五关的冰原兽：rise 为雪堆隆起到跃出的时间，coil 为冲刺前伏低的时间，skid 为冲过头后的停顿。
 export const beastSpec = { life: 3, points: 300, rise: 0.6, coil: 0.4, skid: 0.6, speed: 168 }
+// 第六关的盾卫：lower 为放低盾牌的时间，shot 为放低后多久开枪。
+export const wardenSpec = { life: 4, points: 400, speed: 26, reload: 2.4, lower: 0.65, shot: 0.35 }
+// 寄生幼体：hatch 为培养舱抖动到破裂的时间，pounce 为起跳扑脸的距离。
+export const larvaSpec = { points: 150, hatch: 0.6, speed: 96, pounce: 62 }
+// 裂殖体被打死后分成两只小的。
+export const splitterSpec = { life: 8, points: 300, speed: 30, smallLife: 2, smallPoints: 100, smallSpeed: 58 }
 export const crawlerSpec = { life: 6, points: 300, speed: 112 }
 // 增援的同屏上限。
 export const maxReinforcements = 3
@@ -18,12 +24,15 @@ export const maxReinforcements = 3
 // 首领血量分为多管，打掉一管后进入下一阶段。
 export const bossBars = 3
 export const bossPoints = 3000
-export const bossBarHp = { fort: 55, grinder: { solo: 80, duo: 105 }, owl: { solo: 45, duo: 60 }, colossus: { solo: 100, duo: 130 }, mammoth: { solo: 98, duo: 128 } }
+export const bossBarHp = { fort: 55, grinder: { solo: 80, duo: 105 }, owl: { solo: 45, duo: 60 }, colossus: { solo: 100, duo: 130 }, mammoth: { solo: 98, duo: 128 }, brood: { solo: 75, duo: 115 } }
 // 首领的炮口可单独击毁，毁掉后不再开火，换阶段也不恢复。
 export const bossGunSpec = { life: 24, points: 500 }
 export const bossGun = () => ({ life: bossGunSpec.life, hit: 0 })
 // 巨像的双臂目标大、容易误中，血量更高。
 export const giantArmLife = 48
+// 寄生母体的触手和卵囊。
+export const tentacleLife = 26
+export const sacLife = 12
 export type BossGun = ReturnType<typeof bossGun>
 // 首领炮口和无人机在开火前亮红灯的时间。
 export const muzzleWarning = 0.55
@@ -57,7 +66,7 @@ export function guard(x: number, y: number, wait: number, runDir = 0, post?: Pos
     speed: 0,
     coil: 0,
     rest: 0,
-    // 外貌序号。感染者对应 actors.ts 的男女图集，士兵为 1 时穿雪地服。
+    // 外貌序号，含义见 actors.ts 的 uniforms 和 crowd。
     look: 0,
   }
 }

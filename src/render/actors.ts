@@ -14,7 +14,7 @@ type Frame = [
   muzzleY: number,
 ]
 // partner 只有玩家图集填写，决定换哪套队伍色；敌兵图集留空，按原色绘制。
-type Actor = { image: HTMLImageElement; frames: Frame[]; size: number; partner?: boolean; snow?: boolean }
+type Actor = { image: HTMLImageElement; frames: Frame[]; size: number; partner?: boolean; dye?: (ctx: Pen) => void }
 const patrol: Actor = {
   image: picture(new URL('../../assets/actors/patrol.webp', import.meta.url), 1254),
   size: 0.091,
@@ -56,11 +56,11 @@ const runner: Actor = {
   ],
 }
 // 第五关的雪地兵与原兵种共用图片、枪口和遮罩，只在预生成贴图时换色。
-const winter = (actor: Actor): Actor => ({ ...actor, snow: true, frames: actor.frames.map(f => [...f]) })
-const snowPatrol = winter(patrol)
-const snowKneeling = winter(kneelingPatrol)
-const snowKneelingDown = winter(kneelingDown)
-const snowRunner = winter(runner)
+const dyed = (actor: Actor, dye: (ctx: Pen) => void): Actor => ({ ...actor, dye, frames: actor.frames.map(f => [...f]) })
+const wardrobe = (dye?: (ctx: Pen) => void) =>
+  [patrol, kneelingPatrol, kneelingDown, runner].map(actor => (dye ? dyed(actor, dye) : actor))
+// 士兵的服装，序号即 look：0 原色，1 雪地服，2 第六关的实验室安保。
+const uniforms = [wardrobe(), wardrobe(winterize), wardrobe(armorize)]
 // 感染市民不拿枪，枪口坐标不使用，填 0。
 const zombie: Actor = {
   image: picture(new URL('../../assets/actors/infected.webp', import.meta.url), 1254),
@@ -92,7 +92,8 @@ const zombieWoman: Actor = {
     [862, 842, 1202, 1232, 995, 0, 0],
   ],
 }
-const crowd = [zombie, zombieWoman]
+// 感染者的外貌，序号即 look：0 男，1 女，2、3 为第六关穿白大褂的研究员。
+const crowd = [zombie, zombieWoman, dyed(zombie, winterize), dyed(zombieWoman, winterize)]
 const hero: Actor = {
   image: picture(new URL('../../assets/actors/hero.webp', import.meta.url)),
   size: 0.092,
@@ -200,7 +201,7 @@ const partnerAir: Actor = {
     [768, 0, 1152, 336, 912, 933, 8],
   ],
 }
-const actors = [hero, patrol, kneelingPatrol, kneelingDown, runner, snowPatrol, snowKneeling, snowKneelingDown, snowRunner, ...crowd, aim, partnerBody, partnerAim, heroRun, partnerRun, heroAir, partnerAir]
+const actors = [hero, ...uniforms.flat(), ...crowd, aim, partnerBody, partnerAim, heroRun, partnerRun, heroAir, partnerAir]
 // 只处理缓存中的布料色域，避免改变皮肤、枪械和透明遮罩。
 function uniform(ctx: Pen, partner: boolean) {
   const pixels = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height)
@@ -239,6 +240,22 @@ function winterize(ctx: Pen) {
     d[i] = r + (pale * 0.95 - r) * weight
     d[i + 1] = g + (pale - g) * weight
     d[i + 2] = b + (Math.min(255, pale * 1.06) - b) * weight
+  }
+  ctx.putImageData(pixels, 0, 0)
+}
+
+// 第六关的安保：冷灰色制服，与主角的蓝裤子区分开，保留肤色。
+function armorize(ctx: Pen) {
+  const pixels = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height)
+  const d = pixels.data
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2]
+    const light = r * 0.3 + g * 0.59 + b * 0.11
+    const skin = clamp01(((r - b) / Math.max(r, 1) - 0.42) * 6) * clamp01((light - 70) / 30)
+    const weight = clamp01((light - 14) / 26) * (1 - skin)
+    d[i] = r + (light * 1.12 + 10 - r) * weight
+    d[i + 1] = g + (light * 1.34 + 16 - g) * weight
+    d[i + 2] = b + (Math.min(255, light * 1.4 + 22) - b) * weight
   }
   ctx.putImageData(pixels, 0, 0)
 }
@@ -307,7 +324,7 @@ function sprite(actor: Actor, frame: Frame, zoom = 1, hit = false) {
       cut(ctx, actor.image, l, t, r - l, b - t, margin, margin, width, height)
     })
     if (actor.partner !== undefined) uniform(image.getContext('2d')!, actor.partner)
-    if (actor.snow && !hit) winterize(image.getContext('2d')!)
+    if (actor.dye && !hit) actor.dye(image.getContext('2d')!)
     variants.set(variant, image)
   }
   return image
@@ -320,7 +337,7 @@ export async function prepareActors() {
   for (const actor of actors) {
     for (const frame of actor.frames) {
       sprite(actor, frame)
-      if (!actor.snow) mask(actor, frame)
+      if (!actor.dye) mask(actor, frame)
     }
     // 每套图集之间让出主线程，避免加载时页面长时间无响应。
     await new Promise((done) => setTimeout(done))
@@ -341,18 +358,17 @@ export type Pose = {
   kick?: number
   // 感染者前扑前压低身体。
   coil?: boolean
-  // 感染者外貌：0 男，1 女。士兵为 1 时穿雪地服。
+  // 外貌序号，含义见 uniforms 和 crowd。
   look?: number
   landing?: number
 }
 // 按姿势选出兵种图集和帧：趴下、空中、跑动、站立；玩家斜向或上下瞄准时换用瞄准、斜射跑动或腾空图集。
 function framing(angle: number, p: Pose): [Actor, number] {
-  const snow = p.look === 1
-  if (p.kind === GuardKind.kneel)
-    return [p.aimDown ? (snow ? snowKneelingDown : kneelingDown) : snow ? snowKneeling : kneelingPatrol, 0]
+  const [standing, kneeling, kneelingLow, running] = uniforms[p.kind === GuardKind.infected ? 0 : (p.look ?? 0)]
+  if (p.kind === GuardKind.kneel) return [p.aimDown ? kneelingLow : kneeling, 0]
   if (p.kind === GuardKind.infected)
     return [crowd[p.look ?? 0], p.air !== undefined ? 2 : p.coil ? 1 : p.step !== undefined ? 3 + (Math.floor(p.step * 0.65) % 6) : 0]
-  let actor = p.kind === GuardKind.runner ? (snow ? snowRunner : runner) : p.kind === GuardKind.patrol ? (snow ? snowPatrol : patrol) : p.partner ? partnerBody : hero
+  let actor = p.kind === GuardKind.runner ? running : p.kind === GuardKind.patrol ? standing : p.partner ? partnerBody : hero
   let frame = p.low ? 1 : p.air !== undefined ? 2 : p.step !== undefined ? 3 + (Math.floor(p.step * 0.65) % 6) : 0
   if (p.kind && p.kick && p.air === undefined) frame = 1
   if (!p.kind && !p.low && Math.abs(angle) > 0.5) {

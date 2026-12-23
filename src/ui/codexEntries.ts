@@ -13,9 +13,14 @@ import {
   giantArmLife,
   guardSpec,
   infectedSpec,
+  larvaSpec,
   maxReinforcements,
+  sacLife,
   spitterSpec,
+  splitterSpec,
+  tentacleLife,
   turretSpec,
+  wardenSpec,
 } from '../game/units'
 import { Gun, Supply, baseBulletSpeed, boostedBulletSpeed, spread, weapons } from '../game/weapons'
 import { muzzle, soldier, type Pose } from '../render/actors'
@@ -33,6 +38,9 @@ import { crawlerStarts } from '../stages/mill/layout'
 import { drawClimber, drawColossus, drawSpitter } from '../stages/city/art'
 import { colossus, colossusPose } from '../stages/city/colossus'
 import { cityLayout, climbers, hordeLimit, hordes, spitters } from '../stages/city/layout'
+import { drawLarva, drawNest, drawSplitter, drawTentacle, drawWarden } from '../stages/lab/art'
+import { floorY, nestWidth, nestX, sacSpots } from '../stages/lab/brood'
+import { splitters, turrets as labTurrets, vats, wardens } from '../stages/lab/layout'
 import { drawBeast, drawMammoth } from '../stages/tundra/art'
 import { blizzard, mounds, tundraLayout } from '../stages/tundra/layout'
 import { mammoth } from '../stages/tundra/mammoth'
@@ -168,7 +176,6 @@ const outpost = {
 
 // 未开放关卡的首领。关卡登记后自动移除剪影，届时在 bosses 分类补上正式条目。
 const futureBosses: [stage: number, name: string, en: string, text: string][] = [
-  [6, '寄生母体', 'BROOD MOTHER', '守在地下实验室底层入口的寄生生命体，培养舱里的怪物都由它孕育。'],
   [7, '伊芙', 'EVE', '原种与克莱恩博士融合后的最终进化体，每被打退一次都会变得更强。'],
 ]
 
@@ -279,7 +286,7 @@ export const sections: Section[] = [
         en: 'TURRET',
         tag: '黑蝎机械',
         art: () => scene(56, 40, c => drawTurret(c, { x: 30, y: 38, angle: Math.PI * 1.08, recoil: 0, hit: 0, wait: 2 })),
-        stats: [['生命', String(turretSpec.life)], ['分值', String(turretSpec.points)], ['开火', `${every(turretSpec.reload)} · 单发`], ['第一关', `${jungleLayout.turrets.length} 座`], ['第三关', `${turretPosts.length} 座`], ['第四关', `${cityLayout.turrets.length} 座`], ['第五关', `${tundraLayout.turrets.length} 座`]],
+        stats: [['生命', String(turretSpec.life)], ['分值', String(turretSpec.points)], ['开火', `${every(turretSpec.reload)} · 单发`], ['第一关', `${jungleLayout.turrets.length} 座`], ['第三关', `${turretPosts.length} 座`], ['第四关', `${cityLayout.turrets.length} 座`], ['第五关', `${tundraLayout.turrets.length} 座`], ['第六关', `${labTurrets.length} 座`]],
         text: '炮管持续转向瞄准你。炮口红灯亮起时方向锁定，0.6 秒后发射一发炮弹。',
         tips: ['步枪 6 发或激光 2 发即可摧毁。看到红灯就换位置。'],
       },
@@ -335,6 +342,35 @@ export const sections: Section[] = [
         stats: [['生命', String(beastSpec.life)], ['分值', String(beastSpec.points)], ['第五关', `${mounds.length} 只`]],
         text: '被原种寄生的雪原猛兽，埋伏在雪堆里。雪堆隆起后跃出，落地伏低片刻，随即四足冲刺。有的会等你走过去，再从身后钻出来。',
         tips: ['雪堆开始抖动就退开。', '伏低后马上起跳，等它冲过头刹停时再开枪。'],
+      },
+      {
+        name: '盾卫',
+        en: 'WARDEN',
+        tag: '第六关 · 创世纪安保',
+        art: () =>
+          scene(56, 50, c =>
+            drawWarden(c, { x: 24, y: 46, vy: 0, travel: 0, face: 1, life: wardenSpec.life, hit: 0, wait: 1, lower: 0, turn: 0, kick: 0, moving: false }, 0)),
+        stats: [['生命', String(wardenSpec.life)], ['分值', String(wardenSpec.points)], ['开火', every(wardenSpec.reload)], ['第六关', `${wardens.length} 名起`]],
+        text: '实验室的重装安保。举着防弹盾牌缓步逼近，正面的子弹全部弹开，只在开枪时放低盾牌片刻。',
+        tips: ['等他放低盾牌再打，或者跳到他身后，他转身很慢。', '从上方或下方以较陡的角度射击能绕过盾牌，激光可以直接穿透。'],
+      },
+      {
+        name: '寄生幼体',
+        en: 'LARVA',
+        tag: '第六关 · 变异体',
+        art: () => scene(50, 26, c => drawLarva(c, { x: 24, y: 22, vy: 0, face: 1, travel: 0, coil: 0, leap: false })),
+        stats: [['耐久', '一枪击倒'], ['分值', String(larvaSpec.points)], ['培养舱', `${vats.length} 座`]],
+        text: '养在培养舱里的原种幼体。有人靠近时舱体抖动开裂，随即破舱而出，贴着地面快速爬行，近身后弓起身体扑向面门。寄生母体也会不断孵出它们。',
+        tips: ['身体很低，趴下射击最稳。', '培养舱没破之前就可以打碎，里面的幼体会一起死掉。'],
+      },
+      {
+        name: '裂殖体',
+        en: 'SPLITTER',
+        tag: '第六关 · 变异体',
+        art: () => scene(74, 40, c => drawSplitter(c, { x: 36, y: 36, vy: 0, face: 1, travel: 0, hit: 0, small: false, wait: 1 }, 0)),
+        stats: [['生命', `${splitterSpec.life} · 分裂后各 ${splitterSpec.smallLife}`], ['分值', `${splitterSpec.points} · 小型 ${splitterSpec.smallPoints}`], ['第六关', `${splitters.length} 只起`]],
+        text: '半透明的黏液团，缓慢爬向目标。被打散后分裂成两只会跳的小型个体。',
+        tips: ['隔开一段距离再打，给分裂后的两只留出反应时间。', '用激光完成最后一击，它就来不及分裂。'],
       },
     ],
   },
@@ -400,6 +436,25 @@ export const sections: Section[] = [
         stats: [['单人', bars(bossBarHp.mammoth.solo)], ['双人', bars(bossBarHp.mammoth.duo)], ['通关奖励', String(bossPoints)], ['炮口', `主炮、机枪 · 各 ${bossGunSpec.life} 点`], ['弱点', '车首红色核心']],
         text: '守在永冬基地闸门前的重型战车。第一阶段用主炮锁定落点，用机枪贴地扫射。第二阶段加入冲撞，停下时会震落冰锥，随后熄火约 2 秒。末阶段连撞两次，三发迫击炮弹先悬在高处，约 2 秒后落下，其间还会刮起暴雪。平时护盖遮住核心，只在开火和熄火时打开，打开后才会受伤。',
         tips: ['站在左侧钢架上平射，正好对准核心。冲撞也到不了这里，但主炮、机枪和迫击炮打得到。', '机枪扫射时趴下。主炮瞄准没有提示，炮管一转过来就换位置，冰面上要提前刹车。', '看到炮弹悬在头顶，先离开它的正下方。', '主炮和机枪可以单独击毁，毁掉后不再使用。冲撞后熄火是最好的输出机会。'],
+      },
+      {
+        name: '寄生母体',
+        en: 'BROOD MOTHER',
+        tag: '第六关 · 巨型母巢',
+        art: () =>
+          scene(250, 224, c => {
+            c.translate(66 - nestX, 222 - floorY)
+            const act = { move: 'rest', age: 0, lock: { x: nestX, y: floorY } } as const
+            drawNest(c, {
+              act, time: 0, phase: 0, phaseAge: 0, gape: 2.5, shift: 0, flash: 0, finale: 0,
+              sacs: sacSpots.map(p => ({ ...p, life: sacLife, hit: 0, grow: 1, wait: 2 })),
+            })
+            for (const i of [1, 0]) drawTentacle(c, i, act, 0, false)
+            c.clearRect(nestX + nestWidth, floorY - 230, 30, 240)
+          }, 4),
+        stats: [['单人', bars(bossBarHp.brood.solo)], ['双人', bars(bossBarHp.brood.duo)], ['通关奖励', String(bossPoints)], ['触手', `2 条 · 各 ${tentacleLife} 点`], ['卵囊', `3 枚 · 各 ${sacLife} 点`], ['弱点', '红色心脏']],
+        text: '长满井底半面墙的巨型母巢，培养舱里的怪物都由它孕育。起初肋骨紧闭，三枚卵囊全部打破后才会张开 6 秒。第二阶段张开巨口，把人拖过去，心脏只在吸气时外露。末阶段心脏脱出胸腔四处游走，培养液还会周期性漫过地面。',
+        tips: ['站在地面、矮钢架和高钢架上平射，正好各对准一枚卵囊。', '触手高高卷起是要抽打，等它锁定后再挪开；下触手贴地绷紧是要横扫，起跳或站上钢架。', '巨口吸气时一边往左退一边找机会转身射击，别靠近巨口。', '地面冒泡就马上跳上钢架。'],
       },
       ...futureBosses.filter(([stage]) => !isPlayable(stage)).map(([stage, name, en, text]): Entry => ({
         name,

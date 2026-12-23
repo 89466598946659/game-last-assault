@@ -3,7 +3,7 @@ import { H, W, clamp01, gravity, groundY, maxScroll, noWater, smooth } from '../
 import { fortSink, owlGuns, owlSides } from '../../game/geometry'
 import type { Platform } from '../../game/layout'
 import type { Player } from '../../game/player'
-import { Run, type Bullet } from '../../game/run'
+import { Run, leapSpeed, type Bullet } from '../../game/run'
 import { Post, bossBarHp, bossGun, guard, turret, type Guard } from '../../game/units'
 import { openingNotice } from '../../story'
 import {
@@ -32,9 +32,7 @@ const fallLine = H + 12
 // 单人连续攀登时脚下石阶停在画面 191 处；双人时线更高，队友落后三层仍在画面内。
 const climbLine = 176
 const duoClimbLine = 120
-// 增援的奔跑和腾空速度，以及箭头预警时间。
-const raiderSpeed = 105
-const leapSpeed = 170
+// 增援的箭头预警时间。
 const raidWarning = 1
 // 夜枭齐射前锁定落点的时间。
 const lockTime = 0.85
@@ -225,25 +223,7 @@ export class CanyonRun extends Run {
     this.raidWait = raids.interval
   }
   protected charge(e: Guard, dt: number) {
-    const target = this.target(e.x)
-    // 贴身时直接冲锋，不停下开枪。
-    if (Math.hypot(target.x - e.x, target.y - e.y) < 70) e.wait = Infinity
-    const footing = (y: number, to: number) => this.platforms.find(p => p.y >= y && p.y <= to && e.x >= p.x && e.x <= p.x + p.w)
-    const grounded = !e.vy && footing(e.y, e.y)
-    if (grounded && e.wait <= 0.5) return
-    const dx = e.runDir * (grounded ? raiderSpeed : leapSpeed) * dt
-    e.x += dx
-    e.travel += Math.abs(dx) / 4
-    if (grounded) return
-    const from = e.y
-    e.vy += gravity * dt
-    e.y += e.vy * dt
-    const floor = e.vy > 0 && footing(from, e.y)
-    if (!floor) return
-    e.y = floor.y
-    e.vy = 0
-    // 每次落地重新转向玩家。
-    e.runDir = e.face = Math.sign(target.x - e.x) || e.runDir
+    this.pursue(e, dt)
   }
   private updateRocks(dt: number, stop: number) {
     if (this.gate < rockGates.length && this.tier >= rockGates[this.gate]) {

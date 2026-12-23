@@ -9,7 +9,7 @@ import type { StageDef } from '../stages/types'
 import { soldier } from './actors'
 import { drawAftermath } from './aftermath'
 import { box, cover, type Pen } from './art'
-import { drawBlast, ember, laserBeam, projectile } from './effects'
+import { drawBlast, laserBeam, projectile } from './effects'
 import { grain, iceChips, puff, snowflakes } from './grains'
 import { drawHud, drawIncoming, drawTag } from './hud'
 import { drawDrone, drawTurret } from './machines'
@@ -26,7 +26,6 @@ export const playerShots = (color: string) => ({
 })
 const blue = playerShots(teamColors.hero.shot)
 const gold = playerShots(teamColors.partner.shot)
-const sparkColors = { water: '#c6f8ff', hit: '#ffdf92' }
 // 战后演出盖住整个画面所需的时间，此后不再画战场。
 const revealFade = 0.34
 
@@ -167,13 +166,8 @@ function drawBlasts(c: Pen, g: Run) {
   }
   for (const p of g.sparks) {
     if (p.x < cam - 5 || p.x > cam + W + 5) continue
-    if (!p.kind) {
-      const r = Math.min(4, p.life * 16)
-      c.drawImage(ember, p.x - r, p.y - r, 2 * r, 2 * r)
-      continue
-    }
     // 尘土、雪沫和碎冰用不规则颗粒，按初速度区分大小和转向。
-    if (p.kind !== 'water' && p.kind !== 'hit') {
+    if (p.kind !== 'water') {
       const seed = Math.abs(p.vx)
       c.save()
       c.globalAlpha = Math.min(1, p.life * 9)
@@ -183,7 +177,7 @@ function drawBlasts(c: Pen, g: Run) {
       c.restore()
       continue
     }
-    c.fillStyle = sparkColors[p.kind]
+    c.fillStyle = '#c6f8ff'
     c.beginPath()
     c.ellipse(p.x, p.y, 1.8, 0.6, Math.atan2(p.vy, p.vx), 0, Math.PI * 2)
     c.fill()

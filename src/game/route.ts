@@ -14,6 +14,10 @@ const crateHalf = 10
 const gunReach = 8
 const gunHalfHeight = 15
 
+// 双人时镜头最多能推进到哪里。与魂斗罗一致：队友还在画面左缘时镜头不动，不把人拖走。
+export const tetheredEnd = (cam: number, end: number, mate?: Player) =>
+  mate ? Math.max(cam, Math.min(end, mate.x - tetherX)) : end
+
 // 向右推进的横版关卡：镜头跟随、增援、空投、油桶，以及带圆形核心的固定首领。
 export abstract class RouteRun extends Run {
   readonly layout: RouteLayout
@@ -62,10 +66,8 @@ export abstract class RouteRun extends Run {
   // 本关独有的机关，在镜头移动之后、增援之前执行。
   protected updateMachinery(_dt: number) {}
 
-  // 镜头当前最多能推进到哪里。与魂斗罗一致：队友还在画面左缘时镜头不动，不把人拖走。
   private scrollLimit(player: Player) {
-    const mate = this.mate(player)
-    return mate ? Math.max(this.cam, Math.min(this.camEnd, mate.x - tetherX)) : this.camEnd
+    return tetheredEnd(this.cam, this.camEnd, this.mate(player))
   }
   // 镜头被队友拖住时，前面的人停在推进线上。进入首领战后不再限制。
   protected leash(player: Player) {
@@ -219,7 +221,6 @@ export abstract class RouteRun extends Run {
     if (!plane?.cargo || Math.abs(b.x - plane.x) > 15 || Math.abs(b.y - plane.y) > 12) return false
     this.items.push({ x: plane.x, y: plane.y, gun: plane.cargo, taken: false, vy: 20 })
     plane.cargo = undefined
-    this.debris(b.x, b.y, 'hit')
     sfx.impact(true)
     return true
   }
