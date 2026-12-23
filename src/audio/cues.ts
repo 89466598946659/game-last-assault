@@ -123,6 +123,23 @@ export function press() {
   tone(1850, 155, 0.23, 0.26, 'noise')
   tone(360, 210, 0.29, 0.045, 'triangle')
 }
+// 第四关：尸潮低吼、楼体开裂、酸液和巨像脚步。
+export function groan() {
+  tone(128, 71, 0.62, 0.05, 'sawtooth')
+  tone(410, 160, 0.5, 0.03, 'noise')
+}
+export function crack() {
+  tone(1500, 240, 0.16, 0.12, 'noise')
+  tone(210, 88, 0.4, 0.05, 'triangle')
+}
+export function spit() {
+  tone(320, 96, 0.2, 0.06, 'sine')
+  tone(1200, 380, 0.13, 0.05, 'noise')
+}
+export function stomp() {
+  tone(76, 25, 0.3, 0.2, 'sine')
+  tone(520, 70, 0.17, 0.12, 'noise')
+}
 export const alarm = () => notes([690, 540], 0.104)
 
 // 停火后结束连发循环，游戏进行中每帧调用。

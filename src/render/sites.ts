@@ -4,17 +4,18 @@ import { bossGunSpec, type BossGun } from '../game/units'
 import { box, picture, texture, type Pen } from './art'
 
 export const frontline = picture(new URL('../../assets/scenery/frontline.webp', import.meta.url))
-// 各关共用的场景摆件，新关卡可直接按名称复用。裁切框为原图坐标。
+// 各关共用的场景摆件，新关卡可直接按名称复用。裁切框为原图坐标，
+// 第五项是着地深度：车轮、碎石底部参差不齐，按它下沉后由地面盖住，不留缝隙。
 const parts = {
-  carrier: [12, 65, 494, 252],
-  nest: [518, 1, 480, 317],
-  truck: [1023, 76, 505, 243],
-  checkpoint: [0, 330, 535, 337],
-  tower: [612, 330, 310, 344],
-  furnace: [1022, 342, 503, 326],
-  line: [6, 732, 535, 265],
-  cold: [564, 701, 432, 296],
-  station: [1009, 679, 516, 333],
+  carrier: [12, 65, 494, 252, 14],
+  nest: [518, 1, 480, 317, 11],
+  truck: [1023, 76, 505, 243, 14],
+  checkpoint: [0, 330, 535, 337, 7],
+  tower: [612, 330, 310, 344, 7],
+  furnace: [1022, 342, 503, 326, 7],
+  line: [6, 732, 535, 265, 7],
+  cold: [564, 701, 432, 296, 7],
+  station: [1009, 679, 516, 333, 11],
 }
 export type Site = readonly [part: keyof typeof parts, x: number, bottom: number, width: number]
 
@@ -124,12 +125,13 @@ export function drawGunDamage(
 export function drawSites(c: Pen, g: Run, sites: readonly Site[], opacity: number) {
   const t = g.time
   c.save()
-  for (const [name, x, y, w] of sites) {
-    const [sx, sy, sw, sh] = parts[name],
-      h = (w * sh) / sw
+  for (const [name, x, bottom, w] of sites) {
+    const [sx, sy, sw, sh, sink] = parts[name]
+    const h = (w * sh) / sw
+    const y = bottom + (w * sink) / sw
     if (x + w < g.cam - 36 || x > g.cam + W + 36 || y < g.camY - 8 || y - h > g.camY + H + 12) continue
     c.globalAlpha = opacity
-    c.drawImage(frontline, sx, sy, sw, sh, x, y - h + 1, w, h)
+    c.drawImage(frontline, sx, sy, sw, sh, x, y - h, w, h)
     if (name === 'line') {
       for (let i = 0; i < 8; i++) {
         const phase = (t * 2 + i / 8) % 1

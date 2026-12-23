@@ -25,8 +25,12 @@ export const last = routes.flat().length
 export const ascent = last * rise
 export const summit = groundY - ascent
 const centers = [64, ...routes.flat()]
+// 攀爬时画面上移的距离。各层石阶停在画面 47、95、143、191、239 处：
+// 最上一层避开 HUD，脚下仍完整露出一层可以落脚。登顶后不再偏移，给夜枭留出空间。
+const lead = 24
+export const viewAt = (tier: number) => (tier < last ? lead : 0) - tier * rise
 export const heightAt = (i: number) => groundY - i * rise
-// 绘制时按宽度区分平台种类：休整台、机枪哨位和两种岩台。
+// 绘制时按宽度区分平台种类：休整台、哨位（机枪或炮台）和两种岩台。
 export const ledgeWidth = { rest: 160, post: 96, small: 100, large: 116 }
 function shelf(cx: number, i: number, w: number, type = STEEL): Platform {
   return { x: Math.max(0, Math.min(W - w, cx - w / 2)), y: heightAt(i), w, type, timer: -1 }
@@ -35,8 +39,10 @@ export const ledges = centers.map((x, i) =>
   shelf(x, i, !i || i === centers.length - 1 ? W : i % 10 === 0 ? ledgeWidth.rest : i % 3 === 0 ? ledgeWidth.small : ledgeWidth.large, i ? STEEL : SOLID),
 )
 const supplies: Supply[] = ['M', 'H', 'S', 'R', 'H', 'M', 'L', 'H', 'S', 'M', 'R', 'H']
+// 这几层不放补给，控制总量。
+const bare = [21, 47, 71, 81, 107]
 export const cliffItems = centers.flatMap((x, i) =>
-  i && (i % 10 === 1 || i % 10 === 7 || i === last - 1)
+  i && !bare.includes(i) && (i % 10 === 1 || i % 10 === 7 || i === last - 1)
     ? [
         {
           x,
@@ -48,13 +54,22 @@ export const cliffItems = centers.flatMap((x, i) =>
       ]
     : [],
 )
+function opposite(i: number) {
+  return shelf(centers[i] < 240 ? 424 : 56, i, ledgeWidth.post)
+}
 export const outposts = routes
   .flatMap((_, i) => [i * 10 + 4, i * 10 + 9])
   .filter(i => i < last - 4)
-  .map(i => {
-    const x = centers[i] < 240 ? 424 : 56
-    return shelf(x, i, ledgeWidth.post)
-  })
+  .map(opposite)
+// 固定炮台与机枪哨位错开层数，同样架在石阶对侧的崖壁上。
+export const turretPosts = [12, 27, 42, 57, 72, 82, 97, 107].map(opposite)
+// 在岩台上巡逻的守军，避开有补给的层。
+export const patrolLayers = [6, 15, 20, 26, 35, 40, 46, 55, 60, 66, 75, 80, 86, 95, 100, 105, 113]
+export const patrols = patrolLayers.map(i => [ledges[i].x + ledges[i].w / 2, heightAt(i)] as const)
+// 增援从崖壁跃上附近的岩台，只选离崖壁够近的层。返回起跳方向，太远时为 0。
+export const leapDir = (i: number) => (centers[i] <= 150 ? 1 : centers[i] >= 300 ? -1 : 0)
+// 增援出现的层数范围，以及两名之间的间隔（秒）。
+export const raids = { from: 8, until: last - 6, interval: 4.2, limit: 2 }
 export const rockGates = [
   // 谷底单次预警，水雾区成组落石，哨卡和登机坪前各留一段喘息。
   4, 10, 17, 24, 28, 32, 36, 41, 43, 47, 49, 53, 55, 62, 65, 70, 73, 76, 82, 85, 88, 91, 94, 96, 101, 104, 107, 110,
@@ -63,6 +78,8 @@ export const rockGates = [
 export const milestones = new Map([
   [1, '跳上岩台 · 一路向上攀登'],
   [3, '落石 · 避开红线或向上射击'],
+  [8, '增援来袭 · 留意两侧箭头'],
+  [11, '固定炮台 · 红灯亮起后避开'],
   [20, '下峡口 · 沿瀑布折返向上'],
   [40, '水雾带 · 注意连续落石'],
   [60, '半山哨卡 · 优先压制机枪'],

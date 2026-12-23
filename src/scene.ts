@@ -24,7 +24,17 @@ import { chapters } from './story'
 import { advance, closeBriefing, openBriefing } from './ui/briefing'
 import { browse, closeCodex, openCodex } from './ui/codex'
 import { el, show } from './ui/dom'
-import { openPanel, openTitle, setConfirm, setToggle, showHelp, stopCounting, type PanelState } from './ui/menu'
+import {
+  buildLevels,
+  openPanel,
+  openTitle,
+  setConfirm,
+  setToggle,
+  showHelp,
+  showLevel,
+  stopCounting,
+  type PanelState,
+} from './ui/menu'
 
 const Mode = {
   title: 'title',
@@ -47,6 +57,8 @@ export class Assault extends Phaser.Scene {
   private mode: Mode = Mode.title
   private duo = false
   private stage = firstStage
+  // 首页选中的起始关卡，返回首页后保留。
+  private picked = firstStage
   private run = stageAt(firstStage).create(false)
   // 进入本关时每名玩家的累计分数，重玩本关时恢复。
   private stageScores: number[] = []
@@ -72,13 +84,24 @@ export class Assault extends Phaser.Scene {
     }
     el('solo').onclick = () => choose(false)
     el('duo').onclick = () => choose(true)
+    const pick = (stage: number) => {
+      if (!isPlayable(stage)) return
+      unlock()
+      this.picked = stage
+      showLevel(stage)
+      selectCue(false)
+    }
+    buildLevels(pick)
+    showLevel(this.picked)
     window.addEventListener('keydown', event => {
       unlock()
       if (this.mode !== Mode.title || event.repeat) return
-      const solo: string[] = [Key.left2, Key.up2, 'Digit1']
-      const duo: string[] = [Key.right2, Key.down2, 'Digit2']
+      const solo: string[] = [Key.left2, 'Digit1']
+      const duo: string[] = [Key.right2, 'Digit2']
       if (solo.includes(event.code)) choose(false)
       if (duo.includes(event.code)) choose(true)
+      if (event.code === Key.up2) pick(this.picked - 1)
+      if (event.code === Key.down2) pick(this.picked + 1)
     })
     bind(
       code => this.command(code),
@@ -195,7 +218,7 @@ export class Assault extends Phaser.Scene {
       this.stage++
       this.stageScores = this.run.players.map(p => p.score)
     } else if (this.mode === Mode.title) {
-      this.stage = firstStage
+      this.stage = this.picked
       this.stageScores = []
     }
     this.run = stageAt(this.stage).create(this.duo)

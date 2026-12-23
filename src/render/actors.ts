@@ -54,6 +54,38 @@ const runner: Actor = {
     [891, 838, 1244, 1243, 1040, 1230, 945],
   ],
 }
+// 感染市民不拿枪，枪口坐标不使用，填 0。
+const zombie: Actor = {
+  image: picture(new URL('../../assets/actors/infected.webp', import.meta.url), 1254),
+  size: 0.096,
+  frames: [
+    [117, 5, 289, 402, 185, 0, 0],
+    [445, 129, 704, 402, 580, 0, 0],
+    [782, 33, 1237, 364, 960, 0, 0],
+    [67, 428, 390, 806, 190, 0, 0],
+    [507, 424, 760, 806, 590, 0, 0],
+    [875, 424, 1186, 806, 995, 0, 0],
+    [75, 844, 380, 1228, 193, 0, 0],
+    [512, 843, 759, 1221, 587, 0, 0],
+    [871, 841, 1190, 1227, 995, 0, 0],
+  ],
+}
+const zombieWoman: Actor = {
+  image: picture(new URL('../../assets/actors/infected-woman.webp', import.meta.url), 1254),
+  size: 0.092,
+  frames: [
+    [108, 2, 290, 408, 185, 0, 0],
+    [434, 114, 706, 404, 580, 0, 0],
+    [770, 30, 1246, 364, 960, 0, 0],
+    [62, 426, 398, 808, 190, 0, 0],
+    [494, 422, 774, 812, 600, 0, 0],
+    [866, 418, 1194, 808, 1000, 0, 0],
+    [70, 838, 390, 1232, 193, 0, 0],
+    [502, 838, 770, 1224, 600, 0, 0],
+    [862, 842, 1202, 1232, 995, 0, 0],
+  ],
+}
+const crowd = [zombie, zombieWoman]
 const hero: Actor = {
   image: picture(new URL('../../assets/actors/hero.webp', import.meta.url)),
   size: 0.092,
@@ -140,7 +172,7 @@ const partnerRun: Actor = {
     [1380, 455, 1730, 879, 1528, 1710, 652],
   ],
 }
-const actors = [hero, patrol, kneelingPatrol, kneelingDown, runner, aim, partnerBody, partnerAim, heroRun, partnerRun]
+const actors = [hero, patrol, kneelingPatrol, kneelingDown, runner, ...crowd, aim, partnerBody, partnerAim, heroRun, partnerRun]
 // 只处理缓存中的布料色域，避免改变皮肤、枪械和透明遮罩。
 function uniform(ctx: Pen, partner: boolean) {
   const pixels = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height)
@@ -225,6 +257,8 @@ function sprite(actor: Actor, frame: Frame, zoom = 1, hit = false) {
       }
       if (hit) ctx.filter = 'brightness(2.5)'
       else if (player) ctx.filter = 'brightness(1.24) saturate(1.23)'
+      // 城区背景偏暗，感染者稍微提亮。
+      else if (crowd.includes(actor)) ctx.filter = 'brightness(1.3)'
       cut(ctx, actor.image, l, t, r - l, b - t, margin, margin, width, height)
     })
     if (actor.partner !== undefined) uniform(image.getContext('2d')!, actor.partner)
@@ -259,11 +293,17 @@ export type Pose = {
   partner?: boolean
   hit?: boolean
   kick?: number
+  // 感染者前扑前压低身体。
+  coil?: boolean
+  // 感染者外貌：0 男，1 女。
+  look?: number
   landing?: number
 }
 // 按姿势选出兵种图集和帧：趴下、空中、跑动、站立；玩家斜向或向上瞄准时换用瞄准图集。
 function framing(angle: number, p: Pose): [Actor, number] {
   if (p.kind === GuardKind.kneel) return [p.aimDown ? kneelingDown : kneelingPatrol, 0]
+  if (p.kind === GuardKind.infected)
+    return [crowd[p.look ?? 0], p.air !== undefined ? 2 : p.coil ? 1 : p.step !== undefined ? 3 + (Math.floor(p.step * 0.65) % 6) : 0]
   let actor = p.kind === GuardKind.runner ? runner : p.kind === GuardKind.patrol ? patrol : p.partner ? partnerBody : hero
   let frame = p.low ? 1 : p.air !== undefined ? 2 : p.step !== undefined ? 3 + (Math.floor(p.step * 0.65) % 6) : 0
   if (p.kind && p.kick && p.air === undefined) frame = 1

@@ -8,13 +8,13 @@ import {
   drawCanyon,
   prepareCanyon,
 } from './art'
-import { ledges, outposts } from './layout'
+import { ledges, outposts, turretPosts } from './layout'
 import { CanyonRun } from './run'
 
 export const canyon: StageDef<CanyonRun> = {
   create: duo => new CanyonRun(duo),
   prepare: prepareCanyon,
-  platforms: [...ledges, ...outposts],
+  platforms: [...ledges, ...outposts, ...turretPosts],
   background: canyonBackground,
   scenery: canyonScenery,
   platform: canyonPlatform,
@@ -24,7 +24,7 @@ export const canyon: StageDef<CanyonRun> = {
   hud: {
     boss: '夜枭',
     // 提示放在下方，不挡住上方的落脚点和落石。
-    noticeY: 244,
+    noticeY: 248,
     // 按六段等分标记高度。
     ticks: [1, 2, 3, 4, 5].map(i => i / 6),
   },

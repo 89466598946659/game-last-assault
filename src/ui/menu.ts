@@ -1,5 +1,5 @@
 import type { Run } from '../game/run'
-import { isPlayable, stageAt } from '../stages'
+import { isPlayable, stageAt, stages } from '../stages'
 import { chapters, stageLabel } from '../story'
 import { el, replay, show } from './dom'
 
@@ -80,11 +80,25 @@ export function showHelp(duo: boolean) {
   el('help').querySelector('span')!.innerHTML = text.keys
   el('help').querySelector('b')!.textContent = text.touch
 }
+// 首页的选关按钮，按可玩关卡生成。
+export function buildLevels(pick: (stage: number) => void) {
+  el('levels').replaceChildren(
+    ...stages.map((_, i) => {
+      const button = document.createElement('button')
+      button.innerHTML = `<span>${String(i + 1).padStart(2, '0')}</span><b>${chapters[i].name}</b>`
+      button.onclick = () => pick(i + 1)
+      return button
+    }),
+  )
+}
+export function showLevel(stage: number) {
+  ;[...el('levels').children].forEach((button, i) => button.setAttribute('aria-pressed', String(i + 1 === stage)))
+}
 export function openTitle() {
   enter('title')
   setHeading('绝境突击', 'LAST ASSAULT', '进行游戏')
   show(false, 'home', 'stats', 'skip-scene', 'pad', 'pause')
-  show(true, 'modes', 'brief', 'archive', 'menu', 'help')
+  show(true, 'modes', 'levels', 'brief', 'archive', 'menu', 'help')
 }
 export function openPanel(state: PanelState, g: Run) {
   const won = state === 'win'
@@ -99,7 +113,7 @@ export function openPanel(state: PanelState, g: Run) {
   )
   el('label').innerHTML = `<b>${stageLabel(chapter.stage)}</b><i></i>${chapter.name}`
   setConfirm(false)
-  show(false, 'modes', 'brief', 'archive', 'skip-scene', 'pad', 'pause')
+  show(false, 'modes', 'levels', 'brief', 'archive', 'skip-scene', 'pad', 'pause')
   show(true, 'home', 'stats', 'menu', 'help')
   const progress = Math.round(Math.min(1, g.progress) * 100) + '%'
   const lives = g.players.reduce((sum, p) => sum + p.lives, 0)

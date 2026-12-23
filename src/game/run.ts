@@ -132,7 +132,8 @@ export abstract class Run {
   protected updateBoss(_dt: number) {}
   // 打掉一管血时调用。
   protected onPhaseChange() {}
-  protected engages(_guard: Guard) {
+  // 守卫和炮台是否处于交战范围。
+  protected engages(_unit: { y: number; runDir?: number }) {
     return true
   }
   // 增援兵的冲锋移动。
@@ -176,7 +177,7 @@ export abstract class Run {
     this.players[Number(bullet.partner)].score += points
     this.kills++
   }
-  // 尘土、命中火花和水花。
+  // 尘土、水花和撞击火花。子弹打中敌人不冒火星。
   protected debris(x: number, y: number, kind: SparkKind) {
     for (let i = 0; i < 6; i++)
       this.sparks.push({
@@ -240,7 +241,7 @@ export abstract class Run {
     this.hurtX = player.x - this.cam
     this.burst(player.x, player.y - 16, 14, sfx.playerDeath)
   }
-  private redeploy(player: Player) {
+  protected redeploy(player: Player) {
     // 从当前位置上方落回战场。清除上一条命的动作和射击状态。
     player.y = Math.max(this.camY + 48, player.y - 42)
     player.vy = player.floor = player.grace = player.buffer = 0
@@ -384,7 +385,7 @@ export abstract class Run {
   }
   private updateTurrets(dt: number) {
     for (const t of this.turrets) {
-      if (t.life <= 0 || t.x < this.cam || t.x > this.cam + 440) continue
+      if (t.life <= 0 || t.x < this.cam || t.x > this.cam + 440 || !this.engages(t)) continue
       t.hit -= dt
       t.recoil = Math.max(0, t.recoil - dt * 8)
       // 红灯亮起后锁定弹道，玩家可跳开或趴下。
@@ -431,11 +432,10 @@ export abstract class Run {
     }
     return false
   }
-  // 有生命值的机械单位共用的受击反馈，返回是否击毁。
+  // 有生命值的机械单位共用的受击反馈（闪白和金属声，不冒火星），返回是否击毁。
   protected strike(unit: { life: number; hit: number }, b: Bullet, points: number) {
     unit.life -= b.damage
     unit.hit = hitFlash
-    this.debris(b.x, b.y, 'hit')
     sfx.impact(true)
     if (unit.life > 0) return false
     this.award(b, points)

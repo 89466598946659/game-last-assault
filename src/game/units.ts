@@ -3,6 +3,12 @@ export const guardSpec = { points: 200, reload: 2.4, shotSpeed: 107 }
 export const droneSpec = { life: 8, points: 350, reload: 2.5, shotSpeed: 96 }
 // lock 为炮口亮起红灯、锁定方向到开火的时间。
 export const turretSpec = { life: 12, points: 500, reload: 3, lock: 0.6, shotSpeed: 122, fan: [-0.21, 0, 0.21] }
+// 第四关的感染者。coil 为前扑前压低身体的时间，rest 为扑空后的停顿。
+export const infectedSpec = { points: 200, speed: 74, fastSpeed: 132, reach: 60, coil: 0.35, rest: 0.7, leapSpeed: 165 }
+// 喷吐者：glow 为喉囊发亮到吐出酸液的时间。
+export const spitterSpec = { life: 6, points: 300, reload: 2.6, glow: 0.6 }
+// 攀附者：shake 为扑下前抖落灰尘的时间。
+export const climberSpec = { life: 2, points: 300, shake: 0.5, speed: 84 }
 export const crawlerSpec = { life: 6, points: 300, speed: 112 }
 // 增援的同屏上限。
 export const maxReinforcements = 3
@@ -10,10 +16,12 @@ export const maxReinforcements = 3
 // 首领血量分为多管，打掉一管后进入下一阶段。
 export const bossBars = 3
 export const bossPoints = 3000
-export const bossBarHp = { fort: 55, grinder: 55, owl: { solo: 45, duo: 60 } }
+export const bossBarHp = { fort: 55, grinder: 55, owl: { solo: 45, duo: 60 }, colossus: { solo: 32, duo: 42 } }
 // 首领的炮口可单独击毁，毁掉后不再开火，换阶段也不恢复。
 export const bossGunSpec = { life: 24, points: 500 }
 export const bossGun = () => ({ life: bossGunSpec.life, hit: 0 })
+// 巨像的双臂目标大、容易误中，血量更高。
+export const giantArmLife = 48
 export type BossGun = ReturnType<typeof bossGun>
 // 首领炮口和无人机在开火前亮红灯的时间。
 export const muzzleWarning = 0.55
@@ -22,12 +30,12 @@ export const hitFlash = 0.08
 
 export const Post = { kneel: 'kneel', roof: 'roof' } as const
 export type Post = (typeof Post)[keyof typeof Post]
-export const GuardKind = { patrol: 'patrol', runner: 'runner', kneel: 'kneel' } as const
+export const GuardKind = { patrol: 'patrol', runner: 'runner', kneel: 'kneel', infected: 'infected' } as const
 export type GuardKind = (typeof GuardKind)[keyof typeof GuardKind]
 
 // 增援沿一个方向冲过战场，途中最多停下射击一次。face 是巡逻时的行走朝向。
 export function guard(x: number, y: number, wait: number, runDir = 0, post?: Post) {
-  const kind: GuardKind = post ? GuardKind.kneel : runDir ? GuardKind.runner : GuardKind.patrol
+  const kind = (post ? GuardKind.kneel : runDir ? GuardKind.runner : GuardKind.patrol) as GuardKind
   return {
     x,
     y,
@@ -43,9 +51,22 @@ export function guard(x: number, y: number, wait: number, runDir = 0, post?: Pos
     runDir,
     vy: 0,
     face: runDir || 1,
+    // 以下只用于感染者：移动速度、前扑蓄势和扑空停顿的剩余时间。
+    speed: 0,
+    coil: 0,
+    rest: 0,
+    // 外貌序号，对应 actors.ts 的感染者图集。
+    look: 0,
   }
 }
 export type Guard = ReturnType<typeof guard>
+// 感染市民不开枪，靠近后前扑。
+export const infected = (x: number, y: number, dir: number, fast = false, look = 0): Guard => ({
+  ...guard(x, y, Infinity, dir),
+  kind: GuardKind.infected,
+  speed: fast ? infectedSpec.fastSpeed : infectedSpec.speed,
+  look,
+})
 
 export const drone = (x: number, y: number) => ({ x, y, base: x, alt: y, wait: 1.45, life: droneSpec.life, hit: 0 })
 export const turret = (x: number, y: number) => ({

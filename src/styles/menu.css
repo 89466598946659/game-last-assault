@@ -234,7 +234,7 @@ h1 {
 }
 
 /* 按键共用金属斜面、侧壁和下压行程。 */
-#modes button, .actions button, #options button, .story-actions button, #codex button {
+#modes button, #levels button, .actions button, #options button, .story-actions button, #codex button {
   background: var(--plate);
   background-blend-mode: soft-light, normal;
   border-radius: 0.3cqw;
@@ -254,7 +254,7 @@ h1 {
 #modes:not([hidden]) {
   display: flex;
   gap: 1cqw;
-  margin-top: 2.6cqw;
+  margin-top: 1.8cqw;
 }
 #modes button {
   flex: 1;
@@ -286,7 +286,7 @@ h1 {
   color: #d6d3c4;
   letter-spacing: 0.1cqw;
 }
-#modes button::after {
+:is(#modes, #levels) button::after {
   content: '';
   position: absolute;
   left: -1px;
@@ -298,7 +298,7 @@ h1 {
   transform-origin: left;
   transition: transform 0.2s;
 }
-#modes [aria-pressed='true'] {
+:is(#modes, #levels) [aria-pressed='true'] {
   color: var(--ink);
   background: var(--wear), var(--brass);
   border-color: var(--amber);
@@ -309,11 +309,43 @@ h1 {
   background: var(--amber);
   border-color: var(--amber);
 }
-#modes [aria-pressed='true']::after {
+:is(#modes, #levels) [aria-pressed='true']::after {
   transform: none;
 }
-#modes button:hover {
+:is(#modes, #levels) button:hover {
   border-color: var(--edge-hover);
+}
+
+/* 选关 */
+#levels {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.6cqw 1cqw;
+  margin-top: 1.1cqw;
+}
+#levels button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8cqw;
+  height: 3.3cqw;
+  padding: 0;
+  white-space: nowrap;
+  color: var(--muted);
+  border: 1px solid var(--edge);
+}
+#levels span {
+  padding-top: 0.3cqw;
+  font: 700 1.7cqw/1 var(--digits);
+}
+#levels b {
+  font-size: 1.4cqw;
+  font-weight: 600;
+  letter-spacing: 0.1cqw;
+}
+#levels [aria-pressed='true'] span {
+  color: var(--amber);
 }
 
 /* 主次按钮 */

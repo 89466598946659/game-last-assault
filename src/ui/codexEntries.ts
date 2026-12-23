@@ -1,14 +1,19 @@
-import { livesPerStage, pickupPoints } from '../game/constants'
+import { groundY, livesPerStage, pickupPoints } from '../game/constants'
 import {
   GuardKind,
   bossBarHp,
+  bossGun,
   bossGunSpec,
   bossBars,
   bossPoints,
+  climberSpec,
   crawlerSpec,
   droneSpec,
+  giantArmLife,
   guardSpec,
+  infectedSpec,
   maxReinforcements,
+  spitterSpec,
   turretSpec,
 } from '../game/units'
 import { Gun, Supply, baseBulletSpeed, boostedBulletSpeed, spread, weapons } from '../game/weapons'
@@ -22,7 +27,11 @@ import { isPlayable } from '../stages'
 import { drawOwl } from '../stages/canyon/art'
 import { jungleLayout } from '../stages/jungle/layout'
 import { drawCrawler, grinder } from '../stages/mill/art'
+import { outposts, patrols as canyonPatrols, turretPosts } from '../stages/canyon/layout'
 import { crawlerStarts } from '../stages/mill/layout'
+import { drawClimber, drawColossus, drawSpitter } from '../stages/city/art'
+import { colossus, colossusPose } from '../stages/city/colossus'
+import { cityLayout, climbers, hordeLimit, hordes, spitters } from '../stages/city/layout'
 import {
   chapters,
   characters,
@@ -155,7 +164,6 @@ const outpost = {
 
 // 未开放关卡的首领。关卡登记后自动移除剪影，届时在 bosses 分类补上正式条目。
 const futureBosses: [stage: number, name: string, en: string, text: string][] = [
-  [4, '巨像', 'COLOSSUS', '在新塔城市中心游荡的变异巨人，残破的身躯上还挂着军服碎片。'],
   [5, '猛犸', 'MAMMOTH', '在永冬基地外围巡逻的重型战车，冰原上最坚硬的移动堡垒。'],
   [6, '寄生母体', 'BROOD MOTHER', '守在地下实验室底层入口的寄生生命体，培养舱里的怪物都由它孕育。'],
   [7, '伊芙', 'EVE', '原种与克莱恩博士融合后的最终进化体，每被打退一次都会变得更强。'],
@@ -223,7 +231,7 @@ export const sections: Section[] = [
         en: 'PATROL',
         tag: '黑蝎步兵',
         art: enemy(GuardKind.patrol),
-        stats: [['耐久', '一枪击倒'], ['分值', String(guardSpec.points)], ['第一关', `${outpost.patrols} 名`]],
+        stats: [['耐久', '一枪击倒'], ['分值', String(guardSpec.points)], ['第一关', `${outpost.patrols} 名`], ['第三关', `${canyonPatrols.length} 名`], ['第四关', `${cityLayout.patrols.filter(([, , post]) => !post).length} 名`]],
         text: '黑蝎军团最常见的步兵，在固定区域来回巡逻，行走时面朝前进方向。一旦停下转身对准你，就是要开火了。碰到他们的身体同样会损失一条命。',
         tips: ['敌弹是带深色描边的红色圆点，比你的子弹慢，看准了可以跳过去。'],
       },
@@ -233,7 +241,7 @@ export const sections: Section[] = [
         tag: '黑蝎步兵',
         art: enemy(GuardKind.runner, { step: 4 }),
         stats: [['耐久', '一枪击倒'], ['分值', String(guardSpec.points)], ['同屏', `最多 ${maxReinforcements} 名`]],
-        text: '开局约 4 秒后开始从屏幕边缘冲进战场。推进时从前方来，停下时改为左右交替包抄，途中最多停下射击一次。进入堡垒战后增援撤离。',
+        text: '开局约 4 秒后开始从屏幕边缘冲进战场。推进时从前方来，停下时改为左右交替包抄，途中最多停下射击一次。进入堡垒战后增援撤离。在瀑布峡谷，他们会从两侧崖壁跃上岩台，沿石阶一路往下追。',
         tips: ['屏幕边缘闪烁的箭头提示来袭方向，提前转身或起跳。'],
       },
       {
@@ -241,7 +249,7 @@ export const sections: Section[] = [
         en: 'MARKSMAN',
         tag: '黑蝎步兵',
         art: enemy(GuardKind.kneel),
-        stats: [['耐久', '一枪击倒'], ['分值', String(guardSpec.points)], ['第一关', `高台 ${outpost.marksmen} 名 · 堡垒 ${outpost.rooftop} 名`]],
+        stats: [['耐久', '一枪击倒'], ['分值', String(guardSpec.points)], ['第一关', `高台 ${outpost.marksmen} 名 · 堡垒 ${outpost.rooftop} 名`], ['第三关', `${outposts.length} 名`], ['第四关', `${cityLayout.patrols.filter(([, , post]) => post).length} 名`]],
         text: '单膝跪地守在高台和堡垒顶部，会根据你的位置切换平射与俯射。堡垒顶上的两名交替开火。',
         tips: ['用斜上射击把他们逐个打下来。'],
       },
@@ -268,9 +276,40 @@ export const sections: Section[] = [
         en: 'TURRET',
         tag: '黑蝎机械',
         art: () => scene(56, 40, c => drawTurret(c, { x: 30, y: 38, angle: Math.PI * 1.08, recoil: 0, hit: 0, wait: 2 })),
-        stats: [['生命', String(turretSpec.life)], ['分值', String(turretSpec.points)], ['开火', `${every(turretSpec.reload)} · ${turretSpec.fan.length} 发扇形`], ['第一关', `${jungleLayout.turrets.length} 座`]],
+        stats: [['生命', String(turretSpec.life)], ['分值', String(turretSpec.points)], ['开火', `${every(turretSpec.reload)} · ${turretSpec.fan.length} 发扇形`], ['第一关', `${jungleLayout.turrets.length} 座`], ['第三关', `${turretPosts.length} 座`], ['第四关', `${cityLayout.turrets.length} 座`]],
         text: '炮管持续转向瞄准你。炮口红灯亮起时方向锁定，0.6 秒后发射三发扇形炮弹。',
         tips: ['步枪 6 发或激光 2 发即可摧毁。看到红灯就换位置。'],
+      },
+      {
+        name: '感染市民',
+        en: 'INFECTED',
+        tag: '第四关 · 原种感染者',
+        art: () =>
+          scene(84, 50, c => {
+            soldier(c, 24, 46, 1, 0, { kind: GuardKind.infected, time: 0, step: 0 })
+            soldier(c, 60, 46, 1, 0, { kind: GuardKind.infected, time: 0, step: 5, look: 1 })
+          }),
+        stats: [['耐久', '一枪击倒'], ['分值', String(infectedSpec.points)], ['尸潮', `${hordes.length} 波`], ['同屏', `最多 ${hordeLimit} 名`]],
+        text: '被原种寄生的新塔城市民。他们不开枪，成群逼近，靠近后压低身体停顿片刻，随即前扑。碰到就会损失一条命。医院街区一带还有跑得更快的个体。',
+        tips: ['停顿的瞬间最好打。来不及开枪就起跳，等他扑空。', '把他们引到油桶旁或正在坍塌的楼板下。'],
+      },
+      {
+        name: '喷吐者',
+        en: 'SPITTER',
+        tag: '第四关 · 变异体',
+        art: () => scene(60, 50, c => drawSpitter(c, { x: 28, y: 46, face: 1, wait: 0.1, kick: 0, hit: 0 }, 0)),
+        stats: [['生命', String(spitterSpec.life)], ['分值', String(spitterSpec.points)], ['喷吐', every(spitterSpec.reload)], ['第四关', `${spitters.length} 只`]],
+        text: '臃肿得无法移动的变异体。喉囊鼓起发亮后，朝你所在的位置吐出一团抛物线酸液。',
+        tips: ['看到喉囊发亮就离开原地。酸液可以在空中打碎。'],
+      },
+      {
+        name: '攀附者',
+        en: 'CLINGER',
+        tag: '第四关 · 变异体',
+        art: () => scene(50, 50, c => drawClimber(c, { x: 25, y: 6, state: 'hang', face: 1, travel: 0, hit: 0, wait: 1 }, 0)),
+        stats: [['生命', String(climberSpec.life)], ['分值', String(climberSpec.points)], ['第四关', `${climbers.length} 只`]],
+        text: '倒挂在高处钢架下的变异体。有人经过时先抖落灰尘，随后扑下，落地后贴着地面追击。',
+        tips: ['提前用斜上射击打下来。落地后趴射或跳过它。'],
       },
     ],
   },
@@ -309,6 +348,20 @@ export const sections: Section[] = [
         stats: [['单人', bars(bossBarHp.owl.solo)], ['双人', bars(bossBarHp.owl.duo)], ['通关奖励', String(bossPoints)], ['炮口', `2 门 · 各 ${bossGunSpec.life} 点`], ['弱点', '机腹红色核心']],
         text: '鹰巢机场的跑道被封锁后，黑蝎将最后一批低温罐装上了这架垂直起降的护航机。双炮亮灯后开火。左发动机起火后会隔轮锁定落点齐射，双侧起火后每轮都锁定。机身能挡下所有子弹，只有命中机腹红色核心才会扣血。两侧炮口可以分别击毁，毁掉后不再开火。',
         tips: ['追到机身下方向上射击，对准红色核心。先拆掉一侧炮口，弹幕就少一半。红圈锁定后立即横移，避开扇形齐射。'],
+      },
+      {
+        name: '巨像',
+        en: 'COLOSSUS',
+        tag: '第四关 · 变异巨人',
+        art: () =>
+          scene(150, 170, c => {
+            c.translate(75, 164 - groundY)
+            const giant = { ...colossus(0), dir: 1 }
+            drawColossus(c, colossusPose(giant, 0), { guns: [bossGun(), bossGun()], flash: 0, time: 0 })
+          }, 5),
+        stats: [['单人', bars(bossBarHp.colossus.solo)], ['双人', bars(bossBarHp.colossus.duo)], ['通关奖励', String(bossPoints)], ['双臂', `2 条 · 各 ${giantArmLife} 点`], ['弱点', '胸口红色核心']],
+        text: '堵在新塔城医院门口的变异巨人，残破的身躯上还挂着军服碎片。它在整条街上来回走动，踩踏、投掷汽车。第二阶段加入横扫和砸地，末阶段会锁定你的位置跃起重砸，并引来零星感染者。身体能挡下所有子弹，只有命中胸口核心才会扣血。',
+        tips: ['身体可以穿过，只有落脚、挥臂和砸地会伤人。红区就是伤害范围。', '横扫时趴下，砸地后跳过冲击波。', '打残手臂后，对应的投掷或横扫就不再出现。站在较高的钢架上平射，正好打中核心。'],
       },
       ...futureBosses.filter(([stage]) => !isPlayable(stage)).map(([stage, name, en, text]): Entry => ({
         name,

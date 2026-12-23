@@ -12,6 +12,11 @@ const details = {
     tone(2550, 380, 0.72, 0.067, 'noise')
     tone(460, 130, 0.26, 0.021, 'triangle')
   },
+  // 远处的防空警报。
+  siren() {
+    tone(420, 610, 1.3, 0.016, 'triangle')
+    tone(300, 90, 0.7, 0.03, 'noise')
+  },
   // 阵风。
   gust() {
     tone(450, 130, 0.8, 0.055, 'noise')

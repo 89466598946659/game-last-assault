@@ -67,6 +67,7 @@ function drawBattle(c: Pen, g: Run, stage: StageDef) {
     // 屏幕边缘的双箭头朝向来兵的冲锋方向。
     const dir = g.reinforcementDir
     drawIncoming(c, cam + (dir > 0 ? 6 : W - 6), dir, g.time)
+    if (g.flanked) drawIncoming(c, cam + (dir > 0 ? W - 6 : 6), -dir, g.time)
   }
   drawUnits(c, g)
   if (g instanceof RouteRun && g.flight) {
@@ -98,7 +99,7 @@ function drawUnits(c: Pen, g: Run) {
     drawBarrel(c, barrel.x, barrel.y)
   }
   for (const t of g.turrets) {
-    if (t.life <= 0 || t.x < cam - 26 || t.x > cam + W + 26) continue
+    if (t.life <= 0 || t.x < cam - 26 || t.x > cam + W + 26 || t.y < g.camY || t.y > g.camY + H + 40) continue
     drawTurret(c, t)
   }
   for (const d of g.drones) {
@@ -135,9 +136,11 @@ function drawGuards(c: Pen, g: Run) {
           kind: e.kind,
           aimDown: e.aimDown,
           time: g.time,
-          step: walking ? e.travel : undefined,
+          step: walking && e.rest <= 0 ? e.travel : undefined,
           air: e.vy || undefined,
           kick: e.kick,
+          coil: e.coil > 0,
+          look: e.look,
         },
       )
     }

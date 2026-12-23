@@ -258,9 +258,9 @@ const incoming = [teamColors.enemy.label, '#ac1d27'].map(color =>
     c.stroke()
   }),
 )
-export function drawIncoming(c: Pen, x: number, dir: number, time: number) {
+export function drawIncoming(c: Pen, x: number, dir: number, time: number, y = 90) {
   c.save()
-  c.translate(x, 90)
+  c.translate(x, y)
   c.scale(dir, 1)
   c.drawImage(incoming[Math.floor(time * 8) % 2], -2, 0, 24, 18)
   c.restore()

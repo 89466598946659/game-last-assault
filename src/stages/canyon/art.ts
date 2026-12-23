@@ -1,24 +1,25 @@
-import { H, W, groundY } from '../../game/constants'
+import { H, W, clamp01, groundY } from '../../game/constants'
 import { fortSink, owlGuns, owlSides } from '../../game/geometry'
 import { SOLID, type Platform } from '../../game/layout'
 import { muzzleWarning, type BossGun } from '../../game/units'
 import { box, picture, texture, type Pen } from '../../render/art'
+import { drawIncoming } from '../../render/hud'
 import { drawPlatform } from '../../render/props'
 import { breach, drawGunDamage, drawSites, mist, plume, shearGun, wreckIndex, type Site } from '../../render/sites'
-import { heightAt, ledgeWidth, rise, summit } from './layout'
+import { heightAt, ledgeWidth, rise, summit, viewAt, last } from './layout'
 import type { CanyonRun } from './run'
 
 const gorge = picture(new URL('../../../assets/scenery/canyon.webp', import.meta.url))
 const aircraft = picture(new URL('../../../assets/actors/owl.webp', import.meta.url))
 const terrain = picture(new URL('../../../assets/scenery/ledges.webp', import.meta.url))
 const sites: readonly Site[] = [
-  ['tower', -6, heightAt(19) + 3, 103],
-  ['station', -28, heightAt(39) + 6, 135],
-  ['tower', 382, heightAt(59) + 3, 101],
-  ['station', -28, heightAt(64) + 6, 135],
-  ['station', -28, heightAt(84) + 6, 135],
-  ['tower', -6, heightAt(99) + 3, 105],
-  ['station', 374, heightAt(109) + 6, 135],
+  ['tower', -6, heightAt(19) + 2, 103],
+  ['station', -28, heightAt(39) + 4, 135],
+  ['tower', 382, heightAt(59) + 2, 101],
+  ['station', -28, heightAt(64) + 4, 135],
+  ['station', -28, heightAt(84) + 4, 135],
+  ['tower', -6, heightAt(99) + 2, 105],
+  ['station', 374, heightAt(109) + 4, 135],
   ['cold', 373, heightAt(114), 93],
 ]
 
@@ -65,7 +66,7 @@ export function canyonScenery(c: Pen, g: CanyonRun) {
   c.save()
   // 岩台下沿的水珠先聚集，随后加速坠落。
   for (const ledge of g.platforms) {
-    if ((ledge.w !== ledgeWidth.small && ledge.w !== ledgeWidth.large) || ledge.y < g.camY - 60 || ledge.y > g.camY + H) continue
+    if ((ledge.w !== ledgeWidth.small && ledge.w !== ledgeWidth.large) || ledge.y < g.camY || ledge.y > g.camY + H) continue
     const age = (t * 0.68 + Math.abs(ledge.y) * 0.027) % 1
     const drop = Math.max(0, age - 0.6)
     const x = ledge.x + ledge.w * (ledge.x % 3 ? 0.32 : 0.68)
@@ -80,7 +81,19 @@ export function canyonScenery(c: Pen, g: CanyonRun) {
   drawSites(c, g, sites, 0.72)
 }
 
-export function canyonPlatform(c: Pen, p: Platform, { time }: CanyonRun) {
+// 石阶滚入画面时渐显，停稳后不会在 HUD 后面露出半截。登顶后跑道下方的石阶随镜头隐去。
+export function canyonPlatform(c: Pen, p: Platform, g: CanyonRun) {
+  const buried = g.inFort && p.y > summit
+  const alpha = buried
+    ? clamp01((g.camY - viewAt(last)) / (viewAt(last - 1) - viewAt(last)))
+    : clamp01((p.y - g.camY) / 40)
+  if (!alpha) return
+  c.save()
+  c.globalAlpha = alpha
+  paintPlatform(c, p, g.time)
+  c.restore()
+}
+function paintPlatform(c: Pen, p: Platform, time: number) {
   const { x, y, w } = p
   if (y === summit) {
     // 塔台和机库位于跑道后方，跑道上沿与角色落脚点相同。
@@ -97,7 +110,7 @@ export function canyonPlatform(c: Pen, p: Platform, { time }: CanyonRun) {
   }
   if (p.type === SOLID || w === ledgeWidth.post || w === ledgeWidth.rest) {
     drawPlatform(c, x, y, w, false)
-    if (p.type === SOLID) box(c, x, y + 14, w, 48, '#142e38')
+    if (p.type === SOLID) box(c, x, y + 14, w, 72, '#142e38')
     if (w === ledgeWidth.rest) {
       box(c, x + 5, y + 4, 38, 11, '#162b31')
       c.fillStyle = '#ffdf8a'
@@ -119,7 +132,9 @@ export function canyonPlatform(c: Pen, p: Platform, { time }: CanyonRun) {
   c.restore()
 }
 export function drawOwl(c: Pen, x: number, y: number, time: number, wait: number, flash: number, guns: BossGun[] = []) {
-  for (const side of [-1, 1]) {
+  for (const [i, side] of owlSides.entries()) {
+    // 炮口击毁后这一侧的尾焰熄灭，只剩断口冒火。
+    if (guns[i]?.life <= 0) continue
     const at = x + side * 42
     const flame = 10 + Math.sin(time * 38 + side) * 2 + 6 * Math.abs(Math.cos(time * 0.93))
     const jet = c.createLinearGradient(0, y, 0, y + flame + 10)
@@ -155,6 +170,7 @@ export function drawOwl(c: Pen, x: number, y: number, time: number, wait: number
     }
 }
 export function drawCanyon(c: Pen, g: CanyonRun) {
+  if (g.incoming) drawIncoming(c, g.incoming.dir > 0 ? 6 : W - 6, g.incoming.dir, g.time, Math.max(g.camY + 58, heightAt(g.incoming.layer) - 30))
   for (const r of g.rocks) {
     if (r.wait > 0) {
       const y = g.camY + 46

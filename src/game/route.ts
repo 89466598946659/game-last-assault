@@ -23,7 +23,11 @@ export abstract class RouteRun extends Run {
   private nextFlight = 0
   private lastAdvance = 0
   private advanceX = 0
-  private readonly fixedGuardCount: number
+  protected readonly fixedGuardCount: number
+  // 增援的同屏上限，关卡可按路段调整。
+  protected reinforcementLimit = maxReinforcements
+  // 两侧同时来敌时，屏幕两边都亮箭头。
+  flanked = false
   private readonly announced = new Set<string>()
 
   constructor(stage: number, duo: boolean, openingText: string, barHp: number, layout: RouteLayout) {
@@ -132,7 +136,10 @@ export abstract class RouteRun extends Run {
       this.platforms.find(p => p.type !== STEEL && p.timer < collapseDelay && x >= p.x && x < p.x + p.w)?.y ?? waterY
     )
   }
-  private reinforce(dt: number) {
+  protected recruit(x: number, y: number, dir: number): Guard {
+    return guard(x, y, 1.6, dir)
+  }
+  protected reinforce(dt: number) {
     // 回收离场或阵亡的增援，固定巡逻兵保留原有状态。
     for (let i = this.enemies.length - 1; i >= this.fixedGuardCount; i--) {
       const e = this.enemies[i]
@@ -151,12 +158,12 @@ export abstract class RouteRun extends Run {
       if (stalled) this.reinforcementWait = Math.min(this.reinforcementWait, 2.8)
       else this.reinforcementDir = -1
     }
-    if (this.enemies.length >= this.fixedGuardCount + maxReinforcements) return
+    if (this.enemies.length >= this.fixedGuardCount + this.reinforcementLimit) return
     this.reinforcementWait -= dt
     if (this.reinforcementWait > 0) return
     const dir = this.reinforcementDir
     const x = this.cam + (dir > 0 ? -24 : 504)
-    this.enemies.push(guard(x, this.roadY(x), 1.6, dir))
+    this.enemies.push(this.recruit(x, this.roadY(x), dir))
     this.reinforcementDir = -dir
     // 瓶颈处由固定守军和机关主攻，开阔路段加强机动增援。
     const interval = this.layout.reinforcements.find(([until]) => this.cam < until)?.[1] ?? 4
@@ -168,9 +175,13 @@ export abstract class RouteRun extends Run {
     if (ahead < 90) e.wait = Infinity
     const ground = this.roadY(e.x)
     if (e.wait <= 0.5 && !e.vy && e.y === ground) return
-    const dx = e.runDir * (ground === waterY ? 68 : 108) * dt
+    this.trek(e, e.runDir * (ground === waterY ? 68 : 108) * dt, dt)
+  }
+  // 沿主路移动 dx：遇台阶起跳，断桥处落水。
+  protected trek(e: { x: number; y: number; vy: number; travel: number }, dx: number, dt: number) {
+    const ground = this.roadY(e.x)
     // 提前起跳越过台阶，落水后也能跃上对岸。
-    if (e.y === ground && this.roadY(e.x + e.runDir * 26) < ground) e.vy = -330
+    if (e.y === ground && this.roadY(e.x + Math.sign(dx) * 26) < ground) e.vy = -330
     e.vy += gravity * dt
     e.y += e.vy * dt
     const next = this.roadY(e.x + dx)
@@ -210,6 +221,8 @@ export abstract class RouteRun extends Run {
     sfx.impact(true)
     return true
   }
+  // 油桶爆炸波及本关独有的敌人。
+  protected scorch(_x: number, _y: number, _radius: number, _b: Bullet) {}
   private hitBarrel(b: Bullet) {
     const barrel = this.barrels.find(
       o => o.active && Math.abs(b.x - o.x) <= barrelWidth / 2 && b.y >= o.y - barrelHeight && b.y <= o.y,
@@ -223,10 +236,11 @@ export abstract class RouteRun extends Run {
       this.award(b, guardSpec.points)
       this.burst(e.x, e.y - 14)
     }
+    this.scorch(barrel.x, barrel.y, 94, b)
     return true
   }
   // 首领外壳挡下所有子弹，只有圆形核心会扣血，炮口可单独击毁。
-  private hitArmor(b: Bullet, dt: number) {
+  protected hitArmor(b: Bullet, dt: number): boolean {
     const { bossX } = this.layout
     const x = bossX + coreX
     const y = groundY - coreHeight
@@ -251,12 +265,10 @@ export abstract class RouteRun extends Run {
     if (!this.inFort || b.x < bossX || b.y <= armorTop || b.y > groundY) return false
     const halfChord = Math.sqrt(Math.max(0, coreRadius ** 2 - offset ** 2))
     if (Math.abs(offset) > coreRadius || along < -halfChord) {
-      this.debris(b.x, b.y, 'hit')
       sfx.impact(true)
       return true
     }
     if (along - halfChord > speed * dt) return false
-    this.debris(b.x, b.y, 'hit')
     this.hitBoss(b.damage, x, y)
     return true
   }
