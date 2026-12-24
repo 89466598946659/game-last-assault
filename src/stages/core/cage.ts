@@ -4,13 +4,15 @@ import { cageMid, cageX } from './layout'
 // 首领伊芙：房间就是她的身体。壁面、眼睛、利齿和神经束的位置都在这里算，绘制与命中共用。
 export type Eye = { side: -1 | 0 | 1; slot: number; life: number; hit: number; blind: number }
 export type Nerve = { upright: boolean; at: number }
-export type Cage = {
+// 会移动的四个面。
+const sides = ['left', 'right', 'roof', 'rise'] as const
+export type Span = Record<(typeof sides)[number], number>
+export type Cage = Span & {
+  // 各面要去的位置和当前速度，招式只改 goal，由 creep 慢慢挪过去。
+  goal: Span
+  speed: Span
   // 左右肉壁向内伸出的距离。
-  left: number
-  right: number
-  // 上颚或顶壁离地的高度，以及地面抬起的高度。
-  roof: number
-  rise: number
+  // roof 为上颚或顶壁离地的高度，rise 为地面抬起的高度。
   eyes: Eye[]
   // 第二形态的利齿，false 为缺口；lost 为打瞎眼睛崩掉的牙。
   teeth: boolean[]
@@ -18,7 +20,7 @@ export type Cage = {
   hunger: number
   // 本形态已跳过的拍数。
   beats: number
-  // 神经束先亮一整拍，下一次第二响时放电；live 为已经放电。
+  // 神经束在前一拍的第一响亮起，隔一拍的第二响放电；live 为已经放电。
   nerves: Nerve[]
   live: boolean
   // 伸出的骨刺：哪一侧、离地高度。
@@ -53,6 +55,8 @@ export const jawBonus = { solo: 12, duo: 17 }
 export const gumDepth = 34
 // 合围。
 export const roofHigh = 206
+// 上颚入场前藏在画面外的高度。
+export const jawHidden = 250
 export const roofLow = 142
 export const coreRadius = 17
 export const nerveTime = 0.26
@@ -85,11 +89,20 @@ export const spurLength = (since: number) => spurReach * Math.min(clamp01(since 
 
 export const newEyes = (phase: number, life: number): Eye[] =>
   (phase === 0 ? [-1, -1, -1, 1, 1, 1] : phase === 1 ? [0, 0, 0] : []).map((side, i) => ({ side: side as Eye['side'], slot: i % 3, life, hit: 0, blind: 0 }))
-export const newCage = (phase: number, life: number): Cage => ({
+const rest = (phase: number): Span => ({
   left: phase ? 40 : wallRest,
   right: phase ? 40 : wallRest,
   roof: phase === 1 ? jawHigh : roofHigh,
   rise: 0,
+})
+// 换形态时从 from 的位置接着移动，不跳变。
+export const newCage = (phase: number, life: number, from = rest(phase)): Cage => ({
+  left: from.left,
+  right: from.right,
+  roof: from.roof,
+  rise: from.rise,
+  goal: rest(phase),
+  speed: { left: 0, right: 0, roof: 0, rise: 0 },
   eyes: newEyes(phase, life),
   teeth: Array(teethCount).fill(true),
   lost: [],
@@ -98,6 +111,19 @@ export const newCage = (phase: number, life: number): Cage => ({
   nerves: [],
   live: false,
 })
+// 各面平滑移向 goal：合拢约 1 秒走完一段，退开快一倍。
+export function creep(c: Cage, dt: number) {
+  for (const side of sides) {
+    const gap = c.goal[side] - c[side]
+    const closing = side === 'roof' ? gap < 0 : gap > 0
+    const rate = closing ? 4.5 : 9
+    c.speed[side] += (rate * rate * gap - 2 * rate * c.speed[side]) * dt
+    c[side] += c.speed[side] * dt
+    if (Math.abs(gap) > 0.05 || Math.abs(c.speed[side]) > 0.5) continue
+    c[side] = c.goal[side]
+    c.speed[side] = 0
+  }
+}
 // 重新长牙：留出两列宽的缺口，不与上次重复，也不留在玩家脚下。
 export function regrow(c: Cage, avoid: readonly number[]) {
   // 久不打瞎眼睛，缺口由两处减为一处，但总留一条活路。

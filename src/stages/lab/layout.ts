@@ -108,7 +108,7 @@ export const raids = { interval: 8, limit: 1, from: 160, until: hallEnd - 260 }
 // ───── 激光 ─────
 // 定时开关：两端坐标、亮起和熄灭的时间、相位。
 // 发射器从安装面到炮口的长度，光束从炮口算起。
-export const muzzleReach = 16
+export const muzzleReach = 25
 export type Gate = { x1: number; y1: number; x2: number; y2: number; on: number; off: number; phase: number }
 export const gates: readonly Gate[] = [
   // 升降井：横在缺口下方，先看准熄灭的时机再落。

@@ -22,7 +22,7 @@ export const Key = {
   escape: 'Escape',
 } as const
 export type Command = typeof Key.enter | typeof Key.escape | typeof Key.space
-// 触屏按钮，值为元素 id。射击按钮按住时也以此记入 keys。
+// 触屏按钮，值为元素 id，按住时也以此记入 keys。
 const Touch = { fire: 'fire', jump: 'jump' } as const
 
 // 当前按住的按键。
@@ -46,10 +46,11 @@ export function read(index = 0, coop = false) {
   const x = axis(dx, [Key.right1, Key.right2], [Key.left1, Key.left2])
   const y = axis(dy, [Key.down1, Key.down2], [Key.up1, Key.up2])
   const jump = jumped[index]
+  const jumpHeld = jump || (first ? held(Key.jump1, Touch.jump) : held(Key.jump2, Key.padJump2))
   const firePressed = fired[index]
   const fire = firePressed || (first ? held(Key.fire1, Touch.fire) : held(Key.fire2, Key.padFire2))
   jumped[index] = fired[index] = false
-  return { x, y, jump, fire, firePressed }
+  return { x, y, jump, jumpHeld, fire, firePressed }
 }
 export type Input = ReturnType<typeof read>
 const stick = el('stick'),
@@ -126,11 +127,9 @@ export function bind(command: (code: Command) => void, arrow: (code: string) => 
       node.setPointerCapture(e.pointerId)
       touches.set(e.pointerId, name)
       node.classList.add('pressed')
+      keys.add(name)
       if (name === Touch.jump) jumped[0] = true
-      else {
-        fired[0] = true
-        keys.add(name)
-      }
+      else fired[0] = true
     }
     node.onpointerup = node.onpointercancel = node.onlostpointercapture = (e: PointerEvent) => {
       if (!touches.delete(e.pointerId) || [...touches.values()].includes(name)) return

@@ -25,6 +25,8 @@ export class Player {
   // 离开平台后仍可起跳的时间，以及提前按跳的缓冲时间。
   grace = 0.1
   buffer = 0
+  // 按下跳键穿过钢架后，松开之前不连跳。
+  dropped = false
   cooldown = 0
   spreadRounds = 0
   // 按住开火以来 M 已连射的发数，松开、重按或换枪后清零。

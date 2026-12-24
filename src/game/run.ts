@@ -577,8 +577,13 @@ export abstract class Run {
   private jump(player: Player, input: Input, dt: number) {
     if (input.jump) player.buffer = 0.13
     player.buffer -= dt
-    if (player.buffer <= 0 || player.grace <= 0) return
+    if (!input.jumpHeld) player.dropped = false
+    const pressed = player.buffer > 0 && player.grace > 0
+    // 按住不放时，落地即再次起跳。
+    if (!pressed && !(input.jumpHeld && player.floor && !player.dropped)) return
+    // 穿下钢架只认重新按下，免得按住时一路穿到底。
     const drop =
+      pressed &&
       this.canDrop(player) &&
       input.y === 1 &&
       this.platforms.some(
@@ -587,6 +592,7 @@ export abstract class Run {
     // 脚底移到当前钢架下方，下一层仍正常参与碰撞。
     if (drop) player.y += 1
     else sfx.jump()
+    player.dropped = drop
     player.vy = drop ? 80 : -jumpSpeed
     player.grace = player.buffer = player.floor = 0
   }

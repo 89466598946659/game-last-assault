@@ -10,6 +10,7 @@
   box-shadow: inset 0 0 1.2cqw #000c, 0 0.2cqw 0.5cqw #000a;
 }
 .avatar canvas,
+.avatar img,
 .avatar svg {
   display: block;
   width: 100%;
@@ -17,9 +18,6 @@
 }
 .avatar svg {
   fill: color-mix(in srgb, var(--who) 26%, #1b2420);
-}
-.avatar .mark {
-  fill: var(--who);
 }
 .avatar .line {
   fill: none;

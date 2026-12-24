@@ -9,7 +9,7 @@ import { bossBarHp, bossBars, huskSpec, infected, larvaSpec, phageSpec, type Gua
 import { Gun, Supply } from '../../game/weapons'
 import { openingNotice } from '../../story'
 import {
-  bites, cagePace, coreRadius, coreSpot, eyeLife, eyeOpen, eyeRadius, eyeSpot, faces, gumDepth, jawBonus, jawHigh, jawLow, jawStep, jawTip, minGap,
+  bites, cagePace, coreRadius, coreSpot, creep, eyeLife, eyeOpen, eyeRadius, eyeSpot, faces, gumDepth, jawBonus, jawHidden, jawHigh, jawLow, jawStep, jawTip, minGap,
   nerveTime, newCage, regrow, roofHigh, roofLow, shiftTime, spasmEvery, spurLength, spurTime, toothAt, wallRecoil, wallRest, wallStep,
   type Cage, type Eye,
 } from './cage'
@@ -372,11 +372,13 @@ export class CoreRun extends Run {
       sfx.creak()
     }
     if (phase === 1 && bites(cage.beats + 1)) sfx.creak()
+    // 单数拍的第一响亮起，双数拍的第二响放电，两次放电之间留出一拍输出。
+    if (phase === 2 && cage.beats % 2 === 0) this.kindle()
   }
-  // 神经束亮起，提前一整拍标出位置。贴地、竖向、齐腰、竖向轮流。
+  // 神经束亮起，提前一拍半标出位置，至放电约 2 秒。贴地、竖向、齐腰、竖向轮流。
   private kindle() {
     const { cage } = this
-    const turn = ((cage.beats - 1) / 2) % 4
+    const turn = (cage.beats / 2) % 4
     cage.live = false
     sfx.charge()
     if (turn % 2 === 0) {
@@ -399,29 +401,27 @@ export class CoreRun extends Run {
       if (!eye.blind) eye.life = this.eyeLife
     }
     if (phase === 0) {
-      cage.left += wallStep
-      cage.right += wallStep
+      cage.goal.left += wallStep
+      cage.goal.right += wallStep
       if (cage.spur) sfx.stab()
     } else if (phase === 1) {
       if (bites(cage.beats)) {
         sfx.bite()
         this.quake(0.24)
-      } else cage.roof = Math.max(jawLow, cage.roof - jawStep)
+      } else cage.goal.roof = Math.max(jawLow, cage.goal.roof - jawStep)
     } else {
-      cage.left += 10
-      cage.right += 10
-      cage.roof = Math.max(roofLow, cage.roof - 6)
-      cage.rise = Math.min(24, cage.rise + 2)
-      // 单数拍亮起，双数拍放电，两次放电之间留出一拍输出。
-      if (cage.beats % 2) this.kindle()
-      else if (cage.nerves.length) {
+      const { goal } = cage
+      goal.left += 10
+      goal.right += 10
+      goal.roof = Math.max(roofLow, goal.roof - 6)
+      goal.rise = Math.min(24, goal.rise + 2)
+      if (cage.beats % 2 === 0 && cage.nerves.length) {
         cage.live = true
         sfx.beam()
       }
     }
     sfx.squeeze()
     if (this.gazeOnly()) this.glare()
-    if (phase !== 1) this.crush()
   }
   private gazeOnly() {
     return !(this.phase === 1 && bites(this.cage.beats))
@@ -454,12 +454,14 @@ export class CoreRun extends Run {
   // 两壁夹住：损失一条命，随后弹回大半。
   private crush() {
     const { cage } = this
-    const { left, right } = faces(cage)
-    if (right - left >= (this.duo ? minGap.duo : minGap.solo)) return
+    const { goal } = cage
+    const least = this.duo ? minGap.duo : minGap.solo
+    // 正在退开时不算夹住。
+    if (W - cage.left - cage.right >= least || W - goal.left - goal.right >= least) return
     for (const p of this.players) this.damage(p)
-    cage.left = cage.right = wallRest + 30
-    cage.rise = 0
-    cage.roof = roofHigh
+    goal.left = goal.right = wallRest + 30
+    goal.rise = 0
+    goal.roof = roofHigh
     this.quake(0.3)
     sfx.bite()
   }
@@ -477,6 +479,7 @@ export class CoreRun extends Run {
       item.vy = 0
     }
     for (const eye of cage.eyes) eye.hit -= dt
+    creep(cage, dt)
     if (phase === 2) {
       this.shiftDeck(this.floor, groundY - cage.rise)
       for (const d of this.decks) this.shiftDeck(d, groundY - 48 - cage.rise)
@@ -485,6 +488,7 @@ export class CoreRun extends Run {
       this.shift -= dt
       return
     }
+    if (phase !== 1) this.crush()
     const { since, tension } = this.pulse
     if (phase === 0 && cage.spur && !tension && cage.beats) {
       const reach = spurLength(since)
@@ -529,7 +533,8 @@ export class CoreRun extends Run {
     this.shift = shiftTime
     this.pain = 0
     this.bullets = this.bullets.filter(b => !b.enemy)
-    this.cage = newCage(this.phase, this.eyeLife)
+    const { left, right, roof, rise } = this.cage
+    this.cage = newCage(this.phase, this.eyeLife, { left, right, roof: this.phase === 1 ? jawHidden : roof, rise })
     this.pulse.period = cagePace[this.phase]
     this.items.push({ x: cageMid, y: 60, gun: this.phase === 1 ? Supply.spread : Supply.machine, taken: false, vy: 20 })
     this.quake(0.35)
@@ -555,12 +560,12 @@ export class CoreRun extends Run {
     sfx.shriek()
     const { cage } = this
     if (phase === 0) {
-      if (eye.side < 0) cage.left = Math.max(wallRest, cage.left - wallRecoil)
-      else cage.right = Math.max(wallRest, cage.right - wallRecoil)
+      if (eye.side < 0) cage.goal.left = Math.max(wallRest, cage.goal.left - wallRecoil)
+      else cage.goal.right = Math.max(wallRest, cage.goal.right - wallRecoil)
       return
     }
     cage.hunger = 0
-    cage.roof = Math.min(jawHigh, cage.roof + jawStep * 2)
+    cage.goal.roof = Math.min(jawHigh, cage.goal.roof + jawStep * 2)
     // 上颚每四拍只有三拍睁眼，打瞎时额外扣血，免得这一形态拖得过长。
     this.hitBoss(this.duo ? jawBonus.duo : jawBonus.solo, x, y)
     if (this.phase !== phase) return
@@ -582,10 +587,11 @@ export class CoreRun extends Run {
         if (this.boss < this.barHp * 0.15) this.pulse.period = cagePace[3]
         if (this.pain >= (this.duo ? spasmEvery.duo : spasmEvery.solo)) {
           this.pain = 0
-          cage.left = Math.max(40, cage.left - 46)
-          cage.right = Math.max(40, cage.right - 46)
-          cage.roof = Math.min(roofHigh, cage.roof + 18)
-          cage.rise = Math.max(0, cage.rise - 10)
+          const { goal } = cage
+          goal.left = Math.max(40, goal.left - 46)
+          goal.right = Math.max(40, goal.right - 46)
+          goal.roof = Math.min(roofHigh, goal.roof + 18)
+          goal.rise = Math.max(0, goal.rise - 10)
           this.quake(0.14)
           sfx.shriek()
         }

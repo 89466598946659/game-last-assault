@@ -571,14 +571,14 @@ export function drawVisage(c: Pen, g: CageView) {
   drawEye(c, x, y, { open: g.gaze, hit: g.flash > 0, size: 1.5 })
   c.restore()
 }
-// 神经束：先亮一拍，临放电时变亮，第二响时放电。
+// 神经束：先亮一拍半，临放电时变亮，第二响时放电。
 function drawNerves(c: Pen, { cage, pulse, time }: CageView) {
   if (!cage.nerves.length) return
   const live = cage.live
   const { left, right } = faces(cage)
   const top = groundY - cage.roof
   const floor = groundY - cage.rise
-  const power = live ? 1 : 0.45 + 0.08 * Math.sin(time * 9) + 0.45 * pulse.tension
+  const power = live ? 1 : 0.45 + 0.08 * Math.sin(time * 9) + 0.45 * (cage.beats % 2 ? pulse.tension : 0)
   c.save()
   for (const n of cage.nerves) {
     const y = floor - n.at

@@ -25,7 +25,7 @@ type Crop = readonly [x: number, y: number, w: number, h: number, width: number]
 // 原图裁切框和显示宽度。
 const parts = {
   vat: [193, 18, 311, 453, 40], cracked: [616, 18, 311, 453, 40], broken: [1042, 18, 311, 453, 40],
-  dark: [502, 876, 174, 130, 19], lit: [855, 875, 179, 130, 19.5],
+  dark: [502, 876, 174, 130, 30], lit: [855, 875, 179, 130, 30.8],
   lift: [83, 710, 1368, 132, 480],
 } as const satisfies Record<string, Crop>
 const beasts = {
@@ -71,6 +71,14 @@ export async function prepareLab() {
         texture(width, height, c => {
           c.imageSmoothingQuality = 'high'
           cut(c, sheet, x, y, w, h, 0, 0, width, height)
+          // 发射器原图和井壁一样暗，叠加一遍提亮，从背景里分出来。
+          if (name === 'dark' || name === 'lit') {
+            c.globalCompositeOperation = 'lighter'
+            c.globalAlpha = 0.6
+            cut(c, sheet, x, y, w, h, 0, 0, width, height)
+            c.globalAlpha = 1
+            c.globalCompositeOperation = 'source-over'
+          }
           if (hit) tint(c, width, height, struck)
         })
       tiles[name as Name] = { image: paint(false), hit: paint(true), w: width, h: height }
@@ -258,6 +266,25 @@ export function labMachinery(c: Pen, g: LabRun) {
   drawEmitters(c, g)
   for (const b of g.beams()) if (b.live) drawBeam(c, b, g.time)
 }
+// 安装座：黄黑警示条，标出发射器的位置。
+function drawMount(c: Pen) {
+  c.save()
+  c.beginPath()
+  c.rect(0, -15, 5, 30)
+  c.clip()
+  box(c, 0, -15, 5, 30, '#d9a520')
+  c.fillStyle = '#14181b'
+  for (let y = -20; y < 20; y += 8) {
+    c.beginPath()
+    c.moveTo(0, y + 5)
+    c.lineTo(5, y)
+    c.lineTo(5, y + 4)
+    c.lineTo(0, y + 9)
+    c.fill()
+  }
+  box(c, 4.4, -15, 0.6, 30, '#ffe08a')
+  c.restore()
+}
 function emitter(c: Pen, x: number, y: number, angle: number, power: number, time: number) {
   c.save()
   c.translate(x, y)
@@ -265,10 +292,12 @@ function emitter(c: Pen, x: number, y: number, angle: number, power: number, tim
   // 朝左的发射器上下翻转，线缆始终垂在下方。
   if (Math.abs(angle) > 2) c.scale(1, -1)
   const { image, w, h } = tiles[power > 0 ? 'lit' : 'dark']
-  c.drawImage(image, -3, -h * 0.41, w, h)
-  // 炮口光只出现在镜头前方，不盖住机身。
-  if (power > 0) {
-    const r = 2 + power * 3 + Math.sin(time * 40) * power * 0.5
+  drawMount(c)
+  c.drawImage(image, -4.7, -h * 0.41, w, h)
+  // 炮口光只出现在镜头前方，不盖住机身。待机时是缓慢明灭的小红灯，充能时迅速变亮变大。
+  {
+    const r = power > 0 ? 4 + power * 5 + Math.sin(time * 40) * power * 0.8 : 3.6 + Math.sin(time * 4) * 0.6
+    if (!power) c.globalAlpha = 0.75
     c.globalCompositeOperation = 'lighter'
     c.beginPath()
     c.rect(muzzleReach - 2, -r, r * 2, r * 2)

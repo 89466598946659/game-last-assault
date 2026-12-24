@@ -94,7 +94,7 @@ export const membraneLife = 12
 // 坍塌线：起始高度、等待和上升速度。
 export const collapseFrom = groundY + 70
 export const collapseDelay = 3
-export const collapseSpeed = 58
+export const collapseSpeed = 50
 export const collapseRecede = 140
 
 export const terrain: Platform[] = [...ground, ...ledges, ...springs, cageFloor].map(([x, y, w, type]) => ({ x, y, w, type, timer: -1 }))
