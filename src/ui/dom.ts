@@ -9,6 +9,9 @@ export const ids = [
 export type ElementId = (typeof ids)[number]
 export const el = (id: ElementId) => document.getElementById(id)!
 
+// 以触屏为主的设备只提供单人模式，条件与 responsive.css 的「触屏」一节相同。
+export const touch = matchMedia('(pointer: coarse), (hover: none)')
+
 // 只显示或隐藏列出的元素。
 export function show(visible: boolean, ...targets: ElementId[]) {
   for (const id of targets) el(id).hidden = !visible

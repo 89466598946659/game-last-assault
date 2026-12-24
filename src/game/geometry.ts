@@ -3,6 +3,13 @@ import { clamp01, smooth } from './constants'
 // 相对底座的锚点，供弹道、受击和贴图共用。
 export const turretPivot = 17
 export const turretReach = 22
+// 炮台是实物：玩家中心离它至少 turretSide，站在顶上时脚下高 turretTop、半宽 turretCap。
+export const turretSide = 24
+export const turretTop = 33
+export const turretCap = 16
+// 地堡炮嵌在地面下方，炮耳到地表的深度和炮管长度。
+export const bunkerDepth = 28
+export const bunkerReach = 20
 export const fortGuns = { x: 2, upper: -87, lower: -18 }
 export const coreX = 41
 export const coreHeight = 56

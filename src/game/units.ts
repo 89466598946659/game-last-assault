@@ -3,6 +3,8 @@ export const guardSpec = { points: 200, reload: 2.4, shotSpeed: 107 }
 export const droneSpec = { life: 8, points: 350, reload: 2.5, shotSpeed: 96 }
 // lock 为炮口亮起红灯、锁定方向到开火的时间。
 export const turretSpec = { life: 12, points: 500, reload: 3, lock: 0.6, shotSpeed: 122 }
+// 地堡炮：嵌在地面下的炮台。near 为惊动的横向距离，open 为闸门升起的时间。
+export const bunkerSpec = { life: 8, points: 400, near: 190, open: 0.45, first: 1.3, reload: 3.2, lock: 0.6, shotSpeed: 112 }
 // 第一关的潜伏兵：reach 为惊动的距离，rustle 为草丛抖动到跃出的时间，rest 为扑空后的停顿。
 export const stalkerSpec = { life: 2, points: 300, reach: 100, rustle: 0.5, rest: 0.45, speed: 118 }
 // 第二关的喷火兵：light 为点亮火种的时间，burn 为喷射时间。flame 为火舌长度，near 为开始点火的距离。
@@ -23,10 +25,13 @@ export const wardenSpec = { life: 4, points: 400, speed: 26, reload: 2.4, lower:
 export const larvaSpec = { points: 150, hatch: 0.6, speed: 96, pounce: 62 }
 // 裂殖体被打死后分成两只小的。
 export const splitterSpec = { life: 8, points: 300, speed: 30, smallLife: 2, smallPoints: 100, smallSpeed: 58 }
-// 第七关的白噬体：每次心跳猛窜一段，lunge 为初速度。
-export const phageSpec = { life: 5, points: 300, lunge: 185 }
+// 第七关的白噬体：每次心跳猛窜一段，lunge 为初速度。birth 为被噬口吐出后上升的时间，其间不扑人。
+export const phageSpec = { life: 5, points: 300, lunge: 185, birth: 0.5 }
 // 壁中兵：心跳时探出，下一拍开枪后缩回。
 export const huskSpec = { points: 250, shotSpeed: 104 }
+// 噬口：长在地面肉壁里的变异体，有人走近立刻张开，charge 秒后以 spit 的初速度吐出一只白噬体，再敞口 gape 秒。
+// 吐出的白噬体还活着时不再张开，死后隔 reload 秒才吐下一只。
+export const gulperSpec = { life: 8, points: 350, near: 190, charge: 0.45, spit: 270, gape: 1.1, reload: 1.6 }
 export const crawlerSpec = { life: 6, points: 300, speed: 112 }
 // 增援的同屏上限。
 export const maxReinforcements = 3
@@ -119,3 +124,16 @@ export const turret = (x: number, y: number) => ({
   hit: 0,
   recoil: 0,
 })
+// y 为地表高度。open 为闸门打开的程度，0 时打不到也不开火。
+export const bunker = (x: number, y: number) => ({
+  x,
+  y,
+  life: bunkerSpec.life as number,
+  awake: false,
+  open: 0,
+  angle: -Math.PI / 2,
+  wait: bunkerSpec.first,
+  hit: 0,
+  recoil: 0,
+})
+export type Bunker = ReturnType<typeof bunker>

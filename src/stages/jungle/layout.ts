@@ -152,6 +152,14 @@ export const jungleLayout: RouteLayout = {
     [4700, 211],
     [4950, 173],
   ],
+  // 地堡炮的横坐标与地表高度，避开炮台、油桶和危桥。
+  bunkers: [
+    [330, 215],
+    [1560, 211],
+    [2480, 215],
+    [3180, 211],
+    [5120, 215],
+  ],
   // 镜头到达指定位置时，运输机从右侧入场。wave 为吊箱上下起伏的幅度。
   flights: [
     { at: 0, gun: 'R', wave: 8 },
@@ -169,6 +177,7 @@ export const jungleLayout: RouteLayout = {
     [length, 4],
   ],
   hints: [
+    { at: 190, text: '地堡炮 · 边跑边斜下射，或跳起往正下方打', seconds: 2.4 },
     { at: 446, text: '⚠  危桥 · 落水后跳回岸上', seconds: 2, once: true },
     { at: 705, text: '固定炮台 · 红灯亮起后闪避' },
     { at: 940, text: '高草 · 趴着不开枪，步兵看不见你', seconds: 2.2 },

@@ -22,6 +22,8 @@ export type RouteLayout = {
   drones: readonly Spot[]
   fuel: readonly Spot[]
   turrets: readonly Spot[]
+  // 嵌在地面下方的地堡炮：横坐标与地表高度。
+  bunkers?: readonly Spot[]
   flights?: readonly { at: number; gun: Supply; wave: number }[]
   // [镜头区段终点, 行进中的增援间隔（秒）]。
   reinforcements: readonly (readonly [until: number, interval: number])[]

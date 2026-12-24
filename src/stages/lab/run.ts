@@ -7,7 +7,7 @@ import { tetheredEnd } from '../../game/route'
 import { Run, leapSpeed, type Bullet } from '../../game/run'
 import {
   GuardKind, bossHp, bossGun, bossGunLife, drone, guard, infected, larvaSpec, sacLife, splitterSpec,
-  turret, wardenSpec, type Guard,
+  bunker, turret, wardenSpec, type Guard,
 } from '../../game/units'
 import { Gun, Supply } from '../../game/weapons'
 import { muzzle } from '../../render/actors'
@@ -20,7 +20,7 @@ import {
 import {
   chargeTime, deckAt, deckGap, deckHints, drones, drops, duoSinkLine, fluidDelay, fluidLag, fluidRecede,
   fluidSpeed, gates, guards, hallEnd, hallHints, hallY, legs, liftCamY, liftX, lowBeam, pools, raids, rideLength,
-  rideSpeed, rideTime, routeLength, shaftEnd, sinkLine, splitters, sweeperBase, sweepers, terrain, turrets, vatReach, vats, viewBottom,
+  bunkers, rideSpeed, rideTime, routeLength, shaftEnd, sinkLine, splitters, sweeperBase, sweepers, terrain, turrets, vatReach, vats, viewBottom,
   wardens, waves, wellX, wellY, type Arrival, type Gate,
 } from './layout'
 
@@ -89,7 +89,6 @@ export class LabRun extends Run {
   private sporeRest = 0
 
   protected readonly waterline = noWater
-  protected readonly bulletFloor = 268
 
   constructor(duo: boolean) {
     super(6, duo, openingNotice(6), bossHp.brood[duo ? 'duo' : 'solo'])
@@ -97,6 +96,7 @@ export class LabRun extends Run {
     this.platforms = terrain.map(p => ({ ...p }))
     this.enemies = guards.map(([x, y, post], i) => ({ ...guard(x, y, 1 + (i % 3) * 0.35, 0, post), look: 2 }))
     this.turrets = turrets.map(([x, y]) => ({ ...turret(x, y), wait: 1.2 }))
+    this.bunkers = bunkers.map(([x, y]) => bunker(x, y))
     this.drones = drones.map(([x, y]) => drone(x, y))
     this.items = drops.map(([x, y, gun]) => ({ x, y, gun, taken: false }))
     this.camY = this.players[0].y - (duo ? duoSinkLine : sinkLine)

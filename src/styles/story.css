@@ -29,6 +29,44 @@
     transform: scale(1.09);
   }
 }
+/* 尾声的最后一幕：盖住原背景，对白和小队状态一起淡出，只留按钮。 */
+#story .curtain {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #040a0dcc, transparent 34%), var(--curtain, none) 50% 50% / cover;
+  opacity: 0;
+  pointer-events: none;
+}
+#story.closing .curtain {
+  opacity: 1;
+  transition: opacity 1.8s ease;
+}
+#story .curtain p {
+  position: absolute;
+  left: 6cqw;
+  bottom: 9cqw;
+  margin: 0;
+  font: 900 max(4cqw, 26px) / 1.2 var(--text);
+  letter-spacing: 0.6cqw;
+  color: var(--ink);
+  text-shadow: var(--text-shadow);
+}
+#story.closing .curtain p {
+  animation: rise 0.9s 1.5s var(--ease-out) backwards;
+}
+#story .curtain small {
+  display: block;
+  font: 700 max(1.7cqw, 11px) / 1.4 var(--digits);
+  letter-spacing: 0.7cqw;
+  color: var(--amber);
+}
+#story.closing :is(.chapter, #story-roster, .talk, .hint) {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.6s ease,
+    visibility 0.6s;
+}
 #story .chapter {
   position: absolute;
   left: 6cqw;

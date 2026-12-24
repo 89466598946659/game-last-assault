@@ -45,6 +45,7 @@ export const core: StageDef<CoreRun> = {
     goal: '回家',
     tint: '#3a3020',
     backdrop: new URL('../../../assets/scenery/dawn.webp', import.meta.url).href,
+    curtain: new URL('../../../assets/scenery/epilogue.webp', import.meta.url).href,
     lines: epilogue,
   },
 }

@@ -18,10 +18,12 @@ import {
   waterSurface,
   waterY,
 } from './constants'
-import { sinkDuration, sinkStart, turretPivot, turretReach } from './geometry'
+import {
+  bunkerDepth, bunkerReach, sinkDuration, sinkStart, turretCap, turretPivot, turretReach, turretSide, turretTop,
+} from './geometry'
 import { SOLID, STEEL, BRIDGE, type Platform } from './layout'
 import { Player } from './player'
-import { GuardKind, bossGunPoints, bossPhases, droneSpec, guardSpec, hitFlash, turretSpec, type BossGun, type Guard, drone, turret } from './units'
+import { GuardKind, bossGunPoints, bossPhases, bunkerSpec, droneSpec, guardSpec, hitFlash, turretSpec, type BossGun, type Bunker, type Guard, drone, turret } from './units'
 import {
   Gun,
   Supply,
@@ -89,6 +91,7 @@ export abstract class Run {
   barrels: { x: number; y: number; active: boolean }[] = []
   drones: ReturnType<typeof drone>[] = []
   turrets: ReturnType<typeof turret>[] = []
+  bunkers: Bunker[] = []
   enemies: Guard[] = []
   items: Item[] = []
   bullets: Bullet[] = []
@@ -135,7 +138,7 @@ export abstract class Run {
   // 水面高度，没有水面的关卡设为 noWater。
   protected readonly waterline: number = waterY
   // 子弹在画面内的下边界。
-  protected readonly bulletFloor: number = 255
+  protected readonly bulletFloor: number = 268
   // 玩家可到达的最右端。
   protected abstract get rightEdge(): number
   // 玩家可到达的最左端。
@@ -301,6 +304,7 @@ export abstract class Run {
     this.updateGuards(dt)
     this.updateDrones(dt)
     this.updateTurrets(dt)
+    this.updateBunkers(dt)
     this.updateBoss(dt)
     this.updateBullets(dt)
     // 先结算贴身的最后一枪，再判定接触伤害。
@@ -457,6 +461,32 @@ export abstract class Run {
       }
     }
   }
+  // 地堡炮：有人走近时升起闸门，此后一直开着，从地下向上开火。
+  private updateBunkers(dt: number) {
+    for (const t of this.bunkers) {
+      if (t.life <= 0 || t.x < this.cam + 10 || t.x > this.cam + W - 10 || !this.engages(t)) continue
+      const y = t.y + bunkerDepth
+      const target = this.target(t.x)
+      const near = target.active && Math.abs(target.x - t.x) < bunkerSpec.near
+      if (near && !t.awake) {
+        t.awake = true
+        sfx.press()
+      }
+      if (!t.awake) continue
+      t.hit -= dt
+      t.recoil = Math.max(0, t.recoil - dt * 8)
+      t.open = Math.min(1, t.open + dt / bunkerSpec.open)
+      if (t.open < 1) continue
+      if (t.wait > bunkerSpec.lock) t.angle = Math.atan2(target.aimY - y, target.x - t.x)
+      // 目标走远后停在锁定之前，不朝泥土里开炮。
+      if (near || t.wait <= bunkerSpec.lock) t.wait -= dt
+      if (t.wait > 0) continue
+      this.shoot(t.x + bunkerReach * Math.cos(t.angle), y + bunkerReach * Math.sin(t.angle), t.angle, bunkerSpec.shotSpeed, true)
+      t.wait = bunkerSpec.reload
+      t.recoil = 1
+      sfx.cannon()
+    }
+  }
 
   // ───── 子弹与命中 ─────
   private updateBullets(dt: number) {
@@ -502,7 +532,14 @@ export abstract class Run {
   protected hitBossGun(gun: BossGun, b: Bullet, x: number, y: number) {
     if (this.strike(gun, b, bossGunPoints, this.bossHitSound)) this.burst(x, y, 32)
   }
+  private hitBunker(b: Bullet) {
+    const t = this.bunkers.find(t => t.life > 0 && t.open > 0.5 && Math.abs(t.x - b.x) <= 16 && Math.abs(t.y + bunkerDepth - b.y) <= 13)
+    if (!t) return false
+    if (this.strike(t, b, bunkerSpec.points)) this.burst(t.x, t.y + bunkerDepth, 32)
+    return true
+  }
   protected hitTurret(b: Bullet) {
+    if (this.hitBunker(b)) return true
     // 判定框上沿含炮管高度，站立平射（枪口在脚底上方约 31 像素）也能命中。
     const t = this.turrets.find(t => t.life > 0 && Math.abs(t.x - b.x) <= 15 && b.y >= t.y - 34 && b.y <= t.y)
     if (!t) return false
@@ -622,10 +659,21 @@ export abstract class Run {
       const right = p.x + p.w + 5
       if (player.x > left && player.x < right) player.x = from < p.x + p.w / 2 ? left : right
     }
+    this.shoulder(player, from, dt)
     // 被墙或边界挡住后不保留惯性。
     if (player.x !== wanted) player.vx = 0
     // 松手后滑行，或被传送带、移动平台带着走时保持站姿，不播放跑步动作。
     player.moving = player.x !== from && input.x !== 0
+  }
+  // 完好的炮台挡路：从外侧走来时停在旁边，从下层跳进来或顶上滑落时被缓缓推出去。
+  private shoulder(player: Player, from: number, dt: number) {
+    for (const t of this.turrets) {
+      if (t.life <= 0 || player.y <= t.y - turretTop || player.y > t.y || Math.abs(player.x - t.x) >= turretSide) continue
+      const side = Math.sign(from - t.x) || -player.dir
+      const edge = t.x + side * turretSide
+      const outside = Math.abs(from - t.x) >= turretSide - epsilon
+      player.x = outside ? edge : side > 0 ? Math.min(edge, from + 180 * dt) : Math.max(edge, from - 180 * dt)
+    }
   }
   private fall(player: Player, previousFloor: number, dt: number) {
     const from = player.y
@@ -639,6 +687,10 @@ export abstract class Run {
       player.floor = p.y
       player.y = p.y
       if (p.type === BRIDGE && p.timer < 0) p.timer = 0
+    }
+    for (const t of this.turrets) {
+      const top = t.y - turretTop
+      if (t.life > 0 && Math.abs(player.x - t.x) <= turretCap && from <= top && player.y >= top) player.floor = player.y = top
     }
     if (player.y >= this.waterline) player.floor = player.y = this.waterline
     if (!previousFloor && player.floor && player.vy > 100) {

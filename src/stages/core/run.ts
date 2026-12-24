@@ -1,11 +1,12 @@
 import * as sfx from '../../audio'
 import { H, W, duoLeadX, groundY, leadX, maxScroll, noWater } from '../../game/constants'
 import { crawl, footing, lunge, newLarva, prowl, type Larva } from '../../game/crawlers'
+import { bunkerDepth } from '../../game/geometry'
 import { SOLID, STEEL, type Platform } from '../../game/layout'
 import type { Player } from '../../game/player'
 import { tetheredEnd } from '../../game/route'
 import { Run, type Bullet } from '../../game/run'
-import { bossHp, huskSpec, infected, larvaSpec, phageSpec, type Guard } from '../../game/units'
+import { bossHp, gulperSpec, huskSpec, infected, larvaSpec, phageSpec, type Guard } from '../../game/units'
 import { Gun, Supply } from '../../game/weapons'
 import { openingNotice } from '../../story'
 import {
@@ -15,7 +16,7 @@ import {
 } from './cage'
 import {
   cageMid, cageX, climbPads, collapseDelay, collapseFrom, collapseRecede, collapseSpeed, drops, exitCamY, exitDeck, exitY, flows,
-  hints, husks, infectedSpots, larvae, membraneLife, membranes, pace, phages, pits, ropeEnd, ropeX, routeEnd, spines, springs, swells,
+  gulpers, hints, husks, infectedSpots, larvae, membraneLife, membranes, pace, phages, pits, ropeEnd, ropeX, routeEnd, spines, springs, swells,
   terrain, valveTop, valveWidth, valves,
 } from './layout'
 import { Pulse, flowPush, launchSpeed, spineReach, swellLift, valveTime } from './pulse'
@@ -41,6 +42,7 @@ export class CoreRun extends Run {
   springs: Platform[] = []
   phages = phages.map(([x, y]) => newPhage(x, y))
   husks = husks.map(([x, y]) => newHusk(x, y))
+  gulpers = gulpers.map(([x, y]) => newGulper(x, y))
   larvae: Larva[] = []
   private waiting: { x: number; spawn: () => void }[]
   private readonly hinted = new Set<number>()
@@ -60,7 +62,6 @@ export class CoreRun extends Run {
   rubble: { x: number; y: number; vy: number; wait: number; spin: number }[] = []
 
   protected readonly waterline = noWater
-  protected readonly bulletFloor = 268
 
   constructor(duo: boolean) {
     super(7, duo, openingNotice(7), bossHp.eve[duo ? 'duo' : 'solo'])
@@ -269,7 +270,9 @@ export class CoreRun extends Run {
       a.hit -= dt
       if (a.life <= 0 || !this.visible(a.x, 30)) continue
       a.x += a.vx * dt
-      a.y = Math.max(40, Math.min(groundY - 14, a.y + a.vy * dt))
+      // 刚吐出来时还在地面以下，升出来之前不贴地。
+      a.birth = Math.max(0, a.birth - dt)
+      a.y = Math.max(40, Math.min(a.birth ? Infinity : groundY - 14, a.y + a.vy * dt))
       const drag = Math.exp(-dt * 2.7)
       a.vx *= drag
       a.vy *= drag
@@ -281,14 +284,46 @@ export class CoreRun extends Run {
       h.out = Math.max(0, Math.min(1, h.out + (h.up ? dt / 0.16 : -dt / 0.25)))
     }
     this.husks = this.husks.filter(h => h.life > 0 && h.x > this.cam - 40)
+    this.updateGulpers(dt)
     // 闭合的瓣膜挡住敌弹。
     this.bullets = this.bullets.filter(b => !b.enemy || !this.blocked(b))
+  }
+  // 有人走近立刻张开，不等心跳；吐出的白噬体照常跟心跳扑人。
+  private updateGulpers(dt: number) {
+    for (const m of this.gulpers) {
+      if (m.life <= 0) continue
+      m.hit -= dt
+      m.kick = Math.max(0, m.kick - dt * 6)
+      m.out = Math.max(0, Math.min(1, m.out + (m.up ? dt / 0.18 : -dt / 0.3)))
+      if (m.wait > 0) {
+        if ((m.wait -= dt) <= 0) this.spit(m)
+        continue
+      }
+      m.rest -= dt
+      if (m.up) {
+        if (m.rest <= 0) m.up = false
+        continue
+      }
+      if (m.brood && this.phages.includes(m.brood)) m.rest = gulperSpec.reload
+      const t = this.target(m.x)
+      if (m.rest > 0 || !this.visible(m.x, -10) || !t.active || Math.abs(t.x - m.x) > gulperSpec.near) continue
+      m.up = true
+      m.wait = gulperSpec.charge
+    }
+  }
+  private spit(m: Gulper) {
+    const t = this.target(m.x)
+    m.brood = { ...newPhage(m.x, m.y + bunkerDepth - 8), vy: -gulperSpec.spit, face: Math.sign(t.x - m.x) || -1, birth: phageSpec.birth }
+    this.phages.push(m.brood)
+    m.kick = 1
+    m.rest = gulperSpec.gape
+    sfx.squelch()
   }
   // 第二响时唤醒画面内的白噬体和壁中兵。
   private rouse() {
     for (const a of this.phages) {
       const t = this.target(a.x)
-      if (!this.visible(a.x, -10) || !t.active) continue
+      if (a.birth > 0 || !this.visible(a.x, -10) || !t.active) continue
       const angle = Math.atan2(t.y - 18 - a.y, t.x - a.x)
       a.vx = Math.cos(angle) * phageSpec.lunge
       a.vy = Math.sin(angle) * phageSpec.lunge
@@ -334,6 +369,7 @@ export class CoreRun extends Run {
     this.larvae = []
     this.phages = []
     this.husks = []
+    this.gulpers = []
     this.bullets = []
     this.shift = shiftTime
     this.pulse.period = cagePace[0]
@@ -750,7 +786,7 @@ export class CoreRun extends Run {
   protected hits(b: Bullet, _dt: number) {
     if (this.leg === 'cage') return this.hitCage(b)
     if (this.leg === 'escape') return this.hitMembrane(b) || this.hitRubble(b)
-    if (this.hitLarva(b) || this.hitPhage(b) || this.hitHusk(b) || this.hitGuard(b)) return true
+    if (this.hitLarva(b) || this.hitPhage(b) || this.hitHusk(b) || this.hitGulper(b) || this.hitGuard(b)) return true
     if (!this.blocked(b)) return false
     sfx.impact(false)
     return true
@@ -779,6 +815,15 @@ export class CoreRun extends Run {
     sfx.impact(false)
     return b.gun !== Gun.laser
   }
+  private hitGulper(b: Bullet) {
+    const m = this.gulpers.find(m => m.life > 0 && m.out > 0.5 && Math.abs(m.x - b.x) < 17 && Math.abs(m.y + bunkerDepth - b.y) < 15)
+    if (!m) return false
+    if (this.strike(m, b, gulperSpec.points, () => sfx.impact(false))) {
+      this.blasts.push({ x: m.x, y: m.y + bunkerDepth, size: 38, progress: 0 })
+      sfx.squelch()
+    }
+    return true
+  }
   private hitMembrane(b: Bullet) {
     const m = this.membranes.find(m => m.life > 0 && Math.abs(b.y - m.y) < 8)
     if (!m) return false
@@ -800,8 +845,14 @@ export class CoreRun extends Run {
   }
 }
 
-const newPhage = (x: number, y: number) => ({ x, y, vx: 0, vy: 0, face: -1, life: phageSpec.life as number, hit: 0 })
+const newPhage = (x: number, y: number) => ({ x, y, vx: 0, vy: 0, face: -1, life: phageSpec.life as number, hit: 0, birth: 0 })
 export type Phage = ReturnType<typeof newPhage>
 // out 为探出的程度，fired 为开枪后到缩回的剩余时间。
 const newHusk = (x: number, y: number) => ({ x, y, face: -1, life: 1, up: false, out: 0, fired: 0, kick: 0 })
 export type Husk = ReturnType<typeof newHusk>
+// y 为地表高度。wait 为张开到吐出的剩余时间，rest 为吐完到闭合、闭合到再次张开的剩余时间，brood 为上一只吐出的白噬体。
+const newGulper = (x: number, y: number) => ({
+  x, y, life: gulperSpec.life as number, hit: 0, up: false, out: 0, wait: 0, rest: 0, kick: 0,
+  brood: undefined as Phage | undefined,
+})
+export type Gulper = ReturnType<typeof newGulper>

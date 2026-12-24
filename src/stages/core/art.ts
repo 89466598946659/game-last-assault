@@ -1,6 +1,8 @@
 import { H, W, clamp01, groundY, scale, smooth } from '../../game/constants'
+import { bunkerDepth } from '../../game/geometry'
+import { gulperSpec, phageSpec } from '../../game/units'
 import type { Platform } from '../../game/layout'
-import { box, cut, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import { box, cut, dusk, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
 import { heatGlow } from '../../render/grains'
 import { drawTransport } from '../../render/props'
 import { plume } from '../../render/sites'
@@ -9,16 +11,15 @@ import {
   bites, coreSpot, eyeSpot, faces, gumDepth, jawLeft, jawTip, spurLength, teethCount, toothWidth, type Cage,
 } from './cage'
 import {
-  cageX, exitCamY, exitY, flows, metalEnd, pits, routeEnd, ropeEnd, ropeX, spines, valveWidth, valves,
+  cageX, exitCamY, exitY, flows, pits, routeEnd, ropeEnd, ropeX, spines, valveWidth, valves,
 } from './layout'
 import { flowTime, spineHeight, spineReach, springStretch, valveOpen, type Pulse } from './pulse'
-import type { CoreRun, Husk, Phage } from './run'
+import type { CoreRun, Gulper, Husk, Phage } from './run'
 
 const chamber = picture(new URL('../../../assets/scenery/core.webp', import.meta.url), 1983)
 const gullet = picture(new URL('../../../assets/scenery/gullet.webp', import.meta.url), 1024)
 const tissue = picture(new URL('../../../assets/scenery/tissue.webp', import.meta.url), 1536)
 const fleshwall = picture(new URL('../../../assets/scenery/fleshwall.webp', import.meta.url), 1024)
-const corridor = picture(new URL('../../../assets/scenery/lab.webp', import.meta.url), 1983)
 const cells = picture(new URL('../../../assets/actors/cells.webp', import.meta.url), 1536)
 const organs = picture(new URL('../../../assets/actors/eve.webp', import.meta.url), 1536)
 const fluids = picture(new URL('../../../assets/scenery/fluids.webp', import.meta.url), 1536)
@@ -56,18 +57,17 @@ let embers: HTMLCanvasElement
 let throat: HTMLCanvasElement
 let soil: HTMLCanvasElement
 let depths: HTMLCanvasElement
-let steel: HTMLCanvasElement
 let acid: HTMLCanvasElement
 let surge: HTMLCanvasElement
 let haze: HTMLCanvasElement
 let door: HTMLCanvasElement
 let wall: HTMLCanvasElement
 let face: HTMLCanvasElement
+let husked: HTMLCanvasElement
 const backWidth = 641
 const throatHeight = 690
 const soilWidth = 330
 const soilHeight = 40
-const steelWidth = 420
 const acidWidth = 220
 const acidHeight = 62
 const surgeWidth = 330
@@ -79,7 +79,7 @@ const wallHeight = 284
 const faceSize = 224
 
 export async function prepareCore() {
-  await Promise.all([chamber, gullet, tissue, fleshwall, corridor, cells, organs, visage, fluids, membranes, salvage].map(image => image.decode()))
+  await Promise.all([chamber, gullet, tissue, fleshwall, cells, organs, visage, fluids, membranes, salvage].map(image => image.decode()))
   const load = (sheet: HTMLImageElement, list: Record<string, Crop>) => {
     for (const [name, [x, y, w, h, width]] of Object.entries(list)) {
       const height = (width * h) / w
@@ -96,6 +96,10 @@ export async function prepareCore() {
   load(cells, beasts)
   load(organs, pieces)
   load(membranes, tissues)
+  husked = texture(tiles.shut.w, tiles.shut.h, c => {
+    c.drawImage(tiles.shut.image, 0, 0, tiles.shut.w, tiles.shut.h)
+    tint(c, tiles.shut.w, tiles.shut.h, dusk(0.4))
+  })
   load(salvage, lines)
   acid = seamless(acidWidth, acidHeight, 24, c => {
     c.imageSmoothingQuality = 'high'
@@ -172,10 +176,6 @@ export async function prepareCore() {
     fade.addColorStop(1, '#0a0308e8')
     c.fillStyle = fade
     c.fillRect(0, 0, soilWidth + 18, soilHeight)
-  })
-  steel = seamless(steelWidth, 60, 20, c => {
-    c.imageSmoothingQuality = 'high'
-    cut(c, corridor, 20, 604, 1620, 156, 0, 0, steelWidth + 20, 60)
   })
   door = texture(doorWidth, doorHeight, c => {
     c.imageSmoothingQuality = 'high'
@@ -337,20 +337,6 @@ export function corePlatform(c: Pen, p: Platform, g: Pick<CoreRun, 'cam' | 'spri
   const right = Math.min(p.x + wide, g.cam + W + 12)
   pave(c, soil, p.x, p.y - 2, wide, left, right)
   pave(c, depths, p.x, p.y + soilHeight - 3, wide, left, right)
-  if (p.x < metalEnd && left < metalEnd) {
-    // 入口还是实验室的钢板，往里逐渐被血肉盖住。
-    c.save()
-    c.beginPath()
-    c.moveTo(0, p.y - 1)
-    c.lineTo(metalEnd - 40, p.y - 1)
-    for (let i = 0; i < 9; i++) c.lineTo(metalEnd - 40 + Math.sin(i * 2.3) * 22 - i * 9, p.y + i * 8)
-    c.lineTo(0, H)
-    c.closePath()
-    c.clip()
-    pave(c, steel, 0, p.y - 1, metalEnd, left, Math.min(right, metalEnd))
-    box(c, left, p.y - 1, metalEnd - left, 1, '#8d999e')
-    c.restore()
-  }
   // 坑壁压暗。
   for (const [from, to] of [[p.x, p.x + 9], [p.x + p.w, p.x + p.w - 9]]) {
     if (from <= 0 || from === cageX || from === cageX + W || from === routeEnd) continue
@@ -384,6 +370,7 @@ export function drawSpring(c: Pen, { x, y, w }: Pick<Platform, 'x' | 'y' | 'w'>,
 // ───── 机关 ─────
 export function coreMachinery(c: Pen, g: CoreRun) {
   if (g.leg !== 'route') return
+  for (const m of g.gulpers) if (m.x > g.cam - 30 && m.x < g.cam + W + 30) drawGulper(c, m, g.pulse)
   const reach = spineReach(g.pulse.since)
   for (const [x, w] of spines) {
     if (x > g.cam + W || x + w < g.cam) continue
@@ -425,9 +412,11 @@ function drawValve(c: Pen, x: number, pulse: Pulse, time: number) {
 export function drawPhage(c: Pen, a: Phage, pulse: Pulse, time: number) {
   const speed = Math.hypot(a.vx, a.vy)
   const hit = a.hit > 0
+  // 从噬口里挤出来时由小变大。
+  const size = 1 - 0.5 * (a.birth / phageSpec.birth)
   if (speed > 60) {
     const angle = Math.atan2(a.vy, a.vx)
-    centered(c, 'lunge', a.x, a.y, { angle: angle + Math.PI, sy: Math.abs(angle) > Math.PI / 2 ? 1 : -1, hit })
+    centered(c, 'lunge', a.x, a.y, { angle: angle + Math.PI, sx: size, sy: Math.abs(angle) > Math.PI / 2 ? size : -size, hit })
     return
   }
   const breath = Math.sin(time * 3 + a.y) * 0.04
@@ -443,6 +432,32 @@ export function drawHusk(c: Pen, h: Pick<Husk, 'x' | 'y' | 'face' | 'out' | 'up'
   if (h.kick > 0.4) {
     heatGlow(c, h.x + h.face * 28, h.y - 5, 9, 0, true, h.kick)
   }
+}
+
+// 噬口：闭合时是一团鼓包，张开露出满口利齿，喉底的神经结发亮后吐出来。
+// TODO: 暂用伊芙的眼睑和空眼眶拼成，生图额度恢复后换成专门的变异体素材（见 README「待补素材」）。
+export function drawGulper(c: Pen, m: Pick<Gulper, 'x' | 'y' | 'life' | 'out' | 'up' | 'wait' | 'kick' | 'hit'>, pulse: Pulse) {
+  const y = m.y + bunkerDepth
+  const hit = m.hit > 0
+  if (m.life <= 0) {
+    c.save()
+    c.translate(m.x, y + 3)
+    c.scale(1.02, 0.72)
+    c.drawImage(husked, -tiles.shut.w / 2, -tiles.shut.h / 2, tiles.shut.w, tiles.shut.h)
+    c.restore()
+    return
+  }
+  const swell = 1.04 + pulse.tension * 0.08
+  if (m.out < 0.5) {
+    centered(c, 'shut', m.x, y, { sx: swell, sy: swell * (0.86 + m.out * 0.3), hit })
+    return
+  }
+  const gape = 0.8 + (m.out - 0.5) * 0.5 + m.kick * 0.08
+  centered(c, 'blind', m.x, y, { sx: swell * 1.04, sy: swell * gape, hit })
+  // 喉底越来越亮，最亮时吐出白噬体。
+  const charge = m.wait > 0 ? 1 - 0.65 * (m.wait / gulperSpec.charge) : 0.35
+  centered(c, 'node', m.x, y - 1 - m.kick * 5, { sx: 0.55 + charge * 0.4, sy: 0.55 + charge * 0.4 })
+  heatGlow(c, m.x, y - 1, 13, 0, m.kick > 0.6, charge)
 }
 
 export function coreUnits(c: Pen, g: CoreRun) {

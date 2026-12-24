@@ -29,8 +29,8 @@ export type Debrief = {
   paint(c: Pen, motion: number): void
 }
 
-// 尾声页的标题、背景和台词，版式与关前剧情页相同。
-export type Ending = Pick<Chapter, 'title' | 'name' | 'en' | 'area' | 'goal' | 'tint' | 'backdrop' | 'lines'>
+// 尾声页的标题、背景和台词，版式与关前剧情页相同。curtain 是对白之后最后一幕的整幅画面。
+export type Ending = Pick<Chapter, 'title' | 'name' | 'en' | 'area' | 'goal' | 'tint' | 'backdrop' | 'lines'> & { curtain: string }
 
 // 一关的完整定义。公共代码只认这份接口，不判断关卡编号。
 // 新增关卡：建目录 stages/<关卡>/ 实现它，再登记到 stages/index.ts。

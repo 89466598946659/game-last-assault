@@ -10,8 +10,11 @@ import {
   crawlerSpec,
   droneSpec,
   eagleSpec,
+  bunker,
+  bunkerSpec,
   flamerSpec,
   guardSpec,
+  gulperSpec,
   huskSpec,
   infectedSpec,
   larvaSpec,
@@ -29,7 +32,7 @@ import { Gun, Supply, baseBulletSpeed, boostedBulletSpeed, spread, weapons } fro
 import { muzzle, soldier, type Pose } from '../render/actors'
 import type { Pen } from '../render/art'
 import { playerShots } from '../render/draw'
-import { drawDrone, drawFort, drawTurret } from '../render/machines'
+import { drawBunker, drawDrone, drawFort, drawTurret } from '../render/machines'
 import { drawBarrel, drawPlatform, drawSupply, drawTransport } from '../render/props'
 import { teamColors } from '../render/theme'
 import { isPlayable } from '../stages'
@@ -38,17 +41,17 @@ import { drawStalker } from '../stages/jungle/art'
 import { jungleLayout, stalkers } from '../stages/jungle/layout'
 import { drawCrawler, drawFlamer, grinder } from '../stages/mill/art'
 import { eagleGates, outposts, patrols as canyonPatrols, turretPosts } from '../stages/canyon/layout'
-import { crawlerStarts, flamers } from '../stages/mill/layout'
+import { crawlerStarts, flamers, millLayout } from '../stages/mill/layout'
 import { drawClimber, drawColossus, drawSpitter } from '../stages/city/art'
 import { colossus, colossusPose } from '../stages/city/colossus'
 import { cityLayout, climbers, hordeLimit, hordes, spitters } from '../stages/city/layout'
-import { corePlatform, drawCage, drawHusk, drawPhage, drawVisage } from '../stages/core/art'
+import { corePlatform, drawCage, drawGulper, drawHusk, drawPhage, drawVisage } from '../stages/core/art'
 import { eyeLife, newCage } from '../stages/core/cage'
-import { cageX, husks, phages } from '../stages/core/layout'
+import { cageX, gulpers, husks, phages } from '../stages/core/layout'
 import { Pulse } from '../stages/core/pulse'
 import { drawLarva, drawNest, drawSplitter, drawTentacle, drawWarden } from '../stages/lab/art'
 import { floorY, nestWidth, nestX, sacSpots } from '../stages/lab/brood'
-import { splitters, turrets as labTurrets, vats, wardens } from '../stages/lab/layout'
+import { bunkers as labBunkers, splitters, turrets as labTurrets, vats, wardens } from '../stages/lab/layout'
 import { drawBeast, drawMammoth } from '../stages/tundra/art'
 import { blizzard, mounds, tundraLayout } from '../stages/tundra/layout'
 import { mammoth } from '../stages/tundra/mammoth'
@@ -316,7 +319,16 @@ export const sections: Section[] = [
         art: () => scene(56, 40, c => drawTurret(c, { x: 30, y: 38, angle: Math.PI * 1.08, recoil: 0, hit: 0, wait: 2 })),
         stats: [['生命', String(turretSpec.life)], ['分值', String(turretSpec.points)], ['开火', `${every(turretSpec.reload)} · 单发`], ['第一关', `${jungleLayout.turrets.length} 座`], ['第三关', `${turretPosts.length} 座`], ['第四关', `${cityLayout.turrets.length} 座`], ['第五关', `${tundraLayout.turrets.length} 座`], ['第六关', `${labTurrets.length} 座`]],
         text: '炮管持续转向瞄准你。炮口红灯亮起时方向锁定，0.6 秒后发射一发炮弹。',
-        tips: ['步枪 6 发或激光 2 发即可摧毁。看到红灯就换位置。'],
+        tips: ['步枪 6 发或激光 2 发即可摧毁。看到红灯就换位置。', '炮台挡路，人穿不过去。可以跳过去，也可以踩在它顶上。'],
+      },
+      {
+        name: '地堡炮',
+        en: 'BUNKER GUN',
+        tag: '黑蝎机械',
+        art: () => scene(56, 40, c => drawBunker(c, { ...bunker(28, -6), open: 1, angle: -Math.PI * 0.72, wait: 2 })),
+        stats: [['生命', String(bunkerSpec.life)], ['分值', String(bunkerSpec.points)], ['开火', `${every(bunkerSpec.reload)} · 单发`], ['第一关', `${jungleLayout.bunkers!.length} 座`], ['第二关', `${millLayout.bunkers!.length} 座`], ['第五关', `${tundraLayout.bunkers!.length} 座`], ['第六关', `${labBunkers.length} 座`]],
+        text: '嵌在地面下方的暗炮。有人走近时闸门升起，从脚下向上开火。炮口红灯亮起时方向锁定，0.6 秒后发射。',
+        tips: ['在地面平射和趴射都打不到。边跑边按下斜射，或跳到它正上方往下打。', '闸门合着时子弹无效。不想纠缠就直接跑过去。'],
       },
       {
         name: '潜伏兵',
@@ -431,7 +443,7 @@ export const sections: Section[] = [
         name: '白噬体',
         en: 'PHAGE',
         tag: '第七关 · 变异体',
-        art: () => scene(56, 50, c => drawPhage(c, { x: 28, y: 25, vx: 0, vy: 0, face: -1, life: phageSpec.life, hit: 0 }, new Pulse(), 0)),
+        art: () => scene(56, 50, c => drawPhage(c, { x: 28, y: 25, vx: 0, vy: 0, face: -1, life: phageSpec.life, hit: 0, birth: 0 }, new Pulse(), 0)),
         stats: [['生命', String(phageSpec.life)], ['分值', String(phageSpec.points)], ['第七关', `${phages.length} 只`]],
         text: '巢穴的免疫细胞，把闯入者当成病菌清除。平时漂在半空不动，每次心跳朝人猛窜一段，然后停下。',
         tips: ['两次心跳之间不会移动，趁这时集中射击。', '身体收紧就是要扑过来，横向让开即可。'],
@@ -444,6 +456,15 @@ export const sections: Section[] = [
         stats: [['耐久', '一枪击倒'], ['分值', String(huskSpec.points)], ['第七关', `${husks.length} 名`]],
         text: '被肉壁吞没的黑蝎士兵，只剩开枪的本能。心跳时探出上半身，下一次心跳开一枪，随后缩回茧里。',
         tips: ['缩在茧里时子弹打不到。', '探出后有整整一拍才会开枪，看到就打。'],
+      },
+      {
+        name: '噬口',
+        en: 'GULPER',
+        tag: '第七关 · 变异体',
+        art: () => scene(56, 44, c => drawGulper(c, { x: 28, y: -6, life: 1, out: 1, up: true, wait: 0, kick: 0, hit: 0 }, new Pulse())),
+        stats: [['生命', String(gulperSpec.life)], ['分值', String(gulperSpec.points)], ['吐出', '白噬体 1 只'], ['第七关', `${gulpers.length} 只`]],
+        text: '长在脚下肉壁里的一张嘴。有人走近就立刻张开，朝上吐出一只白噬体，敞口片刻后闭上。那只白噬体死后，过一会儿会再吐一只。',
+        tips: ['闭着时打不到。张开后边跑边斜下射，或跳起往正下方打。', '喉底发亮就是要吐了，别站在它正上方。只打白噬体会吐个没完，先打掉噬口。'],
       },
     ],
   },

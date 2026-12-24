@@ -114,6 +114,13 @@ export const tundraLayout: RouteLayout = {
     [4420, 215],
     [5140, 215],
   ],
+  // 地堡炮的横坐标与地表高度，避开炮台、油桶和危桥。
+  bunkers: [
+    [690, 215],
+    [2325, 215],
+    [3480, 215],
+    [4720, 215],
+  ],
   flights: [
     { at: 820, gun: 'S', wave: 8 },
     { at: 4000, gun: 'R', wave: 8 },

@@ -8,7 +8,6 @@ type Row = readonly [x: number, y: number, w: number, type: number]
 
 // ───── 体内通道 ─────
 export const routeEnd = 5000
-export const metalEnd = 420
 const ground: readonly Row[] = [
   [0, groundY, 880, SOLID], [1010, groundY, 750, SOLID], [1880, groundY, 680, SOLID],
   [2640, groundY, 420, SOLID], [3300, groundY, 900, SOLID], [4330, groundY, routeEnd - 4330, SOLID],
@@ -39,6 +38,9 @@ export const phages: readonly Spot[] = [[1080, 120], [1480, 60], [1700, 150], [2
 // 壁中兵：腰部高度与地面平射的弹道相当。
 export const husks: readonly Spot[] = [[1360, 197], [1640, 197], [2060, 197], [2190, 132], [2480, 197], [2700, 132], [2900, 197],
   [3370, 197], [3700, 197], [4400, 197]]
+// 噬口：长在地面以下，避开骨刺、弹肌、瓣膜和坑。
+export const gulpers: readonly Spot[] = [[704, groundY], [1230, groundY], [1530, groundY], [2130, groundY], [2745, groundY], [3575, groundY],
+  [3850, groundY], [4690, groundY]]
 export const larvae: readonly Spot[] = [[1240, groundY], [1540, groundY], [2010, groundY], [2330, groundY], [2760, groundY],
   [3380, groundY], [3740, groundY], [4460, groundY], [4600, groundY]]
 export const infectedSpots = [[700, 0], [1050, 1], [1720, 0], [2440, 1], [2860, 0], [3460, 1], [3760, 0], [4100, 1], [4480, 0], [4680, 1]] as const
@@ -53,6 +55,7 @@ export const hints = [
   [240, '听心跳 · 第二响时鼓台会升起'],
   [500, '站上弹肌 · 心跳会把你弹上去'],
   [680, '骨刺随心跳刺出 · 等它缩回再过'],
+  [900, '地下的噬口 · 张嘴时斜下射，或跳起往下打'],
   [1030, '白噬体只在心跳时扑来'],
   [1070, '瓣膜随心跳张开 · 抓紧冲过去'],
   [1300, '壁中兵探出身子才打得到'],

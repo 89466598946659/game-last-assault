@@ -4,7 +4,7 @@ import { barrelHeight, barrelWidth, coreHeight, coreRadius, coreX, fortGuns, for
 import { STEEL, toPlatforms, type RouteLayout } from './layout'
 import type { Player } from './player'
 import { Run, type Bullet } from './run'
-import { Post, drone, guard, guardSpec, maxReinforcements, turret, type Guard } from './units'
+import { Post, bunker, drone, guard, guardSpec, maxReinforcements, turret, type Guard } from './units'
 import type { Supply } from './weapons'
 
 // 吊箱的飞行高度，以及箱体中心到箱底的距离。
@@ -41,6 +41,7 @@ export abstract class RouteRun extends Run {
     this.barrels = layout.fuel.map(([x, y]) => ({ x, y, active: true }))
     this.drones = layout.drones.map(([x, y]) => drone(x, y))
     this.turrets = layout.turrets.map(([x, y]) => turret(x, y))
+    this.bunkers = (layout.bunkers ?? []).map(([x, y]) => bunker(x, y))
     this.items = layout.drops.map(([x, y, gun]) => ({ x, y, gun, taken: false }))
     this.enemies = [
       ...layout.patrols.map(([x, y, post], i) => guard(x, y, 1.1 + (i % 3) * 0.38, 0, post)),

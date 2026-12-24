@@ -9,31 +9,26 @@ export type PanelState = 'pause' | 'win' | 'lost'
 const keys = (...names: string[]) => names.map(n => `<kbd>${n}</kbd>`).join('')
 const hint = (k: string, action: string) => `<i>${k}${action}</i>`
 const help = {
-  solo: {
-    keys: [
-      hint(keys('WASD', '方向键'), '移动 · 瞄准'),
-      hint(keys('J'), '射击'),
-      hint(keys('K'), '跳跃'),
-      hint(keys('下', '跳'), '下穿'),
-      hint(keys('ESC', '空格'), '暂停'),
-    ].join(''),
-    touch: '左侧移动瞄准　·　右侧跳跃射击　·　下＋跳穿过钢架',
-  },
-  duo: {
-    keys: [
-      hint('<em>1P</em>' + keys('WASD'), '移动 · 瞄准'),
-      hint(keys('J'), '射击'),
-      hint(keys('K'), '跳跃'),
-      // 逗号、句号单独显示时只有一个小点，像没画全的空按键，因此写出名称。
-      hint('<em class="p2">2P</em>' + keys('方向键'), '移动 · 瞄准'),
-      hint(keys('， 逗号'), '射击'),
-      hint(keys('。 句号'), '跳跃'),
-      hint(keys('下', '跳'), '下穿'),
-      hint(keys('ESC', '空格'), '暂停'),
-    ].join(''),
-    touch: '1P 触屏　·　2P 需外接键盘　方向键移动　逗号射击　句号跳跃',
-  },
+  solo: [
+    hint(keys('WASD', '方向键'), '移动 · 瞄准'),
+    hint(keys('J'), '射击'),
+    hint(keys('K'), '跳跃'),
+    hint(keys('下', '跳'), '下穿'),
+    hint(keys('ESC', '空格'), '暂停'),
+  ].join(''),
+  duo: [
+    hint('<em>1P</em>' + keys('WASD'), '移动 · 瞄准'),
+    hint(keys('J'), '射击'),
+    hint(keys('K'), '跳跃'),
+    // 逗号、句号单独显示时只有一个小点，像没画全的空按键，因此写出名称。
+    hint('<em class="p2">2P</em>' + keys('方向键'), '移动 · 瞄准'),
+    hint(keys('， 逗号'), '射击'),
+    hint(keys('。 句号'), '跳跃'),
+    hint(keys('下', '跳'), '下穿'),
+    hint(keys('ESC', '空格'), '暂停'),
+  ].join(''),
 }
+const touchHelp = '左侧移动瞄准　·　右侧跳跃射击　·　下＋跳穿过钢架'
 const headings = {
   pause: { title: '暂停行动', subtitle: 'OPERATION PAUSED' },
   lost: { title: '突击失败', subtitle: 'MISSION FAILED' },
@@ -78,9 +73,8 @@ const setHeading = (title: string, subtitle: string, start: string) => {
 export function showHelp(duo: boolean) {
   el('solo').setAttribute('aria-pressed', String(!duo))
   el('duo').setAttribute('aria-pressed', String(duo))
-  const text = duo ? help.duo : help.solo
-  el('help').querySelector('span')!.innerHTML = text.keys
-  el('help').querySelector('b')!.textContent = text.touch
+  el('help').querySelector('span')!.innerHTML = duo ? help.duo : help.solo
+  el('help').querySelector('b')!.textContent = touchHelp
 }
 // 首页底部的战线：每关一格，取该关的真实场景。
 export function buildLevels(pick: (stage: number) => void) {

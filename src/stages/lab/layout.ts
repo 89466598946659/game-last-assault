@@ -101,6 +101,8 @@ export const vats: readonly Spot[] = [
 export const vatReach = 105
 export const splitters: readonly Spot[] = [[960, hallY], [1500, hallY], [2000, hallY]]
 export const turrets: readonly Spot[] = [[60, deckAt(8)]]
+// 走廊地板下的地堡炮。
+export const bunkers: readonly Spot[] = [[610, hallY], [1465, hallY]]
 export const drones: readonly Spot[] = [[wellX + 240, hallY - 8 * wellRise - 60], [wellX + 200, hallY - 11 * wellRise - 60]]
 // 走廊的增援：间隔（秒）、同屏上限和起止的镜头位置。
 export const raids = { interval: 8, limit: 1, from: 160, until: hallEnd - 260 }

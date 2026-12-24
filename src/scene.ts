@@ -21,9 +21,9 @@ import { Key, bind, reset, type Command } from './input'
 import { drawFrame, drawTitle } from './render/draw'
 import { isPlayable, stageAt } from './stages'
 import { chapters } from './story'
-import { advance, closeBriefing, openBriefing, openEnding } from './ui/briefing'
+import { advance, closeBriefing, drawCurtain, openBriefing, openEnding } from './ui/briefing'
 import { browse, closeCodex, openCodex } from './ui/codex'
-import { el, show } from './ui/dom'
+import { el, show, touch } from './ui/dom'
 import {
   buildLevels,
   openPanel,
@@ -81,12 +81,17 @@ export class Assault extends Phaser.Scene {
   }
   private bindMenu() {
     const choose = (duo: boolean) => {
+      if (duo && touch.matches) return
       unlock()
       this.select(duo)
       selectCue(duo)
     }
     el('solo').onclick = () => choose(false)
     el('duo').onclick = () => choose(true)
+    // 停在首页时切到触屏（如平板拔掉键盘），人数退回单人；进行中的一局不受影响，返回首页时再退回。
+    touch.onchange = () => {
+      if (this.mode === Mode.title) this.select(this.duo)
+    }
     const pick = (stage: number) => {
       if (!isPlayable(stage)) return
       unlock()
@@ -177,10 +182,10 @@ export class Assault extends Phaser.Scene {
 
   // ───── 界面切换 ─────
   private select(duo: boolean) {
-    this.duo = duo
-    showHelp(duo)
+    this.duo = duo && !touch.matches
+    showHelp(this.duo)
     // 封面按人数画人物，只需要一局初始状态。
-    this.run = stageAt(firstStage).create(duo)
+    this.run = stageAt(firstStage).create(this.duo)
   }
   private home() {
     reset()
@@ -277,9 +282,9 @@ export class Assault extends Phaser.Scene {
     openEnding(ending, this.run, this.duo)
     pageCue()
   }
-  // 尾声页「查看战绩」。
+  // 尾声页的主按钮：先放最后一幕，再按一次查看战绩。
   private settle() {
-    if (this.mode !== Mode.ending) return
+    if (this.mode !== Mode.ending || drawCurtain()) return
     closeBriefing()
     this.panel(Mode.win)
   }

@@ -12,7 +12,7 @@ import { box, cover, type Pen } from './art'
 import { drawBlast, laserBeam, projectile } from './effects'
 import { grain, iceChips, puff, snowflakes } from './grains'
 import { drawHud, drawIncoming, drawTag } from './hud'
-import { drawDrone, drawTurret } from './machines'
+import { drawBunker, drawDrone, drawTurret } from './machines'
 import { drawBarrel, drawSupply, drawTransport } from './props'
 import { danger, teamColors } from './theme'
 
@@ -102,6 +102,10 @@ function drawUnits(c: Pen, g: Run) {
   for (const t of g.turrets) {
     if (t.life <= 0 || t.x < cam - 26 || t.x > cam + W + 26 || t.y < g.camY || t.y > g.camY + H + 40) continue
     drawTurret(c, t)
+  }
+  for (const t of g.bunkers) {
+    if (t.x < cam - 26 || t.x > cam + W + 26 || t.y < g.camY || t.y > g.camY + H) continue
+    drawBunker(c, t)
   }
   for (const d of g.drones) {
     if (d.life <= 0 || d.x < cam - 26 || d.x > cam + W + 26) continue

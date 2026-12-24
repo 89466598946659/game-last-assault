@@ -97,7 +97,6 @@ export class CanyonRun extends Run {
   incoming?: { layer: number; dir: number }
   private raidWait = raidWarning
   protected readonly waterline = noWater
-  protected readonly bulletFloor = 267
 
   constructor(duo: boolean) {
     // 只有机腹核心会扣血。登顶前有机枪补给，按单人和双人火力分别设定血量。

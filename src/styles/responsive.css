@@ -6,6 +6,10 @@
   .story-actions .keys {
     display: none;
   }
+  /* 触屏只有单人模式，不用选人数。 */
+  #menu #modes {
+    display: none;
+  }
 }
 
 /* ───── 竖屏：容器铺满屏幕，战场画面居中，菜单与剧情页按竖排重新布局 ───── */
@@ -98,6 +102,12 @@
     text-decoration-thickness: 0.3cqw;
     text-underline-offset: 1.4cqw;
   }
+  /* 触屏不显示人数选择，图谱入口独占一行时居中。 */
+  @media (pointer: coarse), (hover: none) {
+    #archive {
+      margin: 0 auto;
+    }
+  }
   /* 战线横向滑动。 */
   #levels:not([hidden]) {
     gap: 1cqw;
@@ -149,6 +159,18 @@
   }
   #story .scene::after {
     background: linear-gradient(180deg, var(--scrim-heavy), var(--scrim-faint) 30%, #040a0d66 46%, var(--night) 66%);
+  }
+  /* 竖屏只露出画面的一条，对准右侧的两个人。 */
+  #story .curtain {
+    background-position: 0 0, 80% 50%;
+  }
+  #story .curtain p {
+    left: 5cqw;
+    bottom: calc(26cqw + env(safe-area-inset-bottom));
+    font-size: 9cqw;
+  }
+  #story .curtain small {
+    font-size: 4cqw;
   }
   #story :is(.chapter, #story-roster, .talk, .story-actions) {
     position: relative;

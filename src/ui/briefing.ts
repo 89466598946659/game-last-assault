@@ -19,6 +19,8 @@ let wait = 0
 let frame = 0
 let last = 0
 let typing = false
+// 对白之后还有最后一幕没放。
+let pending = false
 
 const text = () => el('story-text')
 function speaker(line: Line) {
@@ -97,7 +99,20 @@ export function advance() {
     play(index + 1)
     return
   }
-  replay(el('story-go'), 'nudge')
+  if (!drawCurtain()) replay(el('story-go'), 'nudge')
+}
+
+// 尾声的最后一幕：收起对白，整幅画面淡入。没有或已经放过时返回 false。
+export function drawCurtain() {
+  if (!pending) return false
+  pending = false
+  cancelAnimationFrame(frame)
+  typing = false
+  index = lines.length - 1
+  el('story').classList.add('ready', 'finished', 'closing')
+  el('story-go').querySelector('b')!.textContent = '查看战绩'
+  lineCue()
+  return true
 }
 
 function roster(run: Run, duo: boolean) {
@@ -124,13 +139,18 @@ export function openBriefing(chapter: Chapter, run: Run, duo: boolean, instant =
 }
 // 通关后的尾声，与剧情页共用版式。
 export function openEnding(ending: Ending, run: Run, duo: boolean) {
-  open(ending, '终章', '查看战绩', run, duo, false)
+  open(ending, '终章', '最后一幕', run, duo, false)
+  pending = true
+  // 对白期间就开始加载，淡入时画面已就绪。
+  el('story').style.setProperty('--curtain', `url("${ending.curtain}")`)
 }
-function open(chapter: Ending, label: string, action: string, run: Run, duo: boolean, instant: boolean) {
+function open(chapter: Omit<Ending, 'curtain'>, label: string, action: string, run: Run, duo: boolean, instant: boolean) {
   lines = script(chapter, duo)
   index = -1
   el('story-log').replaceChildren()
   const page = el('story')
+  pending = false
+  page.classList.remove('closing', 'finished')
   page.style.setProperty('--backdrop', chapter.backdrop ? `url("${chapter.backdrop}")` : 'none')
   page.style.setProperty('--tint', chapter.tint)
   el('story-stage').textContent = label
@@ -155,6 +175,7 @@ function open(chapter: Ending, label: string, action: string, run: Run, duo: boo
 export function closeBriefing() {
   cancelAnimationFrame(frame)
   typing = false
+  pending = false
   index = -1
   el('story').hidden = true
 }
