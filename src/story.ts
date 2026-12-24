@@ -258,6 +258,7 @@ export const chapters: Chapter[] = [
     goal: '连续决战，摧毁最终进化体',
     boss: '最终进化体「伊芙」',
     tint: '#3b1f33',
+    backdrop: new URL('../assets/scenery/core.webp', import.meta.url).href,
     synopsis:
       '寄生母体倒下，通往巢穴的通道打开。墙壁在呼吸，地面在跳动，这里已是原种的身体。克莱恩博士与原种融为一体，化身最终进化体「伊芙」。核弹落地前，破晓小队要一口气击穿它的每一次进化。',
     lines: [
@@ -265,6 +266,8 @@ export const chapters: Chapter[] = [
       { who: 'klein', text: '你们来晚了。我已经和它融为一体。我看到了……一个不再有战争、不再有死亡的世界。', record: true },
       { who: 'hero', text: '新塔城医院里的人，也在你说的那个世界里吗？' },
       { who: 'intel', text: '核心在最深处。它会不断进化，每被打退一次就会变得更强。你们必须一口气打到底。' },
+      { who: 'intel', text: '里面的一切都跟着心跳走。第一声是预兆，第二声才会动。跟准拍子，它的身体也能替你们开路。' },
+      { who: 'intel', text: '克莱恩把整个巢穴变成了自己的身体，墙会朝你们合拢。她睁眼的时候就打眼睛，那是逼退她的唯一办法。' },
       { who: 'partner', text: '一起上。这次谁也不许掉队。', only: 'duo' },
       { who: 'general', text: '距离导弹落地还有四十分钟。苍狼，我说过的——活着回来，这是命令。' },
       { who: 'hero', text: '收到，将军。破晓小队，最后一次突击。' },
@@ -279,5 +282,5 @@ export const openingNotice = (stage: number) => `${stageNumber(stage)}  /  ${cha
 const numerals = ['零', '一', '二', '三', '四', '五', '六', '七']
 export const stageName = (stage: number) => `第${numerals[stage] ?? stage}关`
 // 按人数筛出要播放的台词。
-export const script = (chapter: Chapter, duo: boolean) =>
+export const script = (chapter: Pick<Chapter, 'lines'>, duo: boolean) =>
   chapter.lines.filter(line => !line.only || line.only === (duo ? 'duo' : 'solo'))

@@ -1,5 +1,6 @@
 import { lineCue, typeCue } from '../audio'
 import type { Run } from '../game/run'
+import type { Ending } from '../stages/types'
 import { characters, script, stageLabel, stageName, type Chapter, type Line } from '../story'
 import { el, replay } from './dom'
 import { avatar } from './portraits'
@@ -118,19 +119,26 @@ function roster(run: Run, duo: boolean) {
 
 // instant：重玩同一关时直接显示全部台词，不再逐字播放。
 export function openBriefing(chapter: Chapter, run: Run, duo: boolean, instant = false) {
+  open(chapter, stageLabel(chapter.stage), '进入' + stageName(chapter.stage), run, duo, instant)
+}
+// 通关后的尾声，与剧情页共用版式。
+export function openEnding(ending: Ending, run: Run, duo: boolean) {
+  open(ending, 'EPILOGUE', '查看战绩', run, duo, false)
+}
+function open(chapter: Ending, label: string, action: string, run: Run, duo: boolean, instant: boolean) {
   lines = script(chapter, duo)
   index = -1
   el('story-log').replaceChildren()
   const page = el('story')
   page.style.setProperty('--backdrop', chapter.backdrop ? `url("${chapter.backdrop}")` : 'none')
   page.style.setProperty('--tint', chapter.tint)
-  el('story-stage').textContent = stageLabel(chapter.stage)
+  el('story-stage').textContent = label
   el('story-title').textContent = chapter.title
   el('story-name').textContent = chapter.name
   el('story-en').textContent = chapter.en
   el('story-area').textContent = chapter.area
   el('story-goal').textContent = chapter.goal
-  el('story-go').querySelector('b')!.textContent = '进入' + stageName(chapter.stage)
+  el('story-go').querySelector('b')!.textContent = action
   roster(run, duo)
   page.hidden = false
   replay(page, 'enter')

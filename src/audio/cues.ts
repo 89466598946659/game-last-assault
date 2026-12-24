@@ -194,3 +194,42 @@ export function surge() {
   tone(120, 52, 0.7, 0.07, 'sine')
 }
 export const alarm = () => notes([690, 540], 0.104)
+// 第七关：心跳两响、弹肌、瓣膜、骨刺、肉壁挤压、咬合、惨叫和坍塌。心跳的 power 随深入核心加大。
+export function lub(power: number) {
+  tone(62, 38, 0.16, 0.2 * power, 'sine')
+  tone(150, 60, 0.07, 0.05 * power, 'triangle')
+}
+export function dub(power: number) {
+  tone(84, 30, 0.24, 0.26 * power, 'sine')
+  tone(420, 80, 0.1, 0.06 * power, 'noise')
+}
+export function bounce() {
+  tone(130, 520, 0.24, 0.07, 'triangle')
+}
+export function squelch() {
+  tone(900, 240, 0.18, 0.06, 'noise')
+  tone(170, 90, 0.16, 0.04, 'sine')
+}
+export function stab() {
+  tone(2600, 800, 0.09, 0.05, 'noise')
+  tone(520, 260, 0.08, 0.025, 'triangle')
+}
+export function creak() {
+  tone(90, 160, 0.42, 0.05, 'sawtooth')
+  tone(700, 1100, 0.4, 0.04, 'noise')
+}
+export function squeeze() {
+  tone(360, 120, 0.3, 0.07, 'noise')
+}
+export function bite() {
+  tone(120, 26, 0.34, 0.22, 'sine')
+  tone(2400, 300, 0.14, 0.2, 'noise')
+}
+export function shriek() {
+  tone(980, 320, 0.42, 0.045, 'sawtooth')
+  tone(1500, 500, 0.36, 0.05, 'noise')
+}
+export function rumble() {
+  tone(220, 50, 0.6, 0.12, 'noise')
+  tone(52, 34, 0.6, 0.09, 'sine')
+}

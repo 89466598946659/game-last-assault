@@ -17,6 +17,10 @@ export const wardenSpec = { life: 4, points: 400, speed: 26, reload: 2.4, lower:
 export const larvaSpec = { points: 150, hatch: 0.6, speed: 96, pounce: 62 }
 // 裂殖体被打死后分成两只小的。
 export const splitterSpec = { life: 8, points: 300, speed: 30, smallLife: 2, smallPoints: 100, smallSpeed: 58 }
+// 第七关的白噬体：每次心跳猛窜一段，lunge 为初速度。
+export const phageSpec = { life: 5, points: 300, lunge: 185 }
+// 壁中兵：心跳时探出，下一拍开枪后缩回。
+export const huskSpec = { points: 250, shotSpeed: 104 }
 export const crawlerSpec = { life: 6, points: 300, speed: 112 }
 // 增援的同屏上限。
 export const maxReinforcements = 3
@@ -24,7 +28,7 @@ export const maxReinforcements = 3
 // 首领血量分为多管，打掉一管后进入下一阶段。
 export const bossBars = 3
 export const bossPoints = 3000
-export const bossBarHp = { fort: 55, grinder: { solo: 80, duo: 105 }, owl: { solo: 45, duo: 60 }, colossus: { solo: 100, duo: 130 }, mammoth: { solo: 98, duo: 128 }, brood: { solo: 75, duo: 115 } }
+export const bossBarHp = { fort: 55, grinder: { solo: 80, duo: 105 }, owl: { solo: 45, duo: 60 }, colossus: { solo: 100, duo: 130 }, mammoth: { solo: 98, duo: 128 }, brood: { solo: 75, duo: 115 }, eve: { solo: 150, duo: 210 } }
 // 首领的炮口可单独击毁，毁掉后不再开火，换阶段也不恢复。
 export const bossGunSpec = { life: 24, points: 500 }
 export const bossGun = () => ({ life: bossGunSpec.life, hit: 0 })

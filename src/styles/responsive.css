@@ -10,6 +10,10 @@
 
 /* ───── 竖屏：容器铺满屏幕，战场画面居中，菜单与剧情页按竖排重新布局 ───── */
 @media (orientation: portrait) {
+  #levels {
+    grid-template-columns: repeat(3, 1fr);
+    width: auto;
+  }
   #game {
     width: 100vw;
     height: 100dvh;

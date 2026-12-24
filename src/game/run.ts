@@ -137,6 +137,10 @@ export abstract class Run {
   protected readonly bulletFloor: number = 255
   // 玩家可到达的最右端。
   protected abstract get rightEdge(): number
+  // 玩家可到达的最左端。
+  protected get leftEdge() {
+    return this.cam + 10
+  }
   // 双人时被落后的队友拖住，暂时不能越过的横坐标。
   protected leash(_player: Player) {
     return Infinity
@@ -566,7 +570,7 @@ export abstract class Run {
     this.announce(player, previousX)
     this.collect(player)
     if (player.floor === this.waterline) this.notify('↑  跳上河岸', 0.3)
-    else if (player.floor && this.platforms.some(p => p.type === SOLID && p.x === player.x + 5))
+    else if (player.floor && this.platforms.some(p => p.type === SOLID && p.x === player.x + 5 && p.y > player.y - 100))
       this.notify('↑  跳上高台', 0.4)
     this.fire(player, input, previousCooldown, dt)
   }
@@ -596,7 +600,7 @@ export abstract class Run {
       player.vx += Math.max(-change, Math.min(change, goal - player.vx))
     } else player.vx = goal
     const wanted = player.x + (player.vx + this.drift(player)) * dt
-    player.x = Math.max(this.cam + 10, Math.min(this.rightEdge, this.leash(player), wanted))
+    player.x = Math.max(this.leftEdge, Math.min(this.rightEdge, this.leash(player), wanted))
     // 实地平台从侧面挡住玩家；钢架平台只在下落时接住脚。
     for (const p of this.platforms) {
       if (p.type !== SOLID || player.y <= p.y) continue

@@ -2,6 +2,7 @@ import type { Ambience } from '../audio/ambience'
 import type { Platform } from '../game/layout'
 import type { Run } from '../game/run'
 import type { Pen } from '../render/art'
+import type { Chapter } from '../story'
 
 export type StageHud = {
   // 血条上的首领名称。
@@ -9,6 +10,8 @@ export type StageHud = {
   // 血条和提示条的纵坐标，默认在画面上方。
   bossY?: number
   noticeY?: number
+  // 首领战中仍显示提示条，需把血条移到画面下方。
+  bossNotices?: boolean
   // 进度条刻度，0 到 1。
   ticks: readonly number[]
 }
@@ -25,6 +28,9 @@ export type Debrief = {
   sheetY: number
   paint(c: Pen, motion: number): void
 }
+
+// 尾声页的标题、背景和台词，版式与关前剧情页相同。
+export type Ending = Pick<Chapter, 'title' | 'name' | 'en' | 'area' | 'goal' | 'tint' | 'backdrop' | 'lines'>
 
 // 一关的完整定义。公共代码只认这份接口，不判断关卡编号。
 // 新增关卡：建目录 stages/<关卡>/ 实现它，再登记到 stages/index.ts。
@@ -54,4 +60,6 @@ export interface StageDef<R extends Run = Run> {
   hud: StageHud
   ambience(g: R): Ambience
   debrief: Debrief
+  // 最后一关：战后演出之后播放尾声，再显示全程战绩。
+  ending?: Ending
 }

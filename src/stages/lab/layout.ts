@@ -13,7 +13,7 @@ export const deckGap = 72
 export const hatch = 84
 const hatches: readonly (readonly number[])[] = [
   [390], [90], [330], [130, 420], [240], [60], [400], [180], [350], [70, 300], [420], [220],
-  [70], [380], [150], [300], [60, 420], [240], [400], [110], [330], [60], [270], [410],
+  [70], [380], [150], [300], [60, 420],
 ]
 export const shaftEnd = hatches.length * deckGap
 export const deckAt = (i: number) => groundY + i * deckGap
@@ -51,13 +51,13 @@ const hall: (readonly [number, number, number, number])[] = [
 // ───── 排液井 ─────
 export const wellX = 1920
 export const wellRise = 48
-const climb = [330, 240, 150, 70, 160, 250, 340, 410, 320, 230, 320, 400, 310, 220, 130, 70, 160, 250, 340]
+const climb = [330, 240, 150, 70, 160, 250, 340, 410, 320, 230, 320, 400, 310, 220]
 export const wellY = hallY - (climb.length + 1) * wellRise
 const ledgeWidth = 104
 const ledges = climb.map((x, i) => [wellX + x - ledgeWidth / 2, hallY - (i + 1) * wellRise, ledgeWidth, STEEL] as const)
 const ledge = (i: number): Spot => [wellX + climb[i - 1], hallY - i * wellRise]
 // 对侧的哨位。
-const posts = [5, 15].map(i => [climb[i - 1] < 240 ? wellX + 384 : wellX, hallY - i * wellRise, 96, STEEL] as const)
+const posts = [5, 12].map(i => [climb[i - 1] < 240 ? wellX + 384 : wellX, hallY - i * wellRise, 96, STEEL] as const)
 export const fluidDelay = 2.5
 export const fluidSpeed = 30
 // 液面始终贴在画面底部下方不远处，最多落后 fluidLag。有人被淹后回落 recede。
@@ -67,7 +67,7 @@ export const fluidRecede = 130
 // ───── 货梯与井底 ─────
 export const liftX = wellX + W
 export const liftCamY = wellY - groundY
-export const rideTime = 36
+export const rideTime = 26
 export const rideSpeed = 62
 export const rideLength = rideTime * rideSpeed
 export const lowRack = [liftX + 34, wellY - 48, 104] as const
@@ -85,15 +85,14 @@ export const terrain: Platform[] = [...decks, ...hall, ...ledges, ...posts, ...l
 export const guards: readonly (readonly [x: number, y: number, post?: Post])[] = [
   [230, deckAt(1)], [210, deckAt(3)], [420, deckAt(4), 'kneel'], [300, deckAt(6)],
   [170, deckAt(9)], [420, deckAt(11), 'kneel'], [220, deckAt(13)], [420, deckAt(15), 'kneel'],
-  [80, deckAt(17), 'kneel'], [250, deckAt(19)], [60, deckAt(22), 'kneel'],
   [572, hallY - 52, 'kneel'], [900, hallY], [1010, hallY - 104, 'kneel'], [1292, hallY - 72, 'kneel'],
   [1645, hallY - 56, 'kneel'], [1908, hallY - 56, 'kneel'],
   ...posts.map(([x, y, w]) => [x + w / 2, y, 'kneel'] as const),
 ]
 // 举盾的重装兵。
 export const wardens: readonly Spot[] = [
-  [250, deckAt(5)], [90, deckAt(10)], [160, deckAt(18)],
-  [780, hallY - 36], [1140, hallY], [1780, hallY - 36], ledge(11),
+  [250, deckAt(5)], [90, deckAt(10)], [320, deckAt(14)],
+  [780, hallY - 36], [1140, hallY], [1780, hallY - 36], ledge(9),
 ]
 // 培养舱：玩家走近后破裂，跃出幼体。
 export const vats: readonly Spot[] = [
@@ -101,8 +100,8 @@ export const vats: readonly Spot[] = [
 ]
 export const vatReach = 105
 export const splitters: readonly Spot[] = [[960, hallY], [1500, hallY], [2000, hallY]]
-export const turrets: readonly Spot[] = [[60, deckAt(8)], [60, deckAt(20)]]
-export const drones: readonly Spot[] = [[wellX + 240, hallY - 8 * wellRise - 60], [wellX + 200, hallY - 14 * wellRise - 60]]
+export const turrets: readonly Spot[] = [[60, deckAt(8)]]
+export const drones: readonly Spot[] = [[wellX + 240, hallY - 8 * wellRise - 60], [wellX + 200, hallY - 11 * wellRise - 60]]
 // 走廊的增援：间隔（秒）、同屏上限和起止的镜头位置。
 export const raids = { interval: 8, limit: 1, from: 160, until: hallEnd - 260 }
 
@@ -113,7 +112,7 @@ export const muzzleReach = 16
 export type Gate = { x1: number; y1: number; x2: number; y2: number; on: number; off: number; phase: number }
 export const gates: readonly Gate[] = [
   // 升降井：横在缺口下方，先看准熄灭的时机再落。
-  ...[[2, 0], [6, 0.6], [8, 1.1], [10, 0.5], [12, 0.3], [15, 0.8], [18, 0.2], [20, 1.3]].map(([i, phase]) => {
+  ...[[2, 0], [6, 0.6], [8, 1.1], [10, 0.5], [12, 0.3], [15, 0.8]].map(([i, phase]) => {
     const x = hatches[i][0]
     return { x1: x < W / 2 ? muzzleReach : x - 60, y1: deckAt(i) + 26, x2: x < W / 2 ? x + 60 : W - muzzleReach, y2: deckAt(i) + 26, on: 0.9, off: 2, phase }
   }),
@@ -136,17 +135,17 @@ export const sweeperBase = 7
 export type Arrival = 'guard' | 'larva' | 'warden' | 'splitter' | 'infected'
 export const waves: readonly (readonly [at: number, kind: Arrival, side: number])[] = [
   [2, 'guard', -1], [4, 'guard', 1], [6.5, 'guard', -1],
-  [10, 'larva', -1], [12, 'larva', 1], [14, 'larva', -1],
-  [17, 'warden', 1], [21, 'larva', -1],
-  [24, 'splitter', 1], [28.5, 'guard', -1],
+  [8.5, 'larva', -1], [10.5, 'larva', 1],
+  [12.5, 'warden', 1], [15, 'larva', -1],
+  [17, 'splitter', 1], [20.5, 'guard', -1],
 ]
 
 // ───── 补给 ─────
 export const drops: readonly (readonly [x: number, y: number, gun: Supply])[] = [
   [440, deckAt(1) - 15, 'M'], [440, deckAt(5) - 15, 'H'], [40, deckAt(9) - 15, 'S'], [130, deckAt(13) - 15, 'R'],
-  [40, deckAt(18) - 15, 'M'], [450, deckAt(22) - 15, 'H'],
+  [440, deckAt(14) - 15, 'H'],
   [625, hallY - 67, 'S'], [1072, hallY - 119, 'L'], [1332, hallY - 87, 'R'], [1485, hallY - 71, 'H'], [1960, hallY - 71, 'M'],
-  [ledge(7)[0], ledge(7)[1] - 15, 'S'], [ledge(14)[0], ledge(14)[1] - 15, 'H'],
+  [ledge(7)[0], ledge(7)[1] - 15, 'S'], [ledge(13)[0], ledge(13)[1] - 15, 'H'],
   [liftX - 200, wellY - 15, 'M'], [highRack[0] + 50, highRack[1] - 15, 'H'], [lowRack[0] + 50, lowRack[1] - 15, 'S'],
 ]
 

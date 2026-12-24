@@ -2,7 +2,8 @@ import Phaser from 'phaser'
 import './styles/index.css'
 import { H, W, scale } from './game/constants'
 import { prepareActors } from './render/actors'
-import { aftermath, cover } from './render/art'
+import { prepareAftermath } from './render/aftermath'
+import { cover } from './render/art'
 import { prepareEffects } from './render/effects'
 import { prepareMachines } from './render/machines'
 import { prepareProps } from './render/props'
@@ -22,7 +23,8 @@ async function boot() {
       stages.flatMap(stage => stage.rivers ?? []),
     ),
     ...stages.map(stage => stage.prepare()),
-    ...[cover, aftermath, frontline].map(image => image.decode()),
+    prepareAftermath(),
+    ...[cover, frontline].map(image => image.decode()),
   ])
   new Phaser.Game({
     type: Phaser.CANVAS,

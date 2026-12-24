@@ -21,7 +21,7 @@ import { Key, bind, reset, type Command } from './input'
 import { drawFrame, drawTitle } from './render/draw'
 import { isPlayable, stageAt } from './stages'
 import { chapters } from './story'
-import { advance, closeBriefing, openBriefing } from './ui/briefing'
+import { advance, closeBriefing, openBriefing, openEnding } from './ui/briefing'
 import { browse, closeCodex, openCodex } from './ui/codex'
 import { el, show } from './ui/dom'
 import {
@@ -40,6 +40,7 @@ const Mode = {
   title: 'title',
   codex: 'codex',
   story: 'story',
+  ending: 'ending',
   play: 'play',
   pause: 'pause',
   win: 'win',
@@ -62,6 +63,8 @@ export class Assault extends Phaser.Scene {
   private run = stageAt(firstStage).create(false)
   // 进入本关时每名玩家的累计分数，重玩本关时恢复。
   private stageScores: number[] = []
+  // 从第一关连续打到当前关时，此前各关累计的用时和击毁数。
+  private campaign?: { time: number; kills: number }
   // 本次打开页面后看过剧情的关卡，重玩时剧情页直接显示全部台词。
   private readonly seen = new Set<number>()
   private elapsed = 0
@@ -114,7 +117,7 @@ export class Assault extends Phaser.Scene {
     el('skip-scene').onclick = () => this.skipScene()
     el('archive').onclick = () => this.codex()
     el('codex-close').onclick = el('story-back').onclick = () => this.home()
-    el('story-go').onclick = () => this.launch()
+    el('story-go').onclick = () => (this.mode === Mode.ending ? this.settle() : this.launch())
     el('story-line').onclick = () => advance()
     el('story').querySelector<HTMLElement>('.scene')!.onclick = () => advance()
     el('sound').onclick = () => {
@@ -149,6 +152,11 @@ export class Assault extends Phaser.Scene {
       case Mode.story:
         if (code === Key.space) advance()
         else if (code === Key.enter) this.launch()
+        else this.home()
+        return
+      case Mode.ending:
+        if (code === Key.space) advance()
+        else if (code === Key.enter) this.settle()
         else this.home()
         return
       case Mode.codex:
@@ -216,10 +224,12 @@ export class Assault extends Phaser.Scene {
     stopCounting()
     if (this.mode === Mode.win && isPlayable(this.stage + 1)) {
       this.stage++
+      if (this.campaign) this.campaign = { time: this.campaign.time + this.run.time, kills: this.campaign.kills + this.run.kills }
       this.stageScores = this.run.players.map(p => p.score)
     } else if (this.mode === Mode.title) {
       this.stage = this.picked
       this.stageScores = []
+      this.campaign = this.stage === firstStage ? { time: 0, kills: 0 } : undefined
     }
     this.run = stageAt(this.stage).create(this.duo)
     this.run.players.forEach((p, i) => {
@@ -254,6 +264,23 @@ export class Assault extends Phaser.Scene {
     show(this.revealing, 'skip-scene')
     show(true, 'pause')
   }
+  // 战后演出结束：最后一关先播放尾声，其余各关直接结算。
+  private conclude() {
+    const { ending } = stageAt(this.stage)
+    if (!ending) return this.panel(Mode.win)
+    reset()
+    this.mode = Mode.ending
+    this.frozen = true
+    show(false, 'skip-scene', 'pad', 'pause')
+    openEnding(ending, this.run, this.duo)
+    pageCue()
+  }
+  // 尾声页「查看战绩」。
+  private settle() {
+    if (this.mode !== Mode.ending) return
+    closeBriefing()
+    this.panel(Mode.win)
+  }
   // 显示暂停或结算面板。
   private panel(state: PanelState) {
     soundtrack(false)
@@ -261,7 +288,7 @@ export class Assault extends Phaser.Scene {
     this.frozen = false
     this.leaving = false
     reset()
-    openPanel(state, this.run)
+    openPanel(state, this.run, stageAt(this.stage).ending && this.campaign)
     // 通关声在首领消失时已播放，最后一条命耗尽时已播放死亡录音。
     if (state === Mode.pause) chime()
   }
@@ -294,7 +321,7 @@ export class Assault extends Phaser.Scene {
       }
       if (g.finale >= revealAt + sceneLength) {
         for (const p of g.players) p.score += bossPoints / g.players.length
-        return this.panel(Mode.win)
+        return this.conclude()
       }
       if (g.defeated) return this.panel(Mode.lost)
     }

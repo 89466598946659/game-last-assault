@@ -328,7 +328,7 @@ export function drawHud(c: Pen, g: Run, hud: StageHud) {
   c.fillStyle = ink
   c.fillRect(8 + tw * progress - 0.5, 37, 1, 4)
   if (g.inFort) drawBoss(c, g, hud)
-  else if (g.notice > 0) {
+  if ((!g.inFort || hud.bossNotices) && g.notice > 0) {
     const tile = noticeCard(g.message)
     const h = tile.height / (tile.width / 260)
     c.globalAlpha = Math.min(1, g.notice / 0.3)

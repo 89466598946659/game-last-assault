@@ -319,8 +319,10 @@ h1 {
 /* 选关 */
 #levels {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  /* 七关排成两行，比上下的按钮略宽。 */
+  grid-template-columns: repeat(4, 1fr);
   gap: 0.6cqw 0.8cqw;
+  width: 45cqw;
   margin-top: 1.1cqw;
 }
 #levels button {

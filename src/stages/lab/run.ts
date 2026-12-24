@@ -1,11 +1,12 @@
 import * as sfx from '../../audio'
 import { H, W, duoLeadX, gravity, leadX, maxScroll, noWater } from '../../game/constants'
+import { crawl, footing, lunge, newLarva, prowl, type Walker } from '../../game/crawlers'
 import { SOLID } from '../../game/layout'
 import type { Player } from '../../game/player'
 import { tetheredEnd } from '../../game/route'
 import { Run, leapSpeed, type Bullet } from '../../game/run'
 import {
-  GuardKind, bossBarHp, bossGun, drone, guard, infected, infectedSpec, larvaSpec, sacLife, splitterSpec, tentacleLife,
+  GuardKind, bossBarHp, bossGun, drone, guard, infected, larvaSpec, sacLife, splitterSpec, tentacleLife,
   turret, wardenSpec, type Guard,
 } from '../../game/units'
 import { Gun, Supply } from '../../game/weapons'
@@ -23,7 +24,6 @@ import {
   wardens, waves, wellX, wellY, type Arrival, type Gate,
 } from './layout'
 
-type Walker = { x: number; y: number; vy: number; travel: number }
 export type Beam = { x1: number; y1: number; x2: number; y2: number; power: number; live: boolean }
 type Leg = 'shaft' | 'hall' | 'well' | 'lift' | 'nest'
 const legOrder: readonly Leg[] = ['shaft', 'hall', 'well', 'lift', 'nest']
@@ -33,7 +33,6 @@ const sinkScroll = 480
 const climbLine = 176
 const duoClimbLine = 120
 const raidWarning = 1
-const pounceSpeed = 150
 const sporeRadius = 7
 const nestArrival = 4
 const routines: readonly (readonly Move[])[] = [
@@ -342,34 +341,15 @@ export class LabRun extends Run {
     return y
   }
   private footing(x: number, from: number, to: number) {
-    let best: number | undefined
-    for (const p of this.platforms)
-      if (p.y >= from && p.y <= to && x >= p.x && x <= p.x + p.w && (best === undefined || p.y < best)) best = p.y
-    return best
+    return footing(this.platforms, x, from, to)
   }
-  // 贴地移动：遇台阶和池子起跳，走出边缘就下落。
+  readonly gap = (x: number, y: number) => y === hallY && pools.some(([left, w]) => x > left && x < left + w)
   private crawl(u: Walker, dx: number, dt: number) {
-    const dir = Math.sign(dx)
-    const grounded = !u.vy && this.footing(u.x, u.y, u.y) !== undefined
-    const step = (x: number) => this.platforms.some(p => p.type === SOLID && p.y < u.y - 1 && x > p.x && x < p.x + p.w)
-    if (grounded && dir && (step(u.x + dir * 20) || pools.some(([x, w]) => u.y === hallY && u.x + dir * 8 > x && u.x + dir * 8 < x + w)))
-      u.vy = -310
-    if (!step(u.x + dx)) {
-      u.x += dx
-      u.travel += Math.abs(dx) / 4
-    }
-    if (grounded && !u.vy && this.footing(u.x, u.y, u.y) !== undefined) return
-    const from = u.y
-    u.vy += gravity * dt
-    u.y += u.vy * dt
-    const floor = u.vy > 0 ? this.footing(u.x, from, u.y) : undefined
-    if (floor === undefined) return
-    u.y = floor
-    u.vy = 0
+    crawl(u, dx, dt, this)
   }
   protected charge(e: Guard, dt: number) {
     if (e.kind === GuardKind.infected) {
-      this.lunge(e, dt)
+      lunge(e, this.target(e.x), dt, this)
       return
     }
     if (this.leg !== 'hall') {
@@ -380,31 +360,6 @@ export class LabRun extends Run {
     if (e.wait <= 0.5 && !e.vy) return
     this.crawl(e, e.runDir * 108 * dt, dt)
   }
-  // 感染的研究员：靠近后压低身体，随即前扑。
-  private lunge(e: Guard, dt: number) {
-    const target = this.target(e.x)
-    const dx = target.x - e.x
-    if (e.coil > 0) {
-      e.coil -= dt
-      if (e.coil <= 0) e.vy = -185
-      return
-    }
-    if (!e.vy) {
-      if (e.rest > 0) {
-        e.rest -= dt
-        return
-      }
-      if (dx * e.runDir < -34) e.runDir = e.face = Math.sign(dx)
-      if (target.active && dx * e.runDir > 8 && Math.abs(dx) < infectedSpec.reach && Math.abs(target.y - e.y) < 34) {
-        e.coil = infectedSpec.coil
-        return
-      }
-    }
-    const air = Boolean(e.vy)
-    this.crawl(e, e.runDir * (air ? infectedSpec.leapSpeed : e.speed) * dt, dt)
-    if (air && !e.vy) e.rest = infectedSpec.rest
-  }
-
   // ───── 盾卫、幼体、裂殖体 ─────
   private updateWardens(dt: number) {
     this.wardens = this.wardens.filter(w => w.life > 0)
@@ -455,26 +410,7 @@ export class LabRun extends Run {
   private updateLarvae(dt: number) {
     this.larvae = this.larvae.filter(l => l.life > 0 && this.visible(l.x, l.y, 90) && l.y < this.floodY + 14 && !(this.leg === 'hall' && l.y > hallY + 30))
     for (const l of this.larvae) {
-      const target = this.target(l.x)
-      const dx = target.x - l.x
-      if (l.coil > 0) {
-        l.coil -= dt
-        if (l.coil > 0) continue
-        l.vy = -215
-        l.leap = true
-      }
-      const grounded = !l.vy && this.footing(l.x, l.y, l.y) !== undefined
-      if (grounded) {
-        l.leap = false
-        l.rest -= dt
-        if (dx * l.face < -30) l.face = Math.sign(dx)
-        if (l.rest <= 0 && target.active && dx * l.face > 0 && Math.abs(dx) < larvaSpec.pounce && Math.abs(target.y - l.y) < 40) {
-          l.coil = 0.28
-          l.rest = 1.2
-          continue
-        }
-      }
-      this.crawl(l, l.face * (l.leap ? pounceSpeed : larvaSpec.speed) * dt, dt)
+      prowl(l, this.target(l.x), dt, this)
       l.x = Math.max(this.cam - 40, Math.min(this.leg === 'nest' ? nestX + 10 : Infinity, l.x))
     }
   }
@@ -834,7 +770,6 @@ const newWarden = (x: number, y: number) => ({
   x, y, vy: 0, travel: 0, face: -1, life: wardenSpec.life as number, hit: 0, wait: 1.2, lower: 0, turn: 0, kick: 0, moving: false,
 })
 export type Warden = ReturnType<typeof newWarden>
-const newLarva = (x: number, y: number, face: number) => ({ x, y, vy: 0, travel: 0, face, life: 1, coil: 0, rest: 0.5, leap: false })
 const newSplitter = (x: number, y: number) => ({
   x, y, vy: 0, travel: 0, face: -1, life: splitterSpec.life as number, hit: 0, wait: 1, small: false,
 })

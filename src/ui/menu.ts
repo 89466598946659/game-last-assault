@@ -100,7 +100,8 @@ export function openTitle() {
   show(false, 'home', 'stats', 'skip-scene', 'pad', 'pause')
   show(true, 'modes', 'levels', 'brief', 'archive', 'menu', 'help')
 }
-export function openPanel(state: PanelState, g: Run) {
+// campaign 为此前各关的累计用时和击毁数，只在通关全部关卡时传入。
+export function openPanel(state: PanelState, g: Run, campaign?: { time: number; kills: number }) {
   const won = state === 'win'
   const duo = g.players.length === 2
   const chapter = chapters[g.stage - 1]
@@ -122,6 +123,9 @@ export function openPanel(state: PanelState, g: Run) {
     stat('用时', 'TIME', clock(g.time)),
     stat('击毁', 'KILLS', String(g.kills)),
     won ? stat('剩余命数', 'LIVES', String(lives)) : stat('推进', 'PROGRESS', progress),
+    ...(won && campaign
+      ? [stat('全程用时', 'TOTAL', clock(campaign.time + g.time)), stat('全程击毁', 'TOTAL', String(campaign.kills + g.kills))]
+      : []),
   ].join('')
   if (state !== 'pause' && !matchMedia('(prefers-reduced-motion: reduce)').matches) countUp(g.players.map(p => p.score))
 }

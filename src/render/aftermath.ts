@@ -8,6 +8,13 @@ import { aftermath, box, type Pen } from './art'
 // 首领击破后的现场演出：背景图缓慢平移，各关叠加自己的烟雾、余烬等细节。
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 
+// 整张背景预先解码成位图。直接画图片时，解码结果可能已被浏览器回收，切入演出的那一帧会卡顿。
+let sheet: ImageBitmap
+export async function prepareAftermath() {
+  await aftermath.decode()
+  sheet = await createImageBitmap(aftermath)
+}
+
 export function drawAftermath(c: Pen, g: Run, { place, speaker, line, sheetY, paint }: Debrief) {
   const t = g.finale - revealAt
   const motion = reduced.matches ? 2.7 : t
@@ -18,7 +25,7 @@ export function drawAftermath(c: Pen, g: Run, { place, speaker, line, sheetY, pa
   c.rect(0, 40, W, 158)
   c.clip()
   const pan = motion * 3
-  c.drawImage(aftermath, 0, sheetY, 1254, 413, -pan, 35, 502, 166)
+  c.drawImage(sheet, 0, sheetY, 1254, 413, -pan, 35, 502, 166)
   c.translate(-pan, 0)
   paint(c, motion)
   c.restore()

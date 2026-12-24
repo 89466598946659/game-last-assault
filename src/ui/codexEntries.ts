@@ -1,4 +1,4 @@
-import { groundY, livesPerStage, pickupPoints } from '../game/constants'
+import { H, W, groundY, livesPerStage, pickupPoints } from '../game/constants'
 import {
   GuardKind,
   beastSpec,
@@ -12,9 +12,11 @@ import {
   droneSpec,
   giantArmLife,
   guardSpec,
+  huskSpec,
   infectedSpec,
   larvaSpec,
   maxReinforcements,
+  phageSpec,
   sacLife,
   spitterSpec,
   splitterSpec,
@@ -22,6 +24,7 @@ import {
   turretSpec,
   wardenSpec,
 } from '../game/units'
+import { SOLID } from '../game/layout'
 import { Gun, Supply, baseBulletSpeed, boostedBulletSpeed, spread, weapons } from '../game/weapons'
 import { muzzle, soldier, type Pose } from '../render/actors'
 import type { Pen } from '../render/art'
@@ -38,6 +41,10 @@ import { crawlerStarts } from '../stages/mill/layout'
 import { drawClimber, drawColossus, drawSpitter } from '../stages/city/art'
 import { colossus, colossusPose } from '../stages/city/colossus'
 import { cityLayout, climbers, hordeLimit, hordes, spitters } from '../stages/city/layout'
+import { corePlatform, drawCage, drawHusk, drawPhage, drawVisage } from '../stages/core/art'
+import { eyeLife, newCage } from '../stages/core/cage'
+import { cageX, husks, phages } from '../stages/core/layout'
+import { Pulse } from '../stages/core/pulse'
 import { drawLarva, drawNest, drawSplitter, drawTentacle, drawWarden } from '../stages/lab/art'
 import { floorY, nestWidth, nestX, sacSpots } from '../stages/lab/brood'
 import { splitters, turrets as labTurrets, vats, wardens } from '../stages/lab/layout'
@@ -109,16 +116,6 @@ function firing(gun: Gun | typeof Supply.rapid) {
 }
 const enemy = (kind: GuardKind, extra: Partial<Pose> = {}) => () =>
   scene(56, 50, c => soldier(c, 30, 46, -1, 0, { kind, time: 0, ...extra }))
-// 未开放的首领用剪影占位。
-function silhouette(tint: string, mark = '?') {
-  return () => {
-    const frame = document.createElement('div')
-    frame.className = 'art locked'
-    frame.style.setProperty('--tint', tint)
-    frame.innerHTML = `<span>${mark}</span>`
-    return frame
-  }
-}
 function portrait(who: Speaker) {
   return () => {
     const frame = document.createElement('div')
@@ -173,11 +170,6 @@ const outpost = {
   ammoFlights: flights.filter(f => f.gun !== Supply.medkit).length,
   medFlights: flights.filter(f => f.gun === Supply.medkit).length,
 }
-
-// 未开放关卡的首领。关卡登记后自动移除剪影，届时在 bosses 分类补上正式条目。
-const futureBosses: [stage: number, name: string, en: string, text: string][] = [
-  [7, '伊芙', 'EVE', '原种与克莱恩博士融合后的最终进化体，每被打退一次都会变得更强。'],
-]
 
 export const sections: Section[] = [
   {
@@ -372,6 +364,24 @@ export const sections: Section[] = [
         text: '半透明的黏液团，缓慢爬向目标。被打散后分裂成两只会跳的小型个体。',
         tips: ['隔开一段距离再打，给分裂后的两只留出反应时间。', '用激光完成最后一击，它就来不及分裂。'],
       },
+      {
+        name: '白噬体',
+        en: 'PHAGE',
+        tag: '第七关 · 变异体',
+        art: () => scene(56, 50, c => drawPhage(c, { x: 28, y: 25, vx: 0, vy: 0, face: -1, life: phageSpec.life, hit: 0 }, new Pulse(), 0)),
+        stats: [['生命', String(phageSpec.life)], ['分值', String(phageSpec.points)], ['第七关', `${phages.length} 只`]],
+        text: '巢穴的免疫细胞，把闯入者当成病菌清除。平时漂在半空不动，每次心跳朝人猛窜一段，然后停下。',
+        tips: ['两次心跳之间不会移动，趁这时集中射击。', '身体收紧就是要扑过来，横向让开即可。'],
+      },
+      {
+        name: '壁中兵',
+        en: 'HUSK',
+        tag: '第七关 · 黑蝎残兵',
+        art: () => scene(60, 50, c => drawHusk(c, { x: 32, y: 28, face: -1, out: 1, up: true, kick: 0 }, new Pulse())),
+        stats: [['耐久', '一枪击倒'], ['分值', String(huskSpec.points)], ['第七关', `${husks.length} 名`]],
+        text: '被肉壁吞没的黑蝎士兵，只剩开枪的本能。心跳时探出上半身，下一次心跳开一枪，随后缩回茧里。',
+        tips: ['缩在茧里时子弹打不到。', '探出后有整整一拍才会开枪，看到就打。'],
+      },
     ],
   },
   {
@@ -456,14 +466,26 @@ export const sections: Section[] = [
         text: '长满井底半面墙的巨型母巢，培养舱里的怪物都由它孕育。起初肋骨紧闭，三枚卵囊全部打破后才会张开 6 秒。第二阶段张开巨口，把人拖过去，心脏只在吸气时外露。末阶段心脏脱出胸腔四处游走，培养液还会周期性漫过地面。',
         tips: ['站在地面、矮钢架和高钢架上平射，正好各对准一枚卵囊。', '触手高高卷起是要抽打，等它锁定后再挪开；下触手贴地绷紧是要横扫，起跳或站上钢架。', '巨口吸气时一边往左退一边找机会转身射击，别靠近巨口。', '地面冒泡就马上跳上钢架。'],
       },
-      ...futureBosses.filter(([stage]) => !isPlayable(stage)).map(([stage, name, en, text]): Entry => ({
-        name,
-        en,
-        tag: stageName(stage) + ' · 未开放',
-        art: silhouette(chapters[stage - 1].tint),
-        text,
-        locked: true,
-      })),
+      {
+        name: '伊芙',
+        en: 'EVE',
+        tag: '第七关 · 最终进化体',
+        art: () =>
+          scene(W, H - 20, c => {
+            const cage = { ...newCage(2, eyeLife.solo), beats: 1 }
+            const pulse = Object.assign(new Pulse(), { since: 0.3, age: 0.8 })
+            c.translate(-cageX, 0)
+            c.fillStyle = '#150a14'
+            c.fillRect(cageX, 0, W, H)
+            const view = { cage, phase: 2, pulse, time: 0, gaze: 1, biting: false, shift: 0, flash: 0 }
+            drawVisage(c, view)
+            drawCage(c, view)
+            corePlatform(c, { x: cageX, y: groundY, w: W, type: SOLID, timer: -1 }, { cam: cageX, springs: [], swells: [], pulse })
+          }, 3),
+        stats: [['单人', bars(bossBarHp.eve.solo)], ['双人', bars(bossBarHp.eve.duo)], ['通关奖励', String(bossPoints)], ['眼睛', `各 ${eyeLife.solo} / ${eyeLife.duo} 点`], ['弱点', '睁开的眼睛']],
+        text: '原种与克莱恩博士融合后的最终进化体，整个房间就是她的身体。第一阶段左右肉壁随心跳合拢，把人夹死。第二阶段顶壁变成长满利齿的上颚，每四拍咬合一次。末阶段四面同时收紧，博士的脸从肉壁里浮出，神经束在两壁之间放电。',
+        tips: ['眼睛只在心跳后睁开片刻，闭着时打不伤。打瞎一只，那一侧的肉壁就会退开，左右两边都要照顾。', '站在地面、低台和高台上平射，正好各对准一只眼。', '咬合前站进牙缝。打瞎上颚的眼睛会崩掉一颗牙，多出一条活路。', '神经束亮起一拍后放电：贴地的一道跳过去，齐腰的两道趴下，竖着的往旁边让。'],
+      },
     ],
   },
   {
