@@ -51,7 +51,7 @@ export const jawHigh = 130
 export const jawLow = 112
 export const jawStep = 4
 export const biteEvery = 4
-export const jawBonus = { solo: 12, duo: 17 }
+export const jawBonus = { solo: 7, duo: 10 }
 export const gumDepth = 34
 // 合围。
 export const roofHigh = 206

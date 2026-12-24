@@ -17,7 +17,11 @@
   font-size: 1.3cqw;
   letter-spacing: 0.1cqw;
   color: var(--ink);
-  border: 1px solid var(--edge);
+  background: var(--glass);
+  border: 1px solid #f1ead833;
+  border-radius: 0.3cqw;
+  text-shadow: var(--text-shadow);
+  transition: translate 80ms, border-color 120ms;
 }
 #options button:hover {
   border-color: var(--edge-hover);
@@ -66,10 +70,16 @@
   inset-inline: 0;
   padding: 1.45cqw 7.5cqw;
   border-top: 1px solid #dbd5af38;
-  background: linear-gradient(#141a16cb, #050907ef);
+  background: linear-gradient(#0c1418cc, #040a0df0);
   font-size: 1.2cqw;
   color: var(--sand);
   text-shadow: var(--text-shadow);
+}
+/* 首页的战线已经收住画面底部，操作提示退成一行小字。 */
+#menu[data-state='title'] ~ #help {
+  padding: 0 6cqw 1.45cqw;
+  border: 0;
+  background: none;
 }
 #help[hidden] {
   display: none;
@@ -88,6 +98,8 @@
 }
 #help em {
   margin-right: 0.2cqw;
+  /* DIN 数字字面偏上，下移后与按键居中对齐。 */
+  padding-top: 0.25cqw;
   font: 700 1.3cqw var(--digits);
   font-style: normal;
   color: var(--hero);
@@ -130,28 +142,38 @@
     bottom: 3%;
     border-radius: 50%;
     color: var(--ink);
-    background: radial-gradient(circle at 50% 35%, #1a262bb0, #05090bb0);
-    border: 0.25cqw solid #f1ead870;
-    font-size: 3cqw;
+    /* 磨损的军绿金属按键，略透出战场。 */
+    background: linear-gradient(160deg, #59614f, #2f362f 45%, #171c19);
+    border: 0.3cqw solid #11150f;
+    outline: 0.12cqw solid #a7a58f73;
+    outline-offset: -0.05cqw;
+    opacity: 0.8;
+    font: 700 2.7cqw var(--text);
+    text-shadow: 0 -0.1cqw #000a;
   }
   #stick {
     left: 3%;
     width: 17%;
     aspect-ratio: 1;
-    background: radial-gradient(circle, #05090ba6 50%, #f1ead829 51%);
+    background:
+      radial-gradient(circle, #080b0a 0 47%, transparent 48%),
+      repeating-conic-gradient(from -1deg, #b9b59c66 0 2deg, transparent 2deg 45deg),
+      linear-gradient(160deg, #4b5345, #232924 55%, #131715);
   }
   #stick i {
     position: absolute;
     inset: 29%;
     border-radius: 50%;
-    background: radial-gradient(circle at 50% 35%, #f1ead8dd, #a59d8acc);
+    background: linear-gradient(160deg, #7d8370, #454c40 50%, #232823);
+    border: 0.18cqw solid #0b0e0c;
+    box-shadow: var(--bevel), 0 0.5cqw 0.7cqw #000b;
   }
   #fire {
     right: 15%;
     width: 12%;
     aspect-ratio: 1;
-    background: radial-gradient(circle at 50% 35%, #d98a26c0, #8a4a12b0);
-    border-color: #f3b85aa0;
+    background: var(--brass);
+    outline-color: #e2b26a80;
   }
   #jump {
     right: 2%;

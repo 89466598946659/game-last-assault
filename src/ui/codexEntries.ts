@@ -2,15 +2,15 @@ import { H, W, groundY, livesPerStage, pickupPoints } from '../game/constants'
 import {
   GuardKind,
   beastSpec,
-  bossBarHp,
+  bossHp,
   bossGun,
-  bossGunSpec,
-  bossBars,
+  bossGunLife,
   bossPoints,
   climberSpec,
   crawlerSpec,
   droneSpec,
-  giantArmLife,
+  eagleSpec,
+  flamerSpec,
   guardSpec,
   huskSpec,
   infectedSpec,
@@ -20,7 +20,7 @@ import {
   sacLife,
   spitterSpec,
   splitterSpec,
-  tentacleLife,
+  stalkerSpec,
   turretSpec,
   wardenSpec,
 } from '../game/units'
@@ -33,11 +33,12 @@ import { drawDrone, drawFort, drawTurret } from '../render/machines'
 import { drawBarrel, drawPlatform, drawSupply, drawTransport } from '../render/props'
 import { teamColors } from '../render/theme'
 import { isPlayable } from '../stages'
-import { drawOwl } from '../stages/canyon/art'
-import { jungleLayout } from '../stages/jungle/layout'
-import { drawCrawler, grinder } from '../stages/mill/art'
-import { outposts, patrols as canyonPatrols, turretPosts } from '../stages/canyon/layout'
-import { crawlerStarts } from '../stages/mill/layout'
+import { drawEagle, drawOwl } from '../stages/canyon/art'
+import { drawStalker } from '../stages/jungle/art'
+import { jungleLayout, stalkers } from '../stages/jungle/layout'
+import { drawCrawler, drawFlamer, grinder } from '../stages/mill/art'
+import { eagleGates, outposts, patrols as canyonPatrols, turretPosts } from '../stages/canyon/layout'
+import { crawlerStarts, flamers } from '../stages/mill/layout'
 import { drawClimber, drawColossus, drawSpitter } from '../stages/city/art'
 import { colossus, colossusPose } from '../stages/city/colossus'
 import { cityLayout, climbers, hordeLimit, hordes, spitters } from '../stages/city/layout'
@@ -71,14 +72,20 @@ export type Entry = {
   en: string
   tag: string
   art: () => HTMLElement
-  stats?: [string, string][]
+  // 第三项为 0 到 1 的比例，画成横条，方便同类之间比较。
+  stats?: [label: string, value: string, share?: number][]
   text: string
   tips?: string[]
+  // 详情主视觉的背景图。剧情直接展示它，其余条目站在它前面，缺省时取所属关卡的背景，没有所属关卡的取第一关。
+  backdrop?: string
+  // 详情里的站位：room 本身是一整间房，铺满右侧；wall 靠右墙而立，贴住画面右缘。缺省时居中。
+  stand?: 'room' | 'wall'
   // 尚未开放的条目，tag 显示锁定原因。
   locked?: boolean
   more?: () => HTMLElement[]
 }
-type Section = { key: string; name: string; en: string; entries: Entry[] }
+// advice 为打法提示的小标题。
+type Section = { key: string; name: string; advice?: string; entries: Entry[] }
 
 // 插图按逻辑坐标绘制，画布按 resolution 倍放大，和战场共用同一套绘制函数。
 function scene(w: number, h: number, paint: (c: Pen) => void, resolution = 6) {
@@ -92,8 +99,21 @@ function scene(w: number, h: number, paint: (c: Pen) => void, resolution = 6) {
   const frame = document.createElement('div')
   frame.className = 'art'
   frame.style.aspectRatio = `${w} / ${h}`
+  frame.style.setProperty('--h', String(h))
   frame.append(canvas)
   return frame
+}
+
+// 靠右墙而立的首领只画到画面边界，右侧渐隐，不留直切的边。edge 为画面边界的横坐标。
+function fadeRight(c: Pen, edge: number, width: number) {
+  c.setTransform(c.getTransform().a, 0, 0, c.getTransform().d, 0, 0)
+  const fade = c.createLinearGradient(edge - width, 0, edge, 0)
+  fade.addColorStop(0, '#000')
+  fade.addColorStop(0.6, '#0009')
+  fade.addColorStop(1, '#0000')
+  c.globalCompositeOperation = 'destination-in'
+  c.fillStyle = fade
+  c.fillRect(0, 0, 1000, 1000)
 }
 
 const shots = playerShots(teamColors.hero.shot)
@@ -158,8 +178,15 @@ function heading(text: string) {
 // 数值的显示格式。
 const secs = (n: number, digits?: number) => `${digits === undefined ? n : n.toFixed(digits)} 秒`
 const every = (n: number) => `每 ${n} 秒`
-const bars = (hp: number) => `${bossBars} 管 × ${hp}`
 const speed = String(baseBulletSpeed)
+// 武器和首领的数值横条，以同类最高值为满格。
+const harm = (gun: Gun): [string, string, number] => ['单发伤害', String(weapons[gun].damage), weapons[gun].damage / weapons.L.damage]
+const pace = (gun: Gun): [string, string, number] => ['射速', `${secs(weapons[gun].interval)}一发`, weapons.M.interval / weapons[gun].interval]
+const flight: [string, string, number] = ['弹速', speed, baseBulletSpeed / boostedBulletSpeed]
+const vitality = (hp: { solo: number; duo: number }): [string, string, number][] => [
+  ['单人血量', String(hp.solo), hp.solo / bossHp.eve.duo],
+  ['双人血量', String(hp.duo), hp.duo / bossHp.eve.duo],
+]
 // 第一关的布防数量。
 const { patrols, rooftop = [], drops, flights = [] } = jungleLayout
 const outpost = {
@@ -171,18 +198,23 @@ const outpost = {
   medFlights: flights.filter(f => f.gun === Supply.medkit).length,
 }
 
+// 武器和我方人物用首页的丛林河岸作背景。
+const frontier = new URL('../../assets/scenery/assault.webp', import.meta.url).href
+const homeward = new URL('../../assets/scenery/epilogue.webp', import.meta.url).href
+
 export const sections: Section[] = [
   {
     key: 'weapons',
     name: '武器',
-    en: 'WEAPONS',
+    advice: '用法',
     entries: [
       {
         name: '突击步枪',
         en: 'B · ASSAULT RIFLE',
         tag: '初始武器',
         art: firing(Gun.rifle),
-        stats: [['单发伤害', String(weapons.B.damage)], ['连发间隔', secs(weapons.B.interval)], ['弹速', speed], ['弹丸', '小号圆弹']],
+        backdrop: frontier,
+        stats: [harm('B'), pace('B'), flight, ['弹丸', '小号圆弹']],
         text: '破晓小队的制式步枪。按住射击键自动连发，八个方向都能瞄准。阵亡复活后会恢复为这把枪。',
         tips: ['斜上、斜下的弹道与水平线夹角 40°，适合打高台守卫和无人机。', '地面按住下可以趴射，空中按下可以俯射。'],
       },
@@ -191,7 +223,8 @@ export const sections: Section[] = [
         en: 'M · MACHINE GUN',
         tag: '武器箱 M',
         art: firing(Gun.machine),
-        stats: [['单发伤害', String(weapons.M.damage)], ['连发间隔', secs(weapons.M.interval)], ['弹速', speed], ['弹丸', '大号圆弹']],
+        backdrop: frontier,
+        stats: [harm('M'), pace('M'), flight, ['弹丸', '大号圆弹']],
         text: '射速最快的武器，大号弹丸的伤害是步枪的两倍。按住不放就是一道火线，正面压制和打堡垒核心都很可靠。',
         tips: ['拾取 R 后连发间隔延长到 0.10 秒，弹速提高到 360。'],
       },
@@ -200,7 +233,8 @@ export const sections: Section[] = [
         en: 'S · SPREAD GUN',
         tag: '武器箱 S',
         art: firing(Gun.spread),
-        stats: [['单发伤害', String(weapons.S.damage)], ['点射', `${spread.length} 发扇面`], ['按住', `${every(weapons.S.interval)} 3 发`], ['弹速', speed]],
+        backdrop: frontier,
+        stats: [harm('S'), ['点射', `${spread.length} 发扇面`], ['按住', `${every(weapons.S.interval)} 3 发`], flight],
         text: '点射一次打出 6 发大角度扇面，上下两路敌人都能照顾到。按住后收束成 3 发窄扇面，两轮之间交替补射 1 发或 2 发，补射正好穿过主弹道的空隙。',
         tips: ['贴近目标时多发同时命中，爆发伤害最高。'],
       },
@@ -209,7 +243,8 @@ export const sections: Section[] = [
         en: 'L · LASER',
         tag: '武器箱 L',
         art: firing(Gun.laser),
-        stats: [['单发伤害', String(weapons.L.damage)], ['特性', '贯穿守卫'], ['射击', '点按发射'], ['弹速', speed]],
+        backdrop: frontier,
+        stats: [harm('L'), ['特性', '贯穿守卫'], ['射击', '点按发射'], flight],
         text: '发射一道能贯穿守卫的光束，单发伤害最高。按住不会连射：每次点按都会撤掉自己的上一束激光，从当前枪口沿新方向重新发射，不影响队友。',
         tips: ['固定炮台只要 2 发激光。点得越快，输出越高。'],
       },
@@ -218,7 +253,8 @@ export const sections: Section[] = [
         en: 'R · RAPID ROUNDS',
         tag: '强化 R',
         art: firing(Supply.rapid),
-        stats: [['弹速', `${speed} → ${boostedBulletSpeed}`], ['B 连发', secs(weapons.B.boostedInterval, 2)], ['M 连发', secs(weapons.M.boostedInterval, 2)], ['S 每轮', secs(weapons.S.boostedInterval, 2)]],
+        backdrop: frontier,
+        stats: [['弹速', `${speed} → ${boostedBulletSpeed}`, 1], ['B 连发', secs(weapons.B.boostedInterval, 2)], ['M 连发', secs(weapons.M.boostedInterval, 2)], ['S 每轮', secs(weapons.S.boostedInterval, 2)]],
         text: '不是新武器，而是给当前武器换装的高速弹药。子弹飞得更快、更早命中，连发间隔略微延长。换枪时保留，重复拾取不叠加，阵亡后失效。',
       },
     ],
@@ -226,7 +262,7 @@ export const sections: Section[] = [
   {
     key: 'enemies',
     name: '敌军',
-    en: 'HOSTILES',
+    advice: '打法',
     entries: [
       {
         name: '巡逻兵',
@@ -281,6 +317,33 @@ export const sections: Section[] = [
         stats: [['生命', String(turretSpec.life)], ['分值', String(turretSpec.points)], ['开火', `${every(turretSpec.reload)} · 单发`], ['第一关', `${jungleLayout.turrets.length} 座`], ['第三关', `${turretPosts.length} 座`], ['第四关', `${cityLayout.turrets.length} 座`], ['第五关', `${tundraLayout.turrets.length} 座`], ['第六关', `${labTurrets.length} 座`]],
         text: '炮管持续转向瞄准你。炮口红灯亮起时方向锁定，0.6 秒后发射一发炮弹。',
         tips: ['步枪 6 发或激光 2 发即可摧毁。看到红灯就换位置。'],
+      },
+      {
+        name: '潜伏兵',
+        en: 'STALKER',
+        tag: '第一关 · 黑蝎步兵',
+        art: () => scene(60, 50, c => drawStalker(c, { x: 30, y: 46, state: 'run', face: 1, travel: 0, hit: 0 })),
+        stats: [['生命', String(stalkerSpec.life)], ['分值', String(stalkerSpec.points)], ['草动', `${stalkerSpec.rustle} 秒`], ['第一关', `${stalkers.length} 名`]],
+        text: '披着伪装网趴在高草里的刀手，不开枪。有人走近时草丛先抖动，随后持刀跃出，落地后追着人跑。闪电亮起时能看到他的轮廓。',
+        tips: ['趴下射击可以提前打中草里的人，站着平射会从他头顶飞过。', '你也可以趴进高草，只要不开枪，步兵就不会向你开火。'],
+      },
+      {
+        name: '喷火兵',
+        en: 'FLAMER',
+        tag: '第二关 · 黑蝎重装兵',
+        art: () => scene(74, 50, c => drawFlamer(c, { x: 26, y: 46, face: 1, state: 'light', wait: 0.1, hit: 0, travel: 0 }, 0)),
+        stats: [['生命', String(flamerSpec.life)], ['分值', String(flamerSpec.points)], ['点火', `${flamerSpec.light} 秒`], ['第二关', `${flamers.length} 名`]],
+        text: '背着两只燃料罐的重装兵，慢步逼近，点燃火种后喷出一段短火舌。从点火到喷完歇气的这段时间，他不会转身。',
+        tips: ['火舌在腰部高度，趴下或退开都能躲。', '跳到他身后，一枪打爆燃料罐，还能炸到旁边的敌人。'],
+      },
+      {
+        name: '崖鹰',
+        en: 'CLIFF EAGLE',
+        tag: '第三关 · 野生猛禽',
+        art: () => scene(74, 50, c => drawEagle(c, { x: 37, y: 28, face: 1, state: 'enter', age: 0.1, hit: 0, vx: 0, vy: 0 })),
+        stats: [['生命', String(eagleSpec.life)], ['分值', String(eagleSpec.points)], ['悬停', `${eagleSpec.poise} 秒`], ['第三关', `${eagleGates.length} 只`]],
+        text: '被枪声惊起的峡谷猛禽。鸣叫一声后从侧面飞入，在斜上方收翅悬停，随即俯冲扑人。扑空后会从另一侧再来一次，然后飞走。',
+        tips: ['悬停时最好打。来不及开枪，就顺着它俯冲的方向跑开。'],
       },
       {
         name: '感染市民',
@@ -387,7 +450,7 @@ export const sections: Section[] = [
   {
     key: 'bosses',
     name: '首领',
-    en: 'BOSSES',
+    advice: '打法',
     entries: [
       {
         name: '铁砧',
@@ -395,30 +458,32 @@ export const sections: Section[] = [
         tag: '第一关 · 装甲堡垒',
         art: () =>
           scene(120, 184, c => drawFort(c, 0, 182, { cannonFlash: 0, finale: 0, flash: 0, bossWait: 1, volley: 0 }), 4),
-        stats: [['血量', bars(bossBarHp.fort)], ['分值', String(bossPoints)], ['弱点', '中央红色核心'], ['炮口', `2 门 · 各 ${bossGunSpec.life} 点`], ['护卫', `顶部蹲射兵 ${outpost.rooftop} 名`]],
-        text: '封锁河谷三桥的装甲堡垒。上下两门炮交替开火，炮口红光就是攻击预告。外壳免疫所有武器，包括激光，只有命中中央红色核心才会扣血。上下炮口可以单独击毁，毁掉后不再开火。第二阶段下炮改为双发，最后一管血时双炮会同时亮灯并齐射。',
+        stats: [...vitality(bossHp.fort), ['分值', String(bossPoints)], ['弱点', '中央红色核心'], ['炮口', `2 门 · 各 ${bossGunLife.fort.solo} / ${bossGunLife.fort.duo} 点`], ['护卫', `顶部蹲射兵 ${outpost.rooftop} 名`]],
+        text: '封锁河谷三桥的装甲堡垒。上下两门炮交替开火，炮口红光就是攻击预告。外壳免疫所有武器，包括激光，只有命中中央红色核心才会扣血。上下炮口可以单独击毁，毁掉后不再开火。第二阶段下炮改为双发，最后阶段双炮会同时亮灯并齐射。',
         tips: ['堡垒前最后一块平台与核心等高，站在上面平射就能打中核心。', '站在地面平射可以打掉下炮，上炮从左侧较高的钢架上平射。炮口全毁后再专心打核心。', '顶部守卫用斜上射击清掉。'],
       },
       {
         name: '绞肉机',
         en: 'THE GRINDER',
         tag: '第二关 · 巨型机械臂',
+        stand: 'wall',
         art: () => scene(250, 220, c => {
           c.translate(130, 2)
           grinder(c, 0, { armX: -69, armFrom: -69, armAge: 0.96, flash: 0, finale: 0, guns: [bossGun(), bossGun()] })
+          fadeRight(c, 250, 60)
         }, 4),
-        stats: [['单人', bars(bossBarHp.grinder.solo)], ['双人', bars(bossBarHp.grinder.duo)], ['通关奖励', String(bossPoints)], ['弱点', '机座红色核心'], ['炮口', `2 门 · 各 ${bossGunSpec.life} 点`]],
-        text: '北岭钢铁厂的装配机械臂。红光锁定落点后重砸，冲击波沿地面向两侧扩散。第二阶段会重新锁定再砸一次。最后一管血时，第一锤会沿地面横推。机座左侧上下两门炮与重锤交替进攻，炮口亮红灯后开火；第二阶段上炮改打扇面、下炮改为三连射，最后一管血时每隔一轮双炮齐射。两门炮都可以击毁。',
-        tips: ['红光标出落点，黄箭头标出横推方向。往反方向撤，再跳过冲击波。', '先打掉双炮再专心打核心会轻松很多，但双炮全毁后重锤会加快。'],
+        stats: [...vitality(bossHp.grinder), ['通关奖励', String(bossPoints)], ['弱点', '机座红色核心'], ['炮口', `2 门 · 各 ${bossGunLife.grinder.solo} / ${bossGunLife.grinder.duo} 点`]],
+        text: '北岭钢铁厂的装配机械臂。警示灯照亮落点后重砸，冲击波沿地面向两侧扩散。第二阶段会重新锁定再砸一次。最后阶段，第一锤会沿地面横推。机座左侧上下两门炮与重锤交替进攻，炮口亮红灯后开火；第二阶段上炮改打扇面、下炮改为三连射，最后阶段每隔一轮双炮齐射。两门炮都可以击毁。炉顶冒烟发亮后会抛出炉渣，落地后烧成一滩火，阶段越靠后抛得越多。第二阶段起脚下的传送带启动，把人往炉子方向带。',
+        tips: ['灯光照亮的地面就是落点，地面导轨灯依次亮起的方向就是横推方向。往反方向撤，再跳过冲击波。', '先打掉双炮再专心打核心会轻松很多，但双炮全毁后重锤会加快。'],
       },
       {
         name: '夜枭',
         en: 'NIGHT OWL',
         tag: '第三关 · 武装飞行器',
         art: () => scene(190, 78, c => drawOwl(c, 95, 50, 0, 1, 0)),
-        stats: [['单人', bars(bossBarHp.owl.solo)], ['双人', bars(bossBarHp.owl.duo)], ['通关奖励', String(bossPoints)], ['炮口', `2 门 · 各 ${bossGunSpec.life} 点`], ['弱点', '机腹红色核心']],
-        text: '鹰巢机场的跑道被封锁后，黑蝎将最后一批低温罐装上了这架垂直起降的护航机。双炮亮灯后开火。左发动机起火后会隔轮锁定落点齐射，双侧起火后每轮都锁定。机身能挡下所有子弹，只有命中机腹红色核心才会扣血。两侧炮口可以分别击毁，毁掉后不再开火。机腹引擎聚火后会向正下方喷出巨大的火圈，落地后余火还会烧一会儿；最后一管血时连喷两圈。',
-        tips: ['机腹聚起火光时立刻跑出机身下方，等余火熄灭再回来。双炮全毁后火圈会更频繁。', '追到机身下方向上射击，对准红色核心。先拆掉一侧炮口，弹幕就少一半。红圈锁定后立即横移，避开扇形齐射。'],
+        stats: [...vitality(bossHp.owl), ['通关奖励', String(bossPoints)], ['炮口', `2 门 · 各 ${bossGunLife.owl.solo} / ${bossGunLife.owl.duo} 点`], ['弱点', '机腹红色核心']],
+        text: '鹰巢机场的跑道被封锁后，黑蝎将最后一批低温罐装上了这架垂直起降的护航机。双炮亮灯后开火。左发动机起火后会隔轮锁定落点齐射，双侧起火后每轮都锁定。机身能挡下所有子弹，只有命中机腹红色核心才会扣血。两侧炮口可以分别击毁，毁掉后不再开火。机腹引擎聚火后会向正下方喷出火圈，落地后余火还会烧一会儿；最后阶段连喷两圈。',
+        tips: ['机腹聚起火光时立刻跑出机身下方，等余火熄灭再回来。双炮全毁后火圈会更频繁。', '追到机身下方向上射击，对准红色核心。先拆掉一侧炮口，弹幕就少一半。炮口亮灯、警报响起后立即横移，避开扇形齐射。'],
       },
       {
         name: '巨像',
@@ -430,8 +495,8 @@ export const sections: Section[] = [
             const giant = { ...colossus(0), dir: 1 }
             drawColossus(c, colossusPose(giant, 0), { guns: [bossGun(), bossGun()], flash: 0, time: 0 })
           }, 5),
-        stats: [['单人', bars(bossBarHp.colossus.solo)], ['双人', bars(bossBarHp.colossus.duo)], ['通关奖励', String(bossPoints)], ['双臂', `2 条 · 各 ${giantArmLife} 点`], ['弱点', '胸口红色核心']],
-        text: '堵在新塔城医院门口的变异巨人，残破的身躯上还挂着军服碎片。它在整条街上来回走动，踩踏、投掷汽车。第二阶段加入横扫和砸地，末阶段会锁定你的位置跃起重砸，并引来零星感染者。身体能挡下所有子弹，只有命中胸口核心才会扣血。',
+        stats: [...vitality(bossHp.colossus), ['通关奖励', String(bossPoints)], ['双臂', `2 条 · 各 ${bossGunLife.colossus.solo} / ${bossGunLife.colossus.duo} 点`], ['弱点', '胸口红色核心']],
+        text: '堵在新塔城医院门口的变异巨人，残破的身躯上还挂着军服碎片。它在整条街上来回走动，踩踏、投掷汽车、砸地。第二阶段加入横扫，还会锁定你的位置跃起重砸。末阶段动作更快，并引来零星感染者。身体能挡下所有子弹，只有命中胸口核心才会扣血。',
         tips: ['身体可以穿过，只有落脚、挥臂和砸地会伤人。招式没有红区提示，看动作判断：举起双臂是砸地，下蹲是跃砸，单手抬起是投车。', '横扫时趴下，砸地后跳过冲击波。', '打残手臂后，对应的投掷或横扫就不再出现。站在较高的钢架上平射，正好打中核心，但砸地、跃砸和投来的汽车也打得到这里，看到它起手就跳下去。'],
       },
       {
@@ -443,7 +508,7 @@ export const sections: Section[] = [
             c.translate(20, 124 - groundY)
             drawMammoth(c, { ...mammoth(), x: 0, move: 'burst', age: 1 }, { guns: [bossGun(), bossGun()], flash: 0, time: 0 })
           }, 4),
-        stats: [['单人', bars(bossBarHp.mammoth.solo)], ['双人', bars(bossBarHp.mammoth.duo)], ['通关奖励', String(bossPoints)], ['炮口', `主炮、机枪 · 各 ${bossGunSpec.life} 点`], ['弱点', '车首红色核心']],
+        stats: [...vitality(bossHp.mammoth), ['通关奖励', String(bossPoints)], ['主炮、机枪', `各 ${bossGunLife.mammoth.solo} / ${bossGunLife.mammoth.duo} 点`], ['弱点', '车首红色核心']],
         text: '守在永冬基地闸门前的重型战车。第一阶段用主炮锁定落点，用机枪贴地扫射。第二阶段加入冲撞，停下时会震落冰锥，随后熄火约 2 秒。末阶段连撞两次，三发迫击炮弹先悬在高处，约 2 秒后落下，其间还会刮起暴雪。平时护盖遮住核心，只在开火和熄火时打开，打开后才会受伤。',
         tips: ['站在左侧钢架上平射，正好对准核心。冲撞也到不了这里，但主炮、机枪和迫击炮打得到。', '机枪扫射时趴下。主炮瞄准没有提示，炮管一转过来就换位置，冰面上要提前刹车。', '看到炮弹悬在头顶，先离开它的正下方。', '主炮和机枪可以单独击毁，毁掉后不再使用。冲撞后熄火是最好的输出机会。'],
       },
@@ -451,6 +516,7 @@ export const sections: Section[] = [
         name: '寄生母体',
         en: 'BROOD MOTHER',
         tag: '第六关 · 巨型母巢',
+        stand: 'wall',
         art: () =>
           scene(250, 224, c => {
             c.translate(66 - nestX, 222 - floorY)
@@ -460,16 +526,17 @@ export const sections: Section[] = [
               sacs: sacSpots.map(p => ({ ...p, life: sacLife, hit: 0, grow: 1, wait: 2 })),
             })
             for (const i of [1, 0]) drawTentacle(c, i, act, 0, false)
-            c.clearRect(nestX + nestWidth, floorY - 230, 30, 240)
+            fadeRight(c, 66 + nestWidth, 64)
           }, 4),
-        stats: [['单人', bars(bossBarHp.brood.solo)], ['双人', bars(bossBarHp.brood.duo)], ['通关奖励', String(bossPoints)], ['触手', `2 条 · 各 ${tentacleLife} 点`], ['卵囊', `3 枚 · 各 ${sacLife} 点`], ['弱点', '红色心脏']],
-        text: '长满井底半面墙的巨型母巢，培养舱里的怪物都由它孕育。起初肋骨紧闭，三枚卵囊全部打破后才会张开 6 秒。第二阶段张开巨口，把人拖过去，心脏只在吸气时外露。末阶段心脏脱出胸腔四处游走，培养液还会周期性漫过地面。',
-        tips: ['站在地面、矮钢架和高钢架上平射，正好各对准一枚卵囊。', '触手高高卷起是要抽打，等它锁定后再挪开；下触手贴地绷紧是要横扫，起跳或站上钢架。', '巨口吸气时一边往左退一边找机会转身射击，别靠近巨口。', '地面冒泡就马上跳上钢架。'],
+        stats: [...vitality(bossHp.brood), ['通关奖励', String(bossPoints)], ['触手', `2 条 · 各 ${bossGunLife.brood.solo} / ${bossGunLife.brood.duo} 点`], ['卵囊', `3 枚 · 各 ${sacLife} 点`], ['弱点', '红色心脏']],
+        text: '长满井底半面墙的巨型母巢，培养舱里的怪物都由它孕育。起初肋骨紧闭，三枚卵囊全部打破后才会张开 6 秒。第二阶段张开巨口，把人拖过去，心脏只在吸气时外露。末阶段心脏脱出胸腔四处游走。',
+        tips: ['站在地面、矮钢架和高钢架上平射，正好各对准一枚卵囊。', '触手高高卷起是要抽打，等它锁定后再挪开；下触手贴地绷紧是要横扫，起跳或站上钢架。', '巨口吸气时一边往左退一边找机会转身射击，别靠近巨口。'],
       },
       {
         name: '伊芙',
         en: 'EVE',
         tag: '第七关 · 最终进化体',
+        stand: 'room',
         art: () =>
           scene(W, H - 20, c => {
             const cage = { ...newCage(2, eyeLife.solo), beats: 1 }
@@ -482,7 +549,7 @@ export const sections: Section[] = [
             drawCage(c, view)
             corePlatform(c, { x: cageX, y: groundY, w: W, type: SOLID, timer: -1 }, { cam: cageX, springs: [], swells: [], pulse })
           }, 3),
-        stats: [['单人', bars(bossBarHp.eve.solo)], ['双人', bars(bossBarHp.eve.duo)], ['通关奖励', String(bossPoints)], ['眼睛', `各 ${eyeLife.solo} / ${eyeLife.duo} 点`], ['弱点', '睁开的眼睛']],
+        stats: [...vitality(bossHp.eve), ['通关奖励', String(bossPoints)], ['眼睛', `各 ${eyeLife.solo} / ${eyeLife.duo} 点`], ['弱点', '睁开的眼睛']],
         text: '原种与克莱恩博士融合后的最终进化体，整个房间就是她的身体。第一阶段左右肉壁随心跳合拢，把人夹死。第二阶段顶壁变成长满利齿的上颚，每四拍咬合一次。末阶段四面同时收紧，博士的脸从肉壁里浮出，神经束在两壁之间放电。',
         tips: ['眼睛只在心跳后睁开片刻，闭着时打不伤。打瞎一只，那一侧的肉壁就会退开，左右两边都要照顾。', '站在地面、低台和高台上平射，正好各对准一只眼。', '咬合前站进牙缝。打瞎上颚的眼睛会崩掉一颗牙，多出一条活路。', '神经束亮起约两秒后放电：贴地的一道跳过去，齐腰的两道趴下，竖着的往旁边让。'],
       },
@@ -491,7 +558,6 @@ export const sections: Section[] = [
   {
     key: 'supplies',
     name: '物资',
-    en: 'SUPPLIES',
     entries: [
       {
         name: '武器箱',
@@ -546,15 +612,16 @@ export const sections: Section[] = [
   {
     key: 'people',
     name: '人物',
-    en: 'PERSONNEL',
     entries: (['hero', 'partner', 'general', 'intel', 'voss', 'klein'] as const).map(who => {
       const c = characters[who]
       return {
         name: c.name,
-        en: c.code ? `代号「${c.code}」` : c.role,
+        en: c.role,
         tag: who === 'hero' ? '1P' : who === 'partner' ? '2P' : who === 'voss' || who === 'klein' ? '敌方' : '友军',
         art: portrait(who),
-        stats: [['身份', c.role], ...(c.code ? [['代号', c.code] as [string, string]] : [])],
+        stats: c.code ? [['代号', c.code]] : undefined,
+        // 两名反派站在自己的地盘上：军工厂和实验室。
+        backdrop: who === 'voss' ? chapters[1].backdrop : who === 'klein' ? chapters[5].backdrop : frontier,
         text: c.bio,
       }
     }),
@@ -562,13 +629,13 @@ export const sections: Section[] = [
   {
     key: 'story',
     name: '剧情',
-    en: 'CHRONICLE',
     entries: [
       {
         name: '赤潮战争',
         en: 'PROLOGUE',
         tag: '序章',
-        art: cover(new URL('../../assets/scenery/assault.webp', import.meta.url).href, '#3a2418', '序'),
+        art: cover(frontier, '#3a2418', '序'),
+        backdrop: frontier,
         text: prologue,
         more: () => [
           heading('阵营'),
@@ -586,6 +653,7 @@ export const sections: Section[] = [
           en: `${stageLabel(ch.stage)} · ${ch.en}`,
           tag: stageName(ch.stage) + ' · ' + ch.name + (isPlayable(ch.stage) ? '' : ' · 未开放'),
           art: cover(ch.backdrop, ch.tint, stageNumber(ch.stage)),
+          backdrop: ch.backdrop,
           stats: [['区域', ch.area], ['目标', ch.goal], ['首领', ch.boss]],
           text: ch.synopsis,
           more: () => [heading('作战简报'), transcript(ch.lines)],
@@ -595,7 +663,8 @@ export const sections: Section[] = [
         name: '最终黎明之后',
         en: 'EPILOGUE',
         tag: '尾声',
-        art: cover(undefined, '#3a3020', '终'),
+        art: cover(homeward, '#3a3020', '终'),
+        backdrop: homeward,
         text: '七个战区之后，破晓小队终于迎来了战争的终点。',
         more: () => [transcript(epilogue)],
       },

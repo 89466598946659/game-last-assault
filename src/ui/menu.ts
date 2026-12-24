@@ -1,6 +1,6 @@
 import type { Run } from '../game/run'
 import { isPlayable, stageAt, stages } from '../stages'
-import { chapters, stageLabel } from '../story'
+import { chapters, stageName } from '../story'
 import { el, replay, show } from './dom'
 
 // 首页、暂停和结算共用的菜单面板。只操作 DOM，流程由 scene.ts 控制。
@@ -14,22 +14,24 @@ const help = {
       hint(keys('WASD', '方向键'), '移动 · 瞄准'),
       hint(keys('J'), '射击'),
       hint(keys('K'), '跳跃'),
-      hint(keys('↓', '跳'), '下穿'),
+      hint(keys('下', '跳'), '下穿'),
       hint(keys('ESC', '空格'), '暂停'),
     ].join(''),
     touch: '左侧移动瞄准　·　右侧跳跃射击　·　下＋跳穿过钢架',
   },
   duo: {
     keys: [
-      hint('<em>1P</em>' + keys('WASD'), '移动'),
+      hint('<em>1P</em>' + keys('WASD'), '移动 · 瞄准'),
       hint(keys('J'), '射击'),
       hint(keys('K'), '跳跃'),
-      hint('<em class="p2">2P</em>' + keys('方向键'), '移动'),
-      hint(keys(','), '射击'),
-      hint(keys('.'), '跳跃'),
+      // 逗号、句号单独显示时只有一个小点，像没画全的空按键，因此写出名称。
+      hint('<em class="p2">2P</em>' + keys('方向键'), '移动 · 瞄准'),
+      hint(keys('， 逗号'), '射击'),
+      hint(keys('。 句号'), '跳跃'),
+      hint(keys('下', '跳'), '下穿'),
       hint(keys('ESC', '空格'), '暂停'),
     ].join(''),
-    touch: '1P 触屏　·　2P 需外接键盘　方向键移动　, 射击　. 跳跃',
+    touch: '1P 触屏　·　2P 需外接键盘　方向键移动　逗号射击　句号跳跃',
   },
 }
 const headings = {
@@ -80,12 +82,13 @@ export function showHelp(duo: boolean) {
   el('help').querySelector('span')!.innerHTML = text.keys
   el('help').querySelector('b')!.textContent = text.touch
 }
-// 首页的选关按钮，按可玩关卡生成。
+// 首页底部的战线：每关一格，取该关的真实场景。
 export function buildLevels(pick: (stage: number) => void) {
   el('levels').replaceChildren(
     ...stages.map((_, i) => {
       const button = document.createElement('button')
-      button.innerHTML = `<span>${String(i + 1).padStart(2, '0')}</span><b>${chapters[i].name}</b>`
+      button.innerHTML = `<i></i><span>${i + 1}</span><b>${chapters[i].name}</b>`
+      button.querySelector('i')!.style.backgroundImage = `url("${chapters[i].backdrop}")`
       button.onclick = () => pick(i + 1)
       return button
     }),
@@ -93,6 +96,13 @@ export function buildLevels(pick: (stage: number) => void) {
 }
 export function showLevel(stage: number) {
   ;[...el('levels').children].forEach((button, i) => button.setAttribute('aria-pressed', String(i + 1 === stage)))
+  // 竖屏时战线可横向滑动，选中的一格要露出来。
+  el('levels').children[stage - 1]?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  const { name, area, goal } = chapters[stage - 1]
+  el('brief-stage').textContent = stageName(stage)
+  el('brief-name').textContent = name
+  el('brief-area').textContent = area
+  el('brief-goal').textContent = goal
 }
 export function openTitle() {
   enter('title')
@@ -112,7 +122,7 @@ export function openPanel(state: PanelState, g: Run, campaign?: { time: number; 
     subtitle,
     state === 'pause' ? '继续突击' : won && isPlayable(g.stage + 1) ? '下一关' : '重玩本关',
   )
-  el('label').innerHTML = `<b>${stageLabel(chapter.stage)}</b><i></i>${chapter.name}`
+  el('label').innerHTML = `<b>${stageName(chapter.stage)}</b><i></i>${chapter.name}`
   setConfirm(false)
   show(false, 'modes', 'levels', 'brief', 'archive', 'skip-scene', 'pad', 'pause')
   show(true, 'home', 'stats', 'menu', 'help')

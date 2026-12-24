@@ -3,12 +3,18 @@ export const guardSpec = { points: 200, reload: 2.4, shotSpeed: 107 }
 export const droneSpec = { life: 8, points: 350, reload: 2.5, shotSpeed: 96 }
 // lock 为炮口亮起红灯、锁定方向到开火的时间。
 export const turretSpec = { life: 12, points: 500, reload: 3, lock: 0.6, shotSpeed: 122 }
+// 第一关的潜伏兵：reach 为惊动的距离，rustle 为草丛抖动到跃出的时间，rest 为扑空后的停顿。
+export const stalkerSpec = { life: 2, points: 300, reach: 100, rustle: 0.5, rest: 0.45, speed: 118 }
+// 第二关的喷火兵：light 为点亮火种的时间，burn 为喷射时间。flame 为火舌长度，near 为开始点火的距离。
+export const flamerSpec = { life: 6, points: 400, speed: 28, near: 112, light: 0.6, burn: 1, rest: 1.2, flame: 90 }
+// 第三关的崖鹰：poise 为悬停收翅的时间，lock 为俯冲前锁定落点的提前量。
+export const eagleSpec = { life: 2, points: 300, poise: 0.6, lock: 0.2, dive: 235, dives: 2 }
 // 第四关的感染者。coil 为前扑前压低身体的时间，rest 为扑空后的停顿。
 export const infectedSpec = { points: 200, speed: 74, fastSpeed: 132, reach: 60, coil: 0.35, rest: 0.7, leapSpeed: 165 }
 // 喷吐者：glow 为喉囊发亮到吐出酸液的时间。
 export const spitterSpec = { life: 6, points: 300, reload: 2.6, glow: 0.6 }
-// 攀附者：shake 为扑下前抖落灰尘的时间。
-export const climberSpec = { life: 2, points: 300, shake: 0.5, speed: 84 }
+// 攀附者：near 为惊动的横向距离，shake 为扑下前抖落灰尘的时间。
+export const climberSpec = { life: 2, points: 300, near: 84, shake: 0.5, speed: 84 }
 // 第五关的冰原兽：rise 为雪堆隆起到跃出的时间，coil 为冲刺前伏低的时间，skid 为冲过头后的停顿。
 export const beastSpec = { life: 3, points: 300, rise: 0.6, coil: 0.4, skid: 0.6, speed: 168 }
 // 第六关的盾卫：lower 为放低盾牌的时间，shot 为放低后多久开枪。
@@ -25,17 +31,27 @@ export const crawlerSpec = { life: 6, points: 300, speed: 112 }
 // 增援的同屏上限。
 export const maxReinforcements = 3
 
-// 首领血量分为多管，打掉一管后进入下一阶段。
-export const bossBars = 3
+// 首领只有一管血，按总量均分为三个阶段，血量降到 2/3 和 1/3 时换招，血条上不标出。
+export const bossPhases = 3
 export const bossPoints = 3000
-export const bossBarHp = { fort: 55, grinder: { solo: 80, duo: 105 }, owl: { solo: 45, duo: 60 }, colossus: { solo: 100, duo: 130 }, mammoth: { solo: 98, duo: 128 }, brood: { solo: 75, duo: 115 }, eve: { solo: 150, duo: 210 } }
-// 首领的炮口可单独击毁，毁掉后不再开火，换阶段也不恢复。
-export const bossGunSpec = { life: 24, points: 500 }
-export const bossGun = () => ({ life: bossGunSpec.life, hit: 0 })
-// 巨像的双臂目标大、容易误中，血量更高。
-export const giantArmLife = 48
-// 寄生母体的触手和卵囊。
-export const tentacleLife = 26
+// 双人血量统一为单人的 1.5 倍。
+const team = (solo: number) => ({ solo, duo: solo * 1.5 })
+// 核心血量从第一关的 100 起逐关加 10，最终首领单独定为 250。
+export const bossHp = {
+  fort: team(100), grinder: team(110), owl: team(120), colossus: team(130),
+  mammoth: team(140), brood: team(150), eve: team(250),
+}
+// 炮口、手臂和触手每个为核心的 40%。猛犸的主炮和机枪正对平射线、持续挨打，单独加厚。
+const part = (hp: { solo: number }) => team(Math.round(hp.solo * 0.4))
+export const bossGunLife = {
+  fort: part(bossHp.fort), grinder: part(bossHp.grinder), owl: part(bossHp.owl), colossus: part(bossHp.colossus),
+  mammoth: team(120), brood: part(bossHp.brood),
+}
+// 炮口可单独击毁，毁掉后不再开火，换阶段也不恢复，只有寄生母体的触手会重新长出。
+export const bossGunPoints = 500
+// full 为满血值，掉到一半时开始冒烟。
+export const bossGun = (life = 1) => ({ life, full: life, hit: 0 })
+// 寄生母体的卵囊，三枚全破才露出心脏，不随核心血量调整。
 export const sacLife = 12
 export type BossGun = ReturnType<typeof bossGun>
 // 首领炮口和无人机在开火前亮红灯的时间。

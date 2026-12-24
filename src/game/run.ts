@@ -21,7 +21,7 @@ import {
 import { sinkDuration, sinkStart, turretPivot, turretReach } from './geometry'
 import { SOLID, STEEL, BRIDGE, type Platform } from './layout'
 import { Player } from './player'
-import { GuardKind, bossBars, bossGunSpec, droneSpec, guardSpec, hitFlash, turretSpec, type BossGun, type Guard, drone, turret } from './units'
+import { GuardKind, bossGunPoints, bossPhases, droneSpec, guardSpec, hitFlash, turretSpec, type BossGun, type Guard, drone, turret } from './units'
 import {
   Gun,
   Supply,
@@ -109,10 +109,11 @@ export abstract class Run {
     readonly stage: number,
     duo: boolean,
     openingText: string,
-    readonly barHp: number,
+    // 首领的满血值。
+    readonly fullHp: number,
   ) {
     this.message = openingText
-    this.boss = bossBars * barHp
+    this.boss = fullHp
     if (duo) {
       const partner = new Player(true)
       partner.x = 108
@@ -147,7 +148,7 @@ export abstract class Run {
   }
   // 首领开火，在守卫和炮台之后执行。
   protected updateBoss(_dt: number) {}
-  // 打掉一管血时调用。
+  // 首领血量降到下一阶段时调用。
   protected onPhaseChange() {}
   // 守卫和炮台是否处于交战范围。
   protected engages(_unit: { x: number; y: number; runDir?: number }) {
@@ -161,6 +162,10 @@ export abstract class Run {
   }
   // 脚下是否为冰面。
   protected slippery(_player: Player) {
+    return false
+  }
+  // 玩家是否藏身隐蔽处。守卫发现不了藏着的人，不会开火；炮台和无人机不受影响。
+  protected concealed(_player: Player) {
     return false
   }
   // 危桥踏板坍塌的瞬间。
@@ -183,7 +188,8 @@ export abstract class Run {
 
   // ───── 查询 ─────
   get phase() {
-    return Math.min(2, bossBars - Math.ceil(this.boss / this.barHp))
+    // 先乘后除，满血时才不会因舍入误差多算一段。
+    return Math.min(bossPhases - 1, bossPhases - Math.ceil((this.boss * bossPhases) / this.fullHp))
   }
   get defeated() {
     return this.players.every(p => p.lives <= 0)
@@ -364,6 +370,7 @@ export abstract class Run {
       }
       if ((e.rooftop && !this.inFort) || (!e.runDir && e.x > this.cam + 465)) continue
       e.kick = Math.max(0, e.kick - dt * 10)
+      if (this.concealed(this.target(e.x))) e.wait = Math.max(e.wait, 0.7)
       if (e.runDir) this.charge(e, dt)
       else if (e.kind === GuardKind.patrol && e.wait > 0.5) {
         const prev = e.x
@@ -382,7 +389,7 @@ export abstract class Run {
     const target = this.target(e.x)
     // 贴身时直接冲锋，不停下开枪。
     if (Math.hypot(target.x - e.x, target.y - e.y) < 70) e.wait = Infinity
-    const footing = (y: number, to: number) => this.platforms.find(p => p.y >= y && p.y <= to && e.x >= p.x && e.x <= p.x + p.w)
+    const footing = (y: number, to: number) => this.platforms.find(p => p.timer < collapseDelay && p.y >= y && p.y <= to && e.x >= p.x && e.x <= p.x + p.w)
     const grounded = !e.vy && footing(e.y, e.y)
     if (grounded && e.wait <= 0.5) return
     const dx = e.runDir * (grounded ? raiderSpeed : leapSpeed) * dt
@@ -493,7 +500,7 @@ export abstract class Run {
     sfx.coreHit()
   }
   protected hitBossGun(gun: BossGun, b: Bullet, x: number, y: number) {
-    if (this.strike(gun, b, bossGunSpec.points, this.bossHitSound)) this.burst(x, y, 32)
+    if (this.strike(gun, b, bossGunPoints, this.bossHitSound)) this.burst(x, y, 32)
   }
   protected hitTurret(b: Bullet) {
     // 判定框上沿含炮管高度，站立平射（枪口在脚底上方约 31 像素）也能命中。
@@ -532,10 +539,10 @@ export abstract class Run {
   protected hitBoss(damage: number, x: number, y: number) {
     this.flash = 0.075
     this.bossHitSound()
-    const bars = Math.ceil(this.boss / this.barHp)
+    const { phase } = this
     this.boss -= damage
-    // 打掉一管血时炸一下，提示进入下一阶段。
-    if (this.boss > 0 && Math.ceil(this.boss / this.barHp) < bars) {
+    // 换阶段时炸一下作为提示。
+    if (this.boss > 0 && this.phase > phase) {
       this.burst(x, y, 30)
       this.onPhaseChange()
     }

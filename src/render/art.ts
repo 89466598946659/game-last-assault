@@ -111,17 +111,55 @@ export function tint(c: Pen, width: number, height: number, color: string) {
   box(c, 0, 0, width, height, color)
   c.globalCompositeOperation = 'source-over'
 }
+// 预生成贴图时把已画内容整体提亮，gain 取 1 到 2。叠加自身而不是罩浅色，明暗对比不变，不会发雾。
+export function brighten(c: Pen, gain: number) {
+  c.save()
+  c.setTransform(1, 0, 0, 1, 0, 0)
+  c.globalCompositeOperation = 'lighter'
+  c.globalAlpha = gain - 1
+  c.drawImage(c.canvas, 0, 0)
+  c.restore()
+}
 export const dusk = (light: number) => `rgba(14,10,20,${1 - light})`
 export const struck = 'rgba(255,240,196,0.62)'
 
-// 红区贴地，两侧立边线，与第二关「绞肉机」的预警一致。
-export function dangerZone(c: Pen, x: number, w: number, time: number, top = 60, bottom = groundY) {
-  box(c, x, top, w, bottom - top, '#fe28161c')
-  box(c, x, top, 0.8, bottom - top, '#ff5d50aa')
-  box(c, x + w - 0.8, top, 0.8, bottom - top, '#ff5d50aa')
+// 小型敌人的图集：frames 为 [x, y, w, h, 锚点横坐标, 脚底高度]，每帧备常态和受击两张贴图。gain 为提亮倍数。
+export type PoseBox = readonly [x: number, y: number, w: number, h: number, pivot: number, foot: number]
+export async function poseSheet<K extends string>(image: HTMLImageElement, frames: Record<K, PoseBox>, size: number, gain = 1) {
+  await image.decode()
+  const tiles = {} as Record<K, [normal: HTMLCanvasElement, hit: HTMLCanvasElement]>
+  for (const name of Object.keys(frames) as K[]) {
+    const [x, y, w, h] = frames[name]
+    const paint = (hit: boolean) =>
+      texture(w * size, h * size, c => {
+        c.imageSmoothingQuality = 'high'
+        cut(c, image, x, y, w, h, 0, 0, w * size, h * size)
+        if (gain > 1) brighten(c, gain)
+        if (hit) tint(c, w * size, h * size, struck)
+      })
+    tiles[name] = [paint(false), paint(true)]
+  }
+  // 以锚点为原点绘制，朝向和位置由调用方变换。
+  return (c: Pen, name: K, hit: boolean) => {
+    const [x, y, w, h, pivot, foot] = frames[name]
+    c.drawImage(tiles[name][hit ? 1 : 0], (x - pivot) * size, (y - foot) * size, w * size, h * size)
+  }
+}
+
+// 重物将要砸落处的地面投影，t 从 0 到 1 逐渐变深、收拢到 x 至 x + w。
+export function fallShadow(c: Pen, x: number, w: number, t: number, bottom = groundY) {
+  const middle = x + w / 2
+  const spread = 1.5 - 0.5 * t
   c.save()
-  c.globalAlpha = 0.55 + 0.3 * Math.sin(time * 26)
-  box(c, x, bottom - 3, w, 3, '#ff4b26')
+  c.translate(middle, bottom + 1.5)
+  c.scale((w / 2) * spread, 4.2)
+  const shade = c.createRadialGradient(0, 0, 0, 0, 0, 1)
+  shade.addColorStop(0, '#050406')
+  shade.addColorStop(0.55 + 0.25 * t, '#050406e0')
+  shade.addColorStop(1, '#05040600')
+  c.globalAlpha *= 0.35 + 0.6 * t
+  c.fillStyle = shade
+  c.fillRect(-1, -1, 2, 2)
   c.restore()
 }
 

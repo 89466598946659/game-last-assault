@@ -1,6 +1,6 @@
 import { W, H } from '../game/constants'
 import type { Run } from '../game/run'
-import { bossGunSpec, type BossGun } from '../game/units'
+import type { BossGun } from '../game/units'
 import { box, picture, texture, tint, type Pen } from './art'
 import { flames } from './grains'
 
@@ -109,7 +109,7 @@ export function drawGunDamage(
   stump: readonly [number, number],
 ) {
   if (gun.life <= 0) burn(c, stump[0], stump[1], t, 6)
-  else if (gun.life <= bossGunSpec.life / 2) breach(c, x, y, t, 4)
+  else if (gun.life <= gun.full / 2) breach(c, x, y, t, 4)
   if (gun.life > 0 && gun.hit > 0) {
     c.fillStyle = '#fff7ccb0'
     c.beginPath()

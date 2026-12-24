@@ -8,11 +8,18 @@
   display: none;
 }
 #menu[data-state='title'] {
-  align-items: flex-start;
-  padding: 5cqw 0 0 7.5cqw;
+  /* 左栏与底部战线共用左边距。 */
+  --side: 6cqw;
+  overflow: clip;
+  flex-direction: column;
+  justify-content: space-between;
   background:
-    linear-gradient(90deg, #040a0de6, #040a0db3 30%, var(--scrim-faint) 55%, transparent 68%),
-    linear-gradient(0deg, var(--scrim-heavy), transparent 22%);
+    linear-gradient(90deg, #040a0de0, #040a0d9e 28%, #040a0d26 50%, transparent 62%),
+    linear-gradient(0deg, var(--night) 3%, #040a0d80 20%, transparent 36%);
+}
+#menu[data-state='title'] .panel {
+  width: 46cqw;
+  padding: 4cqw 0 0 var(--side);
 }
 #menu:not([data-state='title']) {
   align-items: center;
@@ -31,39 +38,17 @@
 #menu:not([data-state='title']) .panel {
   width: 52cqw;
   padding: 3cqw 3.4cqw 3.2cqw;
-  background:
-    repeating-linear-gradient(125deg, var(--accent) 0 0.6cqw, var(--hazard-dark) 0.6cqw 1.2cqw) top right / 28% 0.55cqw no-repeat,
-    var(--wear), linear-gradient(135deg, #353e37, #161f1c 52%, #0f1513);
-  background-blend-mode: normal, soft-light, normal;
-  border: 0.15cqw solid var(--edge-panel);
-  box-shadow: var(--bevel), var(--depth), 0 1.5cqw 4cqw #000a;
+  background: linear-gradient(160deg, #101a1ff2, #060b0df5 60%);
+  border: 1px solid #f1ead833;
+  box-shadow: 0 1.5cqw 4cqw #000a;
 }
-/* 四角卡口 */
-#menu:not([data-state='title']) .panel::before,
+/* 顶边信号线，颜色随面板状态变化。 */
 #menu:not([data-state='title']) .panel::after {
   content: '';
   position: absolute;
-  inset: -1px;
-  pointer-events: none;
-  --c: color-mix(in srgb, var(--accent) 85%, transparent);
-  --s: 1.4cqw;
-  --w: 0.18cqw;
-  background:
-    linear-gradient(var(--c) 0 0) top left / var(--s) var(--w),
-    linear-gradient(var(--c) 0 0) top left / var(--w) var(--s),
-    linear-gradient(var(--c) 0 0) top right / var(--s) var(--w),
-    linear-gradient(var(--c) 0 0) top right / var(--w) var(--s),
-    linear-gradient(var(--c) 0 0) bottom left / var(--s) var(--w),
-    linear-gradient(var(--c) 0 0) bottom left / var(--w) var(--s),
-    linear-gradient(var(--c) 0 0) bottom right / var(--s) var(--w),
-    linear-gradient(var(--c) 0 0) bottom right / var(--w) var(--s);
-  background-repeat: no-repeat;
-}
-#menu:not([data-state='title']) .panel::after {
-  inset: auto 3.4cqw auto 3.4cqw;
-  top: 0;
-  height: 0.2cqw;
-  background: linear-gradient(90deg, var(--accent), transparent);
+  inset: -1px -1px auto;
+  height: 0.3cqw;
+  background: linear-gradient(90deg, var(--accent) 30%, transparent);
 }
 .badge {
   position: absolute;
@@ -86,21 +71,16 @@
 .tag {
   display: flex;
   align-items: center;
-  gap: 0.9cqw;
-  font: 700 1.35cqw var(--digits);
-  letter-spacing: 0.32cqw;
+  gap: 0.8cqw;
+  font-size: 1.6cqw;
+  font-weight: 700;
+  letter-spacing: 0.2cqw;
   color: var(--ink);
-}
-.tag::before {
-  content: '';
-  width: 3.3cqw;
-  height: 1.4cqw;
-  clip-path: polygon(0 10%, 36% 10%, 36% 32%, 47% 32%, 50% 0, 54% 32%, 64% 32%, 64% 10%, 100% 10%, 92% 38%, 64% 38%, 56% 57%, 59% 95%, 50% 73%, 41% 95%, 44% 57%, 36% 38%, 8% 38%);
-  background: var(--accent);
+  text-shadow: var(--text-shadow);
 }
 .tag i {
-  width: 0.4cqw;
-  height: 0.4cqw;
+  width: 0.35cqw;
+  height: 0.35cqw;
   background: var(--muted);
   transform: rotate(45deg);
 }
@@ -111,27 +91,27 @@
 #menu[data-state='title'] .tag {
   display: none;
 }
+/* 标题：平整的骨白字面，只留一道落影。 */
 h1 {
   margin: 1.2cqw 0 0.3cqw;
   white-space: nowrap;
   font: 900 8.6cqw/1.1 var(--text);
-  letter-spacing: 0.4cqw;
+  letter-spacing: 0.2cqw;
   transform-origin: left bottom;
   transform: skewX(-7deg);
-  background: var(--wear), var(--title-metal);
+  background: var(--wear), var(--bone);
   background-blend-mode: multiply;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  -webkit-text-stroke: 0.12cqw #fff5dc88;
-  filter: drop-shadow(0 0.15cqw #897456) drop-shadow(0 0.23cqw #493b2b) drop-shadow(0 0.4cqw 0.3cqw #000);
+  filter: drop-shadow(0 0.3cqw 0.7cqw #000c);
 }
 #menu:not([data-state='title']) h1 {
   font-size: 6.2cqw;
-  margin-top: 1cqw;
+  margin: 0.8cqw 0 0.6cqw -0.5cqw;
 }
 #menu[data-state='lost'] h1 {
-  background-image: var(--wear), linear-gradient(180deg, #fff0e8 0%, #e6c3b6 38%, #8c5a4f 50%, #c99a8a 62%, #f0a585 100%);
+  background-image: var(--wear), linear-gradient(#fbe9e0, #e0a896);
 }
 #sub {
   display: flex;
@@ -142,45 +122,58 @@ h1 {
   color: var(--accent);
   text-shadow: 0 0.15cqw 0.4cqw #000;
 }
-#sub::after {
-  content: '';
-  flex: 1;
-  height: 0.8cqw;
-  background: repeating-linear-gradient(120deg, var(--accent) 0 0.42cqw, transparent 0.42cqw 0.75cqw);
-  mask-image: linear-gradient(90deg, black, transparent);
-}
 #menu:not([data-state='title']) #sub {
-  font-size: 1.9cqw;
-  letter-spacing: 0.5cqw;
-  max-width: 32cqw;
+  font-size: 1.8cqw;
+  letter-spacing: 0.26cqw;
+  white-space: nowrap;
+  max-width: 34cqw;
 }
 
-/* 行动简报（封面） */
+/* 素材加载完才会出现选关和人物，此前只显示封面与标题，不放按了没反应的按钮。 */
+#menu:not(.enter) .actions,
+#menu:not(.enter) ~ #options {
+  visibility: hidden;
+}
+
+/* 首页英文副题与标题同宽。 */
+#menu[data-state='title'] h1 {
+  /* 抵消倾斜和字面留白，笔画左缘与下方文字对齐。 */
+  margin: 0 0 0 -0.75cqw;
+  font-size: 9.4cqw;
+}
+#menu[data-state='title'] #sub {
+  margin-top: 0.3cqw;
+  font-size: 2.6cqw;
+  letter-spacing: 2.33cqw;
+  white-space: nowrap;
+}
+
+/* 所选关卡 */
 #brief {
-  margin: 2.1cqw 0 0;
-  padding: 0.45cqw 1.1cqw;
-  border-left: 0.24cqw solid var(--amber);
-  background: var(--brief-fade);
-  display: grid;
-  gap: 0.55cqw;
-  font-size: 1.3cqw;
-}
-#brief div {
-  display: flex;
-  gap: 1.2cqw;
-}
-#brief dt {
-  color: var(--muted);
-  letter-spacing: 0.2cqw;
-}
-#brief dt::after {
-  content: ' /';
-  color: var(--dim);
-}
-#brief dd {
-  margin: 0;
-  color: var(--ink);
+  margin-top: 2.5cqw;
   text-shadow: var(--text-shadow);
+}
+#brief h2 {
+  margin: 0;
+  font: 800 2.7cqw/1.2 var(--text);
+  letter-spacing: 0.12cqw;
+}
+#brief p {
+  margin: 0.5cqw 0 0;
+  font-size: 1.45cqw;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--ink);
+}
+#brief #brief-stage {
+  margin: 0 0 0.2cqw;
+  font-size: 1.6cqw;
+  font-weight: 700;
+  letter-spacing: 0.2cqw;
+  color: var(--amber);
+}
+#brief #brief-area {
+  color: var(--muted);
 }
 
 /* 战绩（暂停、结算） */
@@ -190,7 +183,6 @@ h1 {
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   background: var(--well);
-  box-shadow: inset 0 0.3cqw 0.6cqw #000b, 0 0.1cqw #ffffff28;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
@@ -233,153 +225,191 @@ h1 {
   color: var(--partner);
 }
 
-/* 按键共用金属斜面、侧壁和下压行程。 */
-#modes button, #levels button, .actions button, #options button, .story-actions button, #codex button {
-  background: var(--plate);
-  background-blend-mode: soft-light, normal;
+/* 次按钮：半透明平面加细描边，把重量留给主按钮。 */
+#home, #story-back, #codex button {
+  background: var(--glass);
   border-radius: 0.3cqw;
-  box-shadow: var(--bevel), var(--depth);
-  text-shadow: 0 0.12cqw 0.16cqw #000;
+  text-shadow: var(--text-shadow);
   transition: translate 80ms, box-shadow 80ms, filter 120ms;
 }
 :is(#menu, #options, #story, #codex) button:hover {
   filter: brightness(1.16);
 }
-:is(#menu, #options, #story, #codex) button:active {
-  translate: 0 0.32cqw;
-  box-shadow: inset 0 0.25cqw 0.48cqw #0008, 0 0.1cqw #000;
+:is(.actions, #options, #story, #codex) button:not(#archive, #modes button):active {
+  translate: 0 0.2cqw;
 }
 
-/* 人数选择 */
+/* 人数选择：一个控件的两半 */
 #modes:not([hidden]) {
   display: flex;
-  gap: 1cqw;
-  margin-top: 1.8cqw;
+  border: 1px solid #f1ead84a;
+  border-radius: 0.3cqw;
+  background: #050b0d8c;
 }
 #modes button {
-  flex: 1;
-  position: relative;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 1cqw;
-  align-items: center;
-  padding: 1cqw 1.2cqw;
-  text-align: left;
-  color: var(--muted);
-  border: 1px solid var(--edge);
-}
-#modes span {
-  grid-row: span 2;
-  padding: 0.35cqw 0.45cqw 0.15cqw;
-  font: 700 1.9cqw/1 var(--digits);
-  letter-spacing: 0.08cqw;
-  color: var(--muted);
-  border: 1px solid currentColor;
-}
-#modes b {
+  padding: 0 1.7cqw;
+  white-space: nowrap;
   font-size: 1.55cqw;
-  font-weight: 600;
-  letter-spacing: 0.12cqw;
-}
-#modes small {
-  font-size: 1cqw;
-  color: #d6d3c4;
   letter-spacing: 0.1cqw;
+  color: var(--muted);
+  border-radius: 0.2cqw;
 }
-:is(#modes, #levels) button::after {
-  content: '';
-  position: absolute;
-  left: -1px;
-  right: -1px;
-  bottom: -1px;
-  height: 0.22cqw;
-  background: var(--amber);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.2s;
-}
-:is(#modes, #levels) [aria-pressed='true'] {
-  color: var(--ink);
-  background: var(--wear), var(--brass);
-  border-color: var(--amber);
-}
-#modes [aria-pressed='true'] span {
-  color: #120e08;
-  text-shadow: none;
-  background: var(--amber);
-  border-color: var(--amber);
-}
-:is(#modes, #levels) [aria-pressed='true']::after {
-  transform: none;
-}
-:is(#modes, #levels) button:hover {
-  border-color: var(--edge-hover);
+#modes [aria-pressed='true'] {
+  color: #17130b;
+  background: var(--sand);
 }
 
-/* 选关 */
-#levels {
-  display: grid;
-  /* 七关排成两行，比上下的按钮略宽。 */
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.6cqw 0.8cqw;
-  width: 45cqw;
-  margin-top: 1.1cqw;
+/* 选关：七关连成一条横贯画面的战线，与标题同一倾角。选中的一格展开并恢复原色。 */
+#levels:not([hidden]) {
+  display: flex;
+  gap: 0.35cqw;
+  height: 11.2cqw;
+  margin: 0 -1.5cqw 4.6cqw;
+  transform: skewX(-7deg);
 }
 #levels button {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.8cqw;
-  height: 3.3cqw;
-  padding: 0;
-  white-space: nowrap;
-  color: var(--muted);
-  border: 1px solid var(--edge);
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  color: var(--sand);
+  transition: flex-grow 0.32s var(--ease-out);
 }
-#levels span {
-  padding-top: 0.3cqw;
-  font: 700 1.7cqw/1 var(--digits);
+#levels button:first-child {
+  /* 首格左侧有一段在画面外。 */
+  flex-grow: 1.32;
+}
+#levels button[aria-pressed='true'] {
+  flex-grow: 1.9;
+  color: var(--ink);
+}
+#levels i {
+  position: absolute;
+  inset: 0 -1.6cqw;
+  background: 50% 38% / cover;
+  transform: skewX(7deg);
+  filter: saturate(0.6) brightness(0.8);
+  transition: filter 0.25s;
+}
+#levels button:hover i {
+  filter: saturate(0.9) brightness(1.1);
+}
+#levels [aria-pressed='true'] i,
+#levels [aria-pressed='true']:hover i {
+  filter: none;
+}
+#levels button::before,
+#levels button::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 40% 0 0;
+  background: linear-gradient(transparent, #03080aeb);
+}
+#levels button::after {
+  inset: 0 0 auto;
+  height: 0.36cqw;
+  background: var(--amber);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.32s var(--ease-out);
+}
+#levels [aria-pressed='true']::after {
+  transform: none;
+}
+#levels :is(span, b) {
+  position: absolute;
+  z-index: 2;
+  bottom: 0.9cqw;
+  left: 1.3cqw;
+  transform: skewX(7deg);
+  white-space: nowrap;
+  text-shadow: 0 0.1cqw 0.4cqw #000;
 }
 #levels b {
-  font-size: 1.4cqw;
+  font-size: 1.45cqw;
   font-weight: 600;
-  letter-spacing: 0.1cqw;
+}
+#levels span {
+  bottom: 2.9cqw;
+  font: 700 2.3cqw/1 var(--digits);
 }
 #levels [aria-pressed='true'] span {
   color: var(--amber);
+}
+#levels button:first-child :is(span, b) {
+  left: 8cqw;
+}
+#levels button:focus-visible {
+  outline-offset: -0.35cqw;
 }
 
 /* 主次按钮 */
 .actions {
   display: flex;
   gap: 1cqw;
-  margin-top: 1.8cqw;
+  margin-top: 2.5cqw;
 }
 #menu:not([data-state='title']) .actions {
   margin-top: 2.4cqw;
 }
+/* 主按钮：斜向的落日渐变，左上受光、右下沉入橙红，外圈一层暖光。全部用 CSS 绘制。 */
 :is(#start, #story-go) {
+  position: relative;
+  overflow: hidden;
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 1.15cqw 1.4cqw 1.15cqw 2cqw;
-  color: #150f07;
-  --paint: var(--gold);
-  --edge: #934309;
+  gap: 1.6cqw;
+  padding: 1.15cqw 1.3cqw 1.15cqw 1.9cqw;
+  color: #1f0f02;
+  --lit: #ffd766;
+  --mid: #ffb72f;
+  --low: #ff971f;
+  --deep: #f3741a;
   background:
-    repeating-linear-gradient(120deg, #21170555 0 0.6cqw, transparent 0.6cqw 1.15cqw) right / 4cqw 100% no-repeat,
-    var(--wear), linear-gradient(175deg, #ffffff59, transparent 48%, #6e23001c 50%, #68250040), var(--paint);
-  background-blend-mode: normal, multiply, normal, normal;
-  border: 0.12cqw solid var(--paint);
-  box-shadow: var(--bevel), 0 0.42cqw var(--edge), 0 0.57cqw #231306, 0 0.85cqw 1cqw #000c;
-  text-shadow: 0 0.1cqw #fff5;
-  padding-right: 5.2cqw;
+    radial-gradient(ellipse 55% 110% at 14% -20%, #fff6cfb3, transparent 72%),
+    linear-gradient(103deg, var(--lit), var(--mid) 34%, var(--low) 74%, var(--deep));
+  border-radius: 0.35cqw;
+  box-shadow:
+    inset 0 0.1cqw #fff8dcb3,
+    inset 0 -0.7cqw 1cqw -0.5cqw color-mix(in srgb, var(--deep) 75%, #000),
+    0 0.5cqw 2cqw color-mix(in srgb, var(--low) 38%, transparent),
+    0 0.4cqw 1cqw #0009;
+  text-shadow: 0 0.08cqw #ffffff4d;
+  transition: translate 80ms, box-shadow 0.2s, filter 0.2s;
+}
+/* 一道斜光停在左侧画外，悬停或聚焦时扫过一次。 */
+:is(#start, #story-go)::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 32%;
+  background: linear-gradient(90deg, transparent, #fffbe6a6, transparent);
+  transform: translateX(-160%) skewX(-20deg);
+  pointer-events: none;
+}
+:is(#start, #story-go):is(:hover, :focus-visible)::after {
+  transform: translateX(420%) skewX(-20deg);
+  transition: transform 0.7s var(--ease-out);
+}
+:is(#start, #story-go):hover {
+  box-shadow:
+    inset 0 0.1cqw #fff8dcb3,
+    inset 0 -0.7cqw 1cqw -0.5cqw color-mix(in srgb, var(--deep) 75%, #000),
+    0 0.5cqw 3cqw color-mix(in srgb, var(--low) 65%, transparent),
+    0 0.4cqw 1cqw #0009;
+}
+#menu[data-state='title'] #start {
+  flex: 0 0 19.5cqw;
 }
 #menu[data-state='lost'] #start {
-  --paint: #fc7146;
-  --edge: #892c16;
+  --lit: #ff9f78;
+  --mid: #fb7a50;
+  --low: #e64f2c;
+  --deep: #b52c14;
 }
 :is(#start, #story-go) b {
   white-space: nowrap;
@@ -397,21 +427,21 @@ h1 {
   vertical-align: -0.05cqw;
 }
 :is(#start, #story-go) kbd {
-  color: #2a1b08;
-  background: #00000014;
-  border-color: #3b25094d;
+  color: #2b1202;
+  background: #ffffff2e;
+  border-color: #5a230066;
+  text-shadow: none;
   box-shadow: none;
 }
 #home,
-#archive,
 #story-back {
   padding: 0 2cqw;
   font-size: 1.5cqw;
   letter-spacing: 0.2cqw;
   color: var(--ink);
-  border: 1px solid var(--edge-soft);
+  border: 1px solid #f1ead84a;
 }
-:is(#home, #archive, #story-back):hover {
+:is(#home, #story-back):hover {
   border-color: var(--ink);
 }
 #home.confirm {
@@ -448,28 +478,25 @@ h1 {
   animation: rise 0.35s var(--ease-out) backwards;
 }
 @media (prefers-reduced-motion: reduce) {
+  :is(#start, #story-go)::after {
+    display: none;
+  }
   #menu.enter:not([data-state='title']) .panel,
   #menu.enter .panel > * {
     animation: none;
   }
 }
 
-/* ───── 首页：图谱入口 ───── */
+/* ───── 首页：图谱入口，文字按钮 ───── */
 #archive {
-  display: flex;
-  align-items: center;
-  gap: 0.7cqw;
-  padding: 0 1.7cqw;
+  padding: 0 0.8cqw;
+  white-space: nowrap;
+  font-size: 1.55cqw;
+  color: var(--ink);
+  text-shadow: var(--text-shadow);
+  text-decoration: underline #f1ead866 0.1cqw;
+  text-underline-offset: 0.5cqw;
 }
-#archive b {
-  font-weight: 700;
-}
-#archive i {
-  width: 1.6cqw;
-  height: 1.9cqw;
-  border: 0.16cqw solid var(--amber);
-  border-left-width: 0.4cqw;
-  border-radius: 0.12cqw;
-  background: linear-gradient(var(--amber) 0 0) 50% 35% / 50% 0.14cqw no-repeat,
-    linear-gradient(var(--amber) 0 0) 50% 60% / 50% 0.14cqw no-repeat;
+#archive:hover {
+  text-decoration-color: var(--amber);
 }

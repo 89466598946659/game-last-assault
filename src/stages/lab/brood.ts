@@ -28,10 +28,6 @@ export const maxLarvae = 2
 // 吞吸：张口、吸气、收口。
 export const inhaleTime = { open: 0.7, end: 2.9, close: 3.3 }
 export const suction = 48
-// 泛滥：平静、冒泡、淹没。
-export const floodTime = { calm: 5.5, warn: 1.3, hold: 2.4 }
-export const floodRise = 0.35
-export const floodHeight = 30
 export const shiftTime = 1.2
 
 export type Move = 'rest' | 'lash' | 'sweep' | 'inhale' | 'spores'
@@ -46,7 +42,7 @@ export type Act = { move: Move; age: number; lock: Point }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const ease = (age: number, from: number, to: number) => smooth(clamp01((age - from) / (to - from)))
 
-const upperRoot = { x: nestX + 66, y: floorY - 160 }
+const upperRoot = { x: nestX + 98, y: floorY - 154 }
 const lowerRoot = { x: nestX + 44, y: floorY - 10 }
 const sweepLeft = liftX + 4
 
@@ -110,10 +106,4 @@ export function heartAt(phase: number, age: number): Point {
     x: mix(heartHome.x, nestX - 12 + Math.cos(age * 1.3) * 10, out),
     y: heartHome.y + out * Math.sin((age - shiftTime) * 0.95) * 48,
   }
-}
-// 液面高出地面的距离，cycle 为本轮已过的时间。
-export function floodLevel(cycle: number) {
-  const t = cycle - floodTime.calm - floodTime.warn
-  if (t <= 0) return 0
-  return floodHeight * Math.min(1, t / floodRise, Math.max(0, (floodTime.hold - t) / floodRise))
 }

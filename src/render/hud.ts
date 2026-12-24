@@ -1,6 +1,5 @@
 import { H, W, spawnProtection } from '../game/constants'
 import type { Run } from '../game/run'
-import { bossBars } from '../game/units'
 import { Gun, weapons } from '../game/weapons'
 import type { StageHud } from '../stages/types'
 import { portrait } from './actors'
@@ -137,9 +136,8 @@ function track(w: number, ticks: readonly number[]) {
   return tile
 }
 
-// 首领血条的外框、标题与分段刻度预先画好，只有血量是动态色块。
-const barColors = ['#ba1727', '#ee4140', '#ff8975']
-const boss = { x: 128, y: 46, w: 224, h: 17, barX: 52, barY: 6.5, barW: 132, barH: 4 }
+// 首领血条的外框和标题预先画好，只有血量是动态色块。
+const boss = { x: 128, y: 46, w: 224, h: 17, barX: 52, barY: 6.5, barW: 163, barH: 4 }
 const bossFrames = new Map<string, HTMLCanvasElement>()
 function bossFrame(name: string) {
   let tile = bossFrames.get(name)
@@ -161,43 +159,33 @@ function bossFrame(name: string) {
   return tile
 }
 let trail = 0,
-  trailTime = 0
+  trailTime = 0,
+  trailRun: Run | undefined
 
 function drawBoss(c: Pen, g: Run, hud: StageHud) {
-  const { barHp } = g
+  const { fullHp } = g
   const hp = Math.max(0, g.boss)
-  if (hp > trail || g.time < trailTime) trail = hp
+  // 换了一局就重新开始，否则会带入上一个首领的血量，残影画出血条外。
+  if (g !== trailRun) {
+    trailRun = g
+    trail = hp
+    trailTime = g.time
+  }
   // 受击后白色残影条以固定速度追上当前血量。
-  trail = Math.max(hp, trail - (g.time - trailTime) * barHp * 0.4)
+  trail = Math.max(hp, trail - (g.time - trailTime) * fullHp * 0.2)
   trailTime = g.time
-  const bars = Math.ceil(hp / barHp)
-  const rest = hp - (bars - 1) * barHp
   const { x, barX, barY, barW, barH } = boss
   const y = hud.bossY ?? boss.y
   c.drawImage(bossFrame(hud.boss), x, y, boss.w, boss.h)
+  if (!hp) return
   const bx = x + barX,
     by = y + barY
-  if (bars > 1) {
-    c.fillStyle = barColors[bars - 2]
-    c.globalAlpha = 0.45
-    c.fillRect(bx, by, barW, barH)
-    c.globalAlpha = 1
-  }
-  if (bars) {
-    const ghost = Math.min(barHp, trail - (bars - 1) * barHp)
-    c.fillStyle = '#f6ead0cc'
-    c.fillRect(bx, by, (barW * ghost) / barHp, barH)
-    c.fillStyle = g.flash > 0 ? '#fff4dc' : barColors[bars - 1]
-    c.fillRect(bx, by, (barW * rest) / barHp, barH)
-    c.fillStyle = 'rgba(255, 255, 255, 0.28)'
-    c.fillRect(bx, by, (barW * rest) / barHp, 1)
-  }
-  // 右侧剩余管数指示灯。
-  for (let i = 0; i < bossBars; i++) {
-    const px = x + barX + barW + 13 + i * 6
-    c.fillStyle = i < bars ? barColors[i] : '#f1ead824'
-    c.fillRect(px, by - 0.5, 4, barH + 1)
-  }
+  c.fillStyle = '#f6ead0cc'
+  c.fillRect(bx, by, (barW * trail) / fullHp, barH)
+  c.fillStyle = g.flash > 0 ? '#fff4dc' : '#e23436'
+  c.fillRect(bx, by, (barW * hp) / fullHp, barH)
+  c.fillStyle = 'rgba(255, 255, 255, 0.28)'
+  c.fillRect(bx, by, (barW * hp) / fullHp, 1)
 }
 
 // 关卡提示：两端渐隐的暗色横条，上下各一条琥珀细线。开场显示大号关卡卡片。

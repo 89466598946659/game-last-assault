@@ -6,14 +6,14 @@ import type { Player } from '../../game/player'
 import { tetheredEnd } from '../../game/route'
 import { Run, leapSpeed, type Bullet } from '../../game/run'
 import {
-  GuardKind, bossBarHp, bossGun, drone, guard, infected, larvaSpec, sacLife, splitterSpec, tentacleLife,
+  GuardKind, bossHp, bossGun, bossGunLife, drone, guard, infected, larvaSpec, sacLife, splitterSpec,
   turret, wardenSpec, type Guard,
 } from '../../game/units'
 import { Gun, Supply } from '../../game/weapons'
 import { muzzle } from '../../render/actors'
 import { openingNotice } from '../../story'
 import {
-  floodHeight, floodLevel, floodTime, floorY, gapeTime, hatchEvery, hatchPulse, heartAt, heartRadius, hullX,
+  floorY, gapeTime, hatchEvery, hatchPulse, heartAt, heartRadius, hullX,
   inhaleTime, inhaling, lashTime, lashing, maw, maxLarvae, nestWidth, nestX, regrowTime, sacRadius, sacSpots, shiftTime,
   sporeTime, suction, sweepTime, sweepTip, sweeping, tentacle, type Act, type Move,
 } from './brood'
@@ -84,7 +84,6 @@ export class LabRun extends Run {
   sacs = sacSpots.map((p, i) => ({ ...p, life: sacLife, hit: 0, wait: hatchEvery + i * 1.1, grow: 1 }))
   // 肋骨张开的剩余时间。
   gape = 0
-  flood = 0
   spores: { x: number; y: number; vx: number; vy: number; age: number }[] = []
 
   private sporeRest = 0
@@ -93,8 +92,8 @@ export class LabRun extends Run {
   protected readonly bulletFloor = 268
 
   constructor(duo: boolean) {
-    super(6, duo, openingNotice(6), duo ? bossBarHp.brood.duo : bossBarHp.brood.solo)
-    this.guns = [0, 1].map(() => ({ ...bossGun(), life: tentacleLife }))
+    super(6, duo, openingNotice(6), bossHp.brood[duo ? 'duo' : 'solo'])
+    this.guns = [0, 1].map(() => bossGun(bossGunLife.brood[duo ? 'duo' : 'solo']))
     this.platforms = terrain.map(p => ({ ...p }))
     this.enemies = guards.map(([x, y, post], i) => ({ ...guard(x, y, 1 + (i % 3) * 0.35, 0, post), look: 2 }))
     this.turrets = turrets.map(([x, y]) => ({ ...turret(x, y), wait: 1.2 }))
@@ -236,7 +235,7 @@ export class LabRun extends Run {
   }
   protected redeploy(player: Player) {
     // 优先原地下方的落脚点，否则取画面内最近的一处，并避开液面。
-    const dry = Math.min(this.camY + H - 12, this.leg === 'well' ? this.fluidY - 40 : Infinity, this.floodY - 1)
+    const dry = Math.min(this.camY + H - 12, this.leg === 'well' ? this.fluidY - 40 : Infinity)
     const left = this.cam + 16
     const right = Math.min(this.cam + W - 16, this.rightEdge)
     const spots = this.platforms
@@ -263,11 +262,6 @@ export class LabRun extends Run {
   private rise(dt: number) {
     if ((this.fluidWait -= dt) > 0) return
     this.fluidY = Math.max(wellY + 60, Math.min(this.fluidY - fluidSpeed * dt, this.camY + H + fluidLag))
-  }
-  // 首领战中液面的高度，没有漫上来时低于地面。
-  get floodY() {
-    const level = this.leg === 'nest' ? floodLevel(this.flood) : 0
-    return level ? floorY - level : Infinity
   }
 
   // ───── 激光 ─────
@@ -408,7 +402,7 @@ export class LabRun extends Run {
     }
   }
   private updateLarvae(dt: number) {
-    this.larvae = this.larvae.filter(l => l.life > 0 && this.visible(l.x, l.y, 90) && l.y < this.floodY + 14 && !(this.leg === 'hall' && l.y > hallY + 30))
+    this.larvae = this.larvae.filter(l => l.life > 0 && this.visible(l.x, l.y, 90) && !(this.leg === 'hall' && l.y > hallY + 30))
     for (const l of this.larvae) {
       prowl(l, this.target(l.x), dt, this)
       l.x = Math.max(this.cam - 40, Math.min(this.leg === 'nest' ? nestX + 10 : Infinity, l.x))
@@ -501,7 +495,6 @@ export class LabRun extends Run {
       return
     }
     if (this.phase === 0) this.updateSacs(dt)
-    if (this.phase === 2) this.updateFlood(dt)
     this.act.age += dt
     const { act } = this
     if (act.move === 'rest') {
@@ -533,8 +526,8 @@ export class LabRun extends Run {
     const list = routines[this.phase]
     let move = list[this.routine++ % list.length]
     // 触手已断时换成仍可用的招式。
-    if (move === 'sweep' && (this.guns[1].life <= 0 || (this.phase === 2 && this.flood > floodTime.calm - 1.2))) move = 'lash'
-    if (move === 'lash' && this.guns[0].life <= 0) move = this.guns[1].life > 0 && this.floodY === Infinity && this.phase < 2 ? 'sweep' : 'spores'
+    if (move === 'sweep' && this.guns[1].life <= 0) move = 'lash'
+    if (move === 'lash' && this.guns[0].life <= 0) move = this.guns[1].life > 0 ? 'sweep' : 'spores'
     // 触手全断后每招都会换成孢子，冷却没到就先歇着。
     if (move === 'spores') {
       if (this.sporeRest > 0) return
@@ -586,19 +579,6 @@ export class LabRun extends Run {
       sfx.spit()
     }
   }
-  private updateFlood(dt: number) {
-    const before = this.flood
-    this.flood += dt
-    const { calm, warn, hold } = floodTime
-    if (before < calm && this.flood >= calm) {
-      this.notify('培养液上涌 · 跳上钢架', 1.2)
-      sfx.alarm()
-    }
-    if (before < calm + warn && this.flood >= calm + warn) sfx.surge()
-    if (this.flood >= calm + warn + hold) this.flood = 0
-    // 完全漫上来之后才伤人，刚起跳的人不会被边缘蹭到。
-    if (floodLevel(this.flood) > floodHeight * 0.3) for (const p of this.players) if (p.y > this.floodY + 6) this.damage(p)
-  }
   protected drift() {
     return this.leg === 'nest' && inhaling(this.act) && this.boss > 0 ? suction : 0
   }
@@ -617,7 +597,7 @@ export class LabRun extends Run {
       s.y += s.vy * dt
       const struck = this.players.find(p => p.active && Math.abs(p.x - s.x) < sporeRadius + 4 && s.y > p.y - (p.low ? 12 : 32) - 4 && s.y < p.y + 3)
       if (struck) this.damage(struck)
-      if (!struck && s.y < Math.min(floorY - 4, this.floodY) && s.x > this.cam) return true
+      if (!struck && s.y < floorY - 4 && s.x > this.cam) return true
       this.debris(s.x, s.y, 'dust')
       return false
     })
@@ -641,7 +621,7 @@ export class LabRun extends Run {
     }
     this.notify('心脏脱落 · 追着它打', 2)
     this.larvae = []
-    for (const g of this.guns) g.life = tentacleLife / 2
+    for (const g of this.guns) g.life = g.full / 2
   }
   protected explode() {
     this.burst(nestX + Math.random() * nestWidth, floorY - 14 - Math.random() * 190 * Math.max(0.2, 1 - this.finale / 3), 46)
@@ -651,7 +631,6 @@ export class LabRun extends Run {
     if (this.boss) return
     this.larvae = []
     this.spores = []
-    this.flood = 0
   }
 
   // ───── 接触与命中 ─────

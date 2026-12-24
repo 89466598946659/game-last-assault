@@ -17,43 +17,54 @@
       <section id="menu" data-state="title">
         <div class="panel">
           <svg class="badge" viewBox="0 0 100 112" aria-hidden="true">
-            <path d="M5 7H95V65L50 105 5 65Z" fill="#101611" stroke="currentColor" stroke-width="4"/>
-            <path d="M12 14H88V62L50 95 12 62Z" fill="none" stroke="currentColor"/>
-            <path fill="currentColor" d="M19 52 50 68 81 52V61L50 80 19 61Z"/>
-            <path class="win" d="M50 19 56 33 72 34 60 45 63 60 50 52 37 60 40 45 28 34 44 33Z"/>
-            <path class="pause" d="M34 25H46V54H34ZM54 25H66V54H54Z"/>
-            <path class="lost" d="M38 21 50 33 62 21 69 28 57 40 69 52 62 59 50 47 38 59 31 52 43 40 31 28Z"/>
+            <defs>
+              <linearGradient id="badge-rim" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#c9c4b0"/><stop offset=".35" stop-color="#6d7065"/><stop offset=".6" stop-color="#34392f"/><stop offset="1" stop-color="#878577"/>
+              </linearGradient>
+              <linearGradient id="badge-face" x1="0" y1="0" x2=".5" y2="1">
+                <stop offset="0" stop-color="#3b4339"/><stop offset=".5" stop-color="#1d231f"/><stop offset="1" stop-color="#0e1210"/>
+              </linearGradient>
+              <linearGradient id="badge-mark" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".5"/>
+              </linearGradient>
+            </defs>
+            <path d="M5 7H95V65L50 105 5 65Z" fill="url(#badge-rim)" stroke="#0a0d0b" stroke-width="2"/>
+            <path d="M12 14H88V62L50 95 12 62Z" fill="url(#badge-face)" stroke="#070908" stroke-width="2"/>
+            <path d="M14 61.5 50 92.5 86 61.5" fill="none" stroke="#fff" stroke-opacity=".16"/>
+            <g fill="#8d8c7c" stroke="#0a0d0b" stroke-width=".8"><circle cx="8.7" cy="10.7" r="1.7"/><circle cx="91.3" cy="10.7" r="1.7"/><circle cx="50" cy="100" r="1.7"/></g>
+            <g class="win"><path d="M50 24 57 41 76 42 61 54 66 72 50 62 34 72 39 54 24 42 43 41Z"/><path fill="url(#badge-mark)" d="M50 24 57 41 76 42 61 54 66 72 50 62 34 72 39 54 24 42 43 41Z"/></g>
+            <g class="pause"><path d="M33 30H45V68H33ZM55 30H67V68H55Z"/><path fill="url(#badge-mark)" d="M33 30H45V68H33ZM55 30H67V68H55Z"/></g>
+            <g class="lost"><path d="M35 28 50 43 65 28 73 36 58 51 73 66 65 74 50 59 35 74 27 66 42 51 27 36Z"/><path fill="url(#badge-mark)" d="M35 28 50 43 65 28 73 36 58 51 73 66 65 74 50 59 35 74 27 66 42 51 27 36Z"/></g>
           </svg>
-          <div class="tag" id="label"><b>STAGE 01</b><i></i>丛林哨站</div>
+          <div class="tag" id="label"></div>
           <h1 id="title">绝境突击</h1>
           <div id="sub">LAST ASSAULT</div>
-          <dl id="brief">
-            <div><dt>战役</dt><dd>赤潮战争 · 卡兰半岛</dd></div>
-            <div><dt>任务</dt><dd>七大战区，粉碎「原种计划」</dd></div>
-          </dl>
-          <dl id="stats" hidden></dl>
-          <div id="modes" role="group" aria-label="游戏人数">
-            <button id="solo" aria-pressed="true"><span>1P</span><b>单人模式</b><small>单兵突入</small></button>
-            <button id="duo" aria-pressed="false"><span>2P</span><b>双人模式</b><small>同屏协同</small></button>
+          <div id="brief" aria-live="polite">
+            <p id="brief-stage"></p>
+            <h2 id="brief-name"></h2>
+            <p id="brief-area"></p>
+            <p id="brief-goal"></p>
           </div>
-          <div id="levels" role="group" aria-label="选择关卡"></div>
+          <dl id="stats" hidden></dl>
           <div class="actions">
             <button id="start"><b>进行游戏</b><kbd>ENTER</kbd></button>
-            <button id="archive" aria-label="作战图谱"><i aria-hidden="true"></i><b>图谱</b></button>
+            <div id="modes" role="group" aria-label="游戏人数">
+              <button id="solo" aria-pressed="true">单人</button><button id="duo" aria-pressed="false">双人</button>
+            </div>
+            <button id="archive">作战图谱</button>
             <button id="home" hidden>返回首页</button>
           </div>
         </div>
+        <div id="levels" role="group" aria-label="选择关卡"></div>
       </section>
       <section id="story" hidden aria-label="关前剧情">
         <div class="scene" aria-hidden="true"></div>
         <header class="chapter">
-          <div class="tag"><b id="story-stage">STAGE 01</b><i></i><span id="story-title"></span></div>
+          <div class="tag"><b id="story-stage"></b><i></i><span id="story-title"></span></div>
           <h2 id="story-name"></h2>
           <div class="en" id="story-en"></div>
-          <dl class="mission">
-            <div><dt>区域</dt><dd id="story-area"></dd></div>
-            <div><dt>目标</dt><dd id="story-goal"></dd></div>
-          </dl>
+          <p id="story-area"></p>
+          <p id="story-goal"></p>
         </header>
         <aside id="story-roster" aria-label="小队状态"></aside>
         <div class="talk">
@@ -80,10 +91,7 @@
       </div>
       <section id="codex" hidden aria-label="作战图谱">
         <header>
-          <div class="title">
-            <div class="tag"><b>FIELD MANUAL</b></div>
-            <h2>作战图谱</h2>
-          </div>
+          <h2>作战图谱</h2>
           <nav id="codex-tabs" role="tablist" aria-label="图谱分类"></nav>
           <button id="codex-close">返回<kbd>ESC</kbd></button>
         </header>

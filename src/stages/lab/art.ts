@@ -1,4 +1,4 @@
-import { H, W, clamp01, noWater, scale, smooth } from '../../game/constants'
+import { H, W, clamp01, scale, smooth } from '../../game/constants'
 import { fortSink } from '../../game/geometry'
 import { SOLID, type Platform } from '../../game/layout'
 import { larvaSpec } from '../../game/units'
@@ -8,7 +8,7 @@ import { heatGlow } from '../../render/grains'
 import { drawIncoming } from '../../render/hud'
 import { plume } from '../../render/sites'
 import {
-  floodTime, floorY, gapeTime, heartHome, inhaling, joints, lashTime, maw, mawOpen, nestWidth, nestX, shiftTime,
+  floorY, gapeTime, heartHome, inhaling, joints, lashTime, maw, mawOpen, nestWidth, nestX, shiftTime,
   sweepTime, tentacle, type Act,
 } from './brood'
 import { gates, hallY, highRack, liftX, lowRack, muzzleReach, pools, rideSpeed, shaftEnd, sweeperBase, sweepers, wellX } from './layout'
@@ -50,6 +50,7 @@ let hallway: HTMLCanvasElement
 let girder: HTMLCanvasElement
 let plating: HTMLCanvasElement
 let limb: HTMLCanvasElement
+let mawNeck: HTMLCanvasElement
 let glow: HTMLCanvasElement
 let caustics: HTMLCanvasElement
 const causticWidth = 240
@@ -121,6 +122,17 @@ export async function prepareLab() {
   limb = texture(limbWidth, limbHeight, c => {
     c.imageSmoothingQuality = 'high'
     cut(c, flesh, 690, 837, 350, 127, 0, 0, limbWidth, limbHeight)
+  })
+  // 原图的颈根是一刀切平的，向右渐隐成长短不一的肉束。
+  const { image: mawImage, w: mawW, h: mawH } = tiles.maw
+  mawNeck = texture(mawW, mawH, c => {
+    c.drawImage(mawImage, 0, 0, mawW, mawH)
+    c.globalCompositeOperation = 'destination-in'
+    c.filter = 'blur(12px)'
+    c.beginPath()
+    for (const [x, y] of [[-20, -20], [44, -20], [50, 6], [64, 12], [57, 19], [70, 26], [60, 33], [71, 41], [58, 47], [64, 56], [48, 62], [40, 90], [-20, 90]])
+      c.lineTo(x, y)
+    c.fill()
   })
   // 水纹只取亮部作为透明度，染成培养液的荧光绿，去掉原图的暖色反光。
   caustics = seamless(causticWidth, causticHeight, 30, c => {
@@ -439,9 +451,33 @@ export function drawNest(c: Pen, g: NestState) {
     }
   const bite = mawOpen(g.act)
   if (g.phase && bite > 0.02) {
-    centered(c, 'maw', maw.x + 12 - bite * 8, maw.y - 4, 0, 0.35 + 0.65 * bite)
+    drawMaw(c, bite, g.time)
     if (inhaling(g.act)) drawSuction(c, g.time)
   }
+}
+// 巨口从躯干里顶出来：颈根固定在躯干内，张口时向外伸长。
+// 颈根的贴图边缘已渐隐，下面垫一圈凹陷的暗影，看不出拼接。
+function drawMaw(c: Pen, bite: number, time: number) {
+  const { w, h } = tiles.maw
+  const root = { x: maw.x + 6 + w / 2, y: maw.y - 4 }
+  const size = 0.35 + 0.65 * bite
+  c.save()
+  c.globalAlpha = bite
+  c.translate(root.x - 24, root.y + 2)
+  c.scale(1, 0.95)
+  const dent = c.createRadialGradient(0, 0, 10, 0, 0, 38)
+  dent.addColorStop(0, '#12030ab8')
+  dent.addColorStop(0.6, '#12030a70')
+  dent.addColorStop(1, '#12030a00')
+  c.fillStyle = dent
+  c.fillRect(-38, -38, 76, 76)
+  c.restore()
+  c.save()
+  c.globalAlpha = Math.min(1, bite * 4)
+  c.translate(root.x, root.y)
+  c.scale(size, size * (1 + Math.sin(time * 9) * 0.012))
+  c.drawImage(mawNeck, -w, -h / 2, w, h)
+  c.restore()
 }
 // 肋骨左右两半分别向外掀开；进入第二阶段时崩落。
 function drawRibs(c: Pen, g: NestState, open: number) {
@@ -473,7 +509,8 @@ function drawSuction(c: Pen, time: number) {
 }
 type Spot = { x: number; y: number }
 // 沿中线首尾相接地贴肢节，宽度由粗到细。
-function chain(c: Pen, line: readonly Spot[], thick: number, thin: number, light = false) {
+// buried 为根部渐隐的节数，用来藏住埋进躯干那一端的切口。
+function chain(c: Pen, line: readonly Spot[], thick: number, thin: number, light = false, buried = 0) {
   for (let i = 0; i < line.length - 1; i++) {
     const a = line[i]
     const b = line[i + 1]
@@ -485,6 +522,7 @@ function chain(c: Pen, line: readonly Spot[], thick: number, thin: number, light
     c.translate((a.x + b.x) / 2, (a.y + b.y) / 2)
     c.rotate(Math.atan2(a.y - b.y, a.x - b.x))
     if (light) c.filter = 'brightness(1.9)'
+    if (i < buried) c.globalAlpha = ((i + 1) / (buried + 1)) ** 1.5
     c.drawImage(limb, from, 0, limb.width * 0.28, limb.height, -length / 2 - 2.5, -width / 2, length + 5, width * 1.12)
     c.restore()
   }
@@ -497,7 +535,7 @@ const arc = (a: Spot, b: Spot, d: Spot, count: number): Spot[] =>
   })
 export function drawTentacle(c: Pen, index: number, act: Act, time: number, hit: boolean) {
   const line = tentacle(index, act, time)
-  chain(c, line, 21, 10, hit)
+  chain(c, line, 21, 10, hit, index ? 5 : 3)
   const end = line[joints - 1]
   const before = line[joints - 3]
   // 出招前尖端抖动。
@@ -622,19 +660,6 @@ export function labForeground(c: Pen, g: LabRun) {
   if (g.camY > hallY - H - 40) for (const [x, w] of pools) if (x + w > g.cam && x < g.cam + W) culture(c, x, hallY + 16, w, 60, g.time, 0.4)
   if ((g.leg === 'well' || (g.leg === 'lift' && g.cam < liftX)) && g.fluidY < g.camY + H + 4)
     culture(c, Math.max(wellX, g.cam), g.fluidY, liftX - Math.max(wellX, g.cam), g.camY + H - g.fluidY + 4, g.time)
-  if (g.leg !== 'nest' || g.phase < 2 || g.finale) return
-  if (g.floodY !== noWater) culture(c, liftX, g.floodY, W, g.camY + H - g.floodY, g.time)
-  else if (g.flood > floodTime.calm) {
-    // 漫上来之前地面先冒泡。
-    const power = g.flood - floodTime.calm
-    for (let i = 0; i < 40; i++) {
-      const t = (g.time * 2.2 + i * 0.29) % 1
-      c.save()
-      c.globalAlpha = (1 - t) * Math.min(1, power * 2)
-      oval(c, liftX + ((i * 73) % W), floorY - t * 12, 1 + (i % 3) * 0.8, 1 + (i % 3) * 0.8, '#7df5cd')
-      c.restore()
-    }
-  }
 }
 
 // 战后演出：残骸冒烟，孢子从洞口飘出。

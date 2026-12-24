@@ -171,7 +171,9 @@ export const jungleLayout: RouteLayout = {
   hints: [
     { at: 446, text: '⚠  危桥 · 落水后跳回岸上', seconds: 2, once: true },
     { at: 705, text: '固定炮台 · 红灯亮起后闪避' },
+    { at: 940, text: '高草 · 趴着不开枪，步兵看不见你', seconds: 2.2 },
     { at: 1120, text: '山脊伏击 · 射击红桶' },
+    { at: 1440, text: '草丛抖动 · 潜伏兵要扑出来了', seconds: 2 },
     { at: 2180, text: '车队残骸 · 前方是炮台阵地' },
     { at: 3240, text: '前方危桥 · 高路有补给' },
     { at: length - 830, text: '堡垒前线 · 炮口可击毁，高台打核心', seconds: 2 },
@@ -184,3 +186,26 @@ export const rivers = [
   [1655, 216, 211],
   [3340, 288, 211],
 ] as const
+
+// ───── 雷雨高草 ─────
+// 每片高草的起点、地面高度和宽度，避开危桥、油桶和炮台。第一片没有伏兵，用来教学。
+export const meadows = [
+  [960, 210, 140],
+  [1475, 211, 165],
+  [1935, 209, 150],
+  [2325, 215, 230],
+  [2640, 215, 145],
+  [3135, 211, 180],
+  [3785, 215, 150],
+  [4480, 211, 200],
+  [5005, 215, 180],
+] as const
+export const inMeadow = (x: number, y: number) => meadows.some(([at, top, w]) => y === top && x >= at + 4 && x <= at + w - 4)
+// 潜伏兵的位置，behind 表示等玩家走过后从身后跃出。
+export const stalkers: readonly (readonly [x: number, y: number, behind?: boolean])[] = [
+  [1590, 211], [1990, 209], [2050, 209, true], [2395, 215], [2510, 215], [2695, 215], [2755, 215, true], [3185, 211, true],
+  [3285, 211], [3825, 215, true], [3875, 215], [4530, 211], [4590, 211, true], [4645, 211], [5070, 215], [5145, 215, true],
+]
+// 雨势随镜头推进变化，0 到 1：过第一座山脊后渐起，堡垒前转小。
+export const rainfall = (cam: number) =>
+  Math.min(1, Math.max(0, (cam - 1300) / 450)) * (1 - 0.7 * Math.min(1, Math.max(0, (cam - 4500) / 500)))

@@ -34,8 +34,8 @@ export abstract class RouteRun extends Run {
   flanked = false
   private readonly announced = new Set<string>()
 
-  constructor(stage: number, duo: boolean, openingText: string, barHp: number, layout: RouteLayout) {
-    super(stage, duo, openingText, barHp)
+  constructor(stage: number, duo: boolean, openingText: string, fullHp: number, layout: RouteLayout) {
+    super(stage, duo, openingText, fullHp)
     this.layout = layout
     this.platforms = toPlatforms(layout.terrain)
     this.barrels = layout.fuel.map(([x, y]) => ({ x, y, active: true }))

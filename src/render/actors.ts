@@ -1,7 +1,7 @@
 import { clamp01 } from '../game/constants'
 import { GuardKind } from '../game/units'
 import { drawFlash } from './effects'
-import { cut, picture, texture, type Pen } from './art'
+import { brighten, cut, picture, texture, type Pen } from './art'
 
 // 各兵种独立图集。裁切框、脚底锚点和枪口使用原图坐标，同一兵种可跨关卡复用。
 type Frame = [
@@ -213,15 +213,17 @@ function uniform(ctx: Pen, partner: boolean) {
       const red = r - Math.max(g, b)
       if (red <= 0) continue
       const weight = Math.min(1, Math.max(0, 2 - 5 * (g - b) / red))
-      d[i] = r + red * 0.25 * weight
-      d[i + 1] = g + red * 0.98 * weight
-      d[i + 2] = b * (1 - 0.55 * weight)
+      // 旧军布的赭黄，不用亮黄。
+      d[i] = r - red * 0.04 * weight
+      d[i + 1] = g + red * 0.63 * weight
+      d[i + 2] = b + red * 0.1 * weight
     } else {
       const tint = Math.min(g, b) - r
       if (tint <= 0) continue
-      d[i] = r * 0.75
-      d[i + 1] = g - tint * 0.25
-      d[i + 2] = b + tint * 1.9
+      // 褪色的钢蓝，只略微偏蓝。
+      d[i] = r + tint * 0.3
+      d[i + 1] = g - tint * 0.02
+      d[i + 2] = b + tint * 0.12
     }
   }
   ctx.putImageData(pixels, 0, 0)
@@ -291,18 +293,57 @@ export function bust(partner: boolean, size = 256) {
   return canvas
 }
 
-// 封面三倍放大站姿，按原图精度单独缓存。
+// 封面放大站姿，按原图精度单独缓存。
 const coverZoom = 3
+// 封面人物按背景的落日打光：背光的左侧偏冷偏暗，朝火光的右侧染暖色。不加轮廓光，否则像贴上去的。
+function dusk(c: Pen, width: number, height: number) {
+  c.globalCompositeOperation = 'source-atop'
+  const light = c.createLinearGradient(0, 0, width, 0)
+  light.addColorStop(0.1, '#06121a9c')
+  light.addColorStop(0.42, '#0a141852')
+  light.addColorStop(0.62, '#ff8a3614')
+  light.addColorStop(1, '#ff7a2852')
+  c.fillStyle = light
+  c.fillRect(0, 0, width, height)
+  const ground = c.createLinearGradient(0, height * 0.55, 0, height)
+  ground.addColorStop(0, '#05090b00')
+  ground.addColorStop(1, '#05090bc0')
+  c.fillStyle = ground
+  c.fillRect(0, 0, width, height)
+  c.globalCompositeOperation = 'source-over'
+}
 // 玩家贴图四周留白，容纳轮廓光。
 const glow = 4
 const sprites = new WeakMap<Frame, Map<string, HTMLCanvasElement>>()
-function sprite(actor: Actor, frame: Frame, zoom = 1, hit = false) {
+// 抓吊索的姿势取腾空正上射的那一帧，双手本就举在头顶，抠掉步枪即可。坐标为图集坐标，两名主角共用。
+const rifle = [
+  [888, 0], [940, 0], [940, 50], [927, 51], [923, 56], [919, 61], [919, 66], [924, 69], [924, 83], [922, 86], [922, 108], [915, 109],
+  [907, 112], [905, 120], [905, 128], [903, 137], [896, 148], [886, 149], [890, 141], [895, 125], [895, 117], [888, 106],
+] as const
+function unarmed(actor: Actor, [l, t, r, b]: Frame) {
+  const canvas = document.createElement('canvas')
+  canvas.width = r - l
+  canvas.height = b - t
+  const c = canvas.getContext('2d')!
+  cut(c, actor.image, l, t, r - l, b - t, 0, 0, r - l, b - t)
+  c.translate(-l, -t)
+  // 弹匣挡住的一小块前臂补上肤色。
+  c.globalCompositeOperation = 'source-atop'
+  c.fillStyle = '#b57c50'
+  c.fillRect(922, 89, 13, 17)
+  c.globalCompositeOperation = 'destination-out'
+  c.beginPath()
+  for (const [x, y] of rifle) c.lineTo(x, y)
+  c.fill()
+  return canvas
+}
+function sprite(actor: Actor, frame: Frame, zoom = 1, hit = false, cover = false, hang = false) {
   let variants = sprites.get(frame)
   if (!variants) {
     variants = new Map()
     sprites.set(frame, variants)
   }
-  const variant = zoom + (hit ? 'hit' : 'normal')
+  const variant = zoom + (hang ? 'hang' : cover ? 'cover' : hit ? 'hit' : 'normal')
   let image = variants.get(variant)
   if (!image) {
     const [l, t, r, b] = frame
@@ -313,18 +354,22 @@ function sprite(actor: Actor, frame: Frame, zoom = 1, hit = false) {
       height = (b - t) * s
     image = texture((width + margin * 2) * zoom, (height + margin * 2) * zoom, (ctx) => {
       ctx.scale(zoom, zoom)
-      if (player) {
+      if (player && !cover) {
         ctx.shadowColor = '#ffdd9c99'
         ctx.shadowBlur = 5
       }
       if (hit) ctx.filter = 'brightness(2.5)'
-      else if (player) ctx.filter = 'brightness(1.24) saturate(1.23)'
+      else if (player && !cover) ctx.filter = 'brightness(1.24) saturate(1.23)'
       // 城区背景偏暗，感染者稍微提亮。
       else if (crowd.includes(actor)) ctx.filter = 'brightness(1.3)'
-      cut(ctx, actor.image, l, t, r - l, b - t, margin, margin, width, height)
+      if (hang) ctx.drawImage(unarmed(actor, frame), margin, margin, width, height)
+      else cut(ctx, actor.image, l, t, r - l, b - t, margin, margin, width, height)
+      // 原色军服在丛林、钢厂和峡谷里都比背景暗，提亮后才分得清。换色的服装已经够亮。
+      if (!hit && uniforms[0].includes(actor)) brighten(ctx, 1.4)
     })
     if (actor.partner !== undefined) uniform(image.getContext('2d')!, actor.partner)
     if (actor.dye && !hit) actor.dye(image.getContext('2d')!)
+    if (cover) dusk(image.getContext('2d')!, (r - l) * actor.size + glow * 2, (b - t) * actor.size + glow * 2)
     variants.set(variant, image)
   }
   return image
@@ -342,7 +387,8 @@ export async function prepareActors() {
     // 每套图集之间让出主线程，避免加载时页面长时间无响应。
     await new Promise((done) => setTimeout(done))
   }
-  for (const body of [hero, partnerBody]) sprite(body, body.frames[0], coverZoom)
+  for (const body of [hero, partnerBody]) for (const cover of [true, false]) sprite(body, body.frames[0], coverZoom, false, cover)
+  for (const body of [heroAir, partnerAir]) sprite(body, body.frames[2], 1, false, false, true)
   for (const partner of [false, true]) portraitIcon(partner)
 }
 
@@ -355,6 +401,10 @@ export type Pose = {
   low?: boolean
   partner?: boolean
   hit?: boolean
+  // 首页封面专用的落日打光。
+  cover?: boolean
+  // 双手抓着吊索，不持枪。
+  hang?: boolean
   kick?: number
   // 感染者前扑前压低身体。
   coil?: boolean
@@ -368,6 +418,7 @@ function framing(angle: number, p: Pose): [Actor, number] {
   if (p.kind === GuardKind.kneel) return [p.aimDown ? kneelingLow : kneeling, 0]
   if (p.kind === GuardKind.infected)
     return [crowd[p.look ?? 0], p.air !== undefined ? 2 : p.coil ? 1 : p.step !== undefined ? 3 + (Math.floor(p.step * 0.65) % 6) : 0]
+  if (p.hang) return [p.partner ? partnerAir : heroAir, 2]
   let actor = p.kind === GuardKind.runner ? running : p.kind === GuardKind.patrol ? standing : p.partner ? partnerBody : hero
   let frame = p.low ? 1 : p.air !== undefined ? 2 : p.step !== undefined ? 3 + (Math.floor(p.step * 0.65) % 6) : 0
   if (p.kind && p.kick && p.air === undefined) frame = 1
@@ -478,7 +529,7 @@ export function soldier(c: Pen, x: number, y: number, dir: number, angle: number
   const breath = moving || p.air !== undefined || p.low ? 0 : Math.sin(p.time * 3) * 0.32
   c.translate(-(p.kick ?? 0) * 0.8, p.landing ? 0.6 : 0)
   const zoom = !p.kind && frame === 0 && Math.abs(c.getTransform().a) > 5 ? coverZoom : 1
-  const image = sprite(actor, actor.frames[frame], zoom, p.hit)
+  const image = sprite(actor, actor.frames[frame], zoom, p.hit, p.cover, p.hang)
   const margin = p.kind ? 0 : glow
   const width = (r - l) * s + margin * 2
   const height = (b - t) * s + margin * 2

@@ -37,6 +37,12 @@ export const movers = [
   { layer: 32, from: 120, to: 330 },
   { layer: 85, from: 355, to: 145 },
 ] as const
+// 崩裂岩台所在的层，避开休整台、补给、巡逻兵和往复平台。踩上后 crumbleTime 秒塌落，regrowTime 秒后恢复。
+export const crumbleLayers: readonly number[] = [22, 23, 44, 45, 52, 53, 54, 64, 65, 92, 93, 94, 108, 109]
+export const crumbleTime = 0.9
+export const regrowTime = 2.6
+// 崖鹰来袭的层，同一层写两次表示两侧同时来，不与落石同层。
+export const eagleGates = [13, 25, 38, 50, 58, 76, 86, 98, 98, 106]
 // 往返一趟的时间（秒）。两端减速，留出上下平台的时间。
 export const moverPeriod = 7.4
 const isMover = (i: number) => movers.some(m => m.layer === i)
@@ -75,7 +81,7 @@ export const turretPosts = [12, 27, 42, 57, 72, 82, 97, 107].map(opposite)
 export const patrolLayers = [6, 15, 20, 26, 35, 40, 46, 55, 63, 66, 75, 80, 88, 95, 103, 105, 113]
 export const patrols = patrolLayers.map(i => [ledges[i].x + ledges[i].w / 2, heightAt(i)] as const)
 // 增援从崖壁跃上附近的岩台，只选离崖壁够近的层。返回起跳方向，太远时为 0。
-export const leapDir = (i: number) => (isMover(i) ? 0 : centers[i] <= 150 ? 1 : centers[i] >= 300 ? -1 : 0)
+export const leapDir = (i: number) => (isMover(i) || crumbleLayers.includes(i) ? 0 : centers[i] <= 150 ? 1 : centers[i] >= 300 ? -1 : 0)
 // 增援出现的层数范围，以及两名之间的间隔（秒）。
 export const raids = { from: 8, until: last - 6, interval: 4.2, limit: 2 }
 export const rockGates = [
@@ -87,7 +93,8 @@ export const milestones = new Map([
   [3, '落石 · 石块抖动时让开或打碎'],
   [8, '增援来袭 · 留意两侧箭头'],
   [11, '固定炮台 · 红灯亮起后避开'],
-  [20, '下峡口 · 沿瀑布折返向上'],
+  [13, '崖鹰 · 收翅悬停后俯冲，横移躲开'],
+  [21, '岩台开裂 · 踩上就会塌，连续往上跳'],
   [31, '往复平台 · 跳上去，靠近对岸再起跳'],
   [40, '水雾带 · 注意连续落石'],
   [60, '半山哨卡 · 优先压制机枪'],

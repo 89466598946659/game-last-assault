@@ -29,15 +29,15 @@ const gold = playerShots(teamColors.partner.shot)
 // 战后演出盖住整个画面所需的时间，此后不再画战场。
 const revealFade = 0.34
 
-// 首页封面，只画人物。
+// 首页封面。人物小腿以下由底部的战线挡住。
 export function drawTitle(c: Pen, g: Run) {
   c.save()
   c.drawImage(cover, 0, 0, W, H)
-  c.scale(3, 3)
+  c.scale(3.7, 3.7)
   if (g.players.length === 2) {
-    soldier(c, 139, 78, 1, -0.28, { time: g.time + 1, partner: true })
-    soldier(c, 111, 78, -1, -0.1, { time: g.time })
-  } else soldier(c, 121, 78, 1, -0.15, { time: g.time })
+    soldier(c, 109, 60, 1, -0.28, { time: g.time + 1, partner: true, cover: true })
+    soldier(c, 88, 61.5, 1, -0.1, { time: g.time, cover: true })
+  } else soldier(c, 94, 60.5, 1, -0.15, { time: g.time, cover: true })
   c.restore()
 }
 

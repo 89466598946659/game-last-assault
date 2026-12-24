@@ -5,7 +5,7 @@ import { BRIDGE, STEEL, type Platform } from '../../game/layout'
 import type { Player } from '../../game/player'
 import { RouteRun } from '../../game/route'
 import type { Bullet } from '../../game/run'
-import { beastSpec, bossBarHp, bossGun, guard, type Guard } from '../../game/units'
+import { beastSpec, bossHp, bossGun, bossGunLife, guard, type Guard } from '../../game/units'
 import { openingNotice } from '../../story'
 import {
   blizzard,
@@ -76,8 +76,9 @@ export class TundraRun extends RouteRun {
   private finalStorm = false
 
   constructor(duo: boolean) {
-    super(5, duo, openingNotice(5), duo ? bossBarHp.mammoth.duo : bossBarHp.mammoth.solo, tundraLayout)
-    this.guns = [bossGun(), bossGun()]
+    super(5, duo, openingNotice(5), bossHp.mammoth[duo ? 'duo' : 'solo'], tundraLayout)
+    const life = bossGunLife.mammoth[duo ? 'duo' : 'solo']
+    this.guns = [bossGun(life), bossGun(life)]
     this.reinforcementLimit = 2
     for (const e of this.enemies) e.look = 1
   }

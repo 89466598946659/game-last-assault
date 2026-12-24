@@ -99,12 +99,13 @@ export class Assault extends Phaser.Scene {
     window.addEventListener('keydown', event => {
       unlock()
       if (this.mode !== Mode.title || event.repeat) return
-      const solo: string[] = [Key.left2, 'Digit1']
-      const duo: string[] = [Key.right2, 'Digit2']
+      // 战线横排，左右选关；上下切换人数。
+      const solo: string[] = [Key.up2, 'Digit1']
+      const duo: string[] = [Key.down2, 'Digit2']
       if (solo.includes(event.code)) choose(false)
       if (duo.includes(event.code)) choose(true)
-      if (event.code === Key.up2) pick(this.picked - 1)
-      if (event.code === Key.down2) pick(this.picked + 1)
+      if (event.code === Key.left2) pick(this.picked - 1)
+      if (event.code === Key.right2) pick(this.picked + 1)
     })
     bind(
       code => this.command(code),
@@ -187,6 +188,7 @@ export class Assault extends Phaser.Scene {
     this.mode = Mode.title
     this.frozen = false
     openTitle()
+    showLevel(this.picked)
     closeBriefing()
     closeCodex()
     this.select(this.duo)

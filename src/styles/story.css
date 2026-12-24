@@ -21,9 +21,8 @@
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, #040a0deb, var(--scrim) 34%, #040a0d1a 62%),
-    linear-gradient(0deg, #040a0df7, var(--scrim-heavy) 34%, transparent 62%),
-    linear-gradient(180deg, var(--scrim-light), transparent 20%);
+    linear-gradient(90deg, #040a0dd9, #040a0d80 30%, transparent 56%),
+    linear-gradient(0deg, var(--night) 24%, #040a0dd9 40%, transparent 66%);
 }
 @keyframes drift {
   from {
@@ -33,68 +32,52 @@
 #story .chapter {
   position: absolute;
   left: 6cqw;
-  top: 4.4cqw;
+  top: 4cqw;
   width: 46cqw;
 }
 #story .tag span {
-  color: var(--muted);
-  letter-spacing: 0.2cqw;
+  color: var(--ink);
 }
 #story h2,
 #codex h2 {
-  margin: 0.8cqw 0 0.2cqw;
+  margin: 0.5cqw 0 0.3cqw -0.35cqw;
   white-space: nowrap;
-  font: 900 5.4cqw/1.1 var(--text);
-  letter-spacing: 0.3cqw;
+  font: 900 6cqw/1.15 var(--text);
+  letter-spacing: 0.15cqw;
   transform-origin: left bottom;
   transform: skewX(-7deg);
-  background: var(--wear), var(--title-metal);
+  background: var(--wear), var(--bone);
   background-blend-mode: multiply;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0.15cqw #897456) drop-shadow(0 0.3cqw 0.3cqw #000);
+  filter: drop-shadow(0 0.25cqw 0.6cqw #000c);
 }
 #story .en {
   font: 700 max(1.7cqw, 11px) / 1.3 var(--digits);
   letter-spacing: 0.7cqw;
   color: var(--amber);
-  text-shadow: 0 0.15cqw 0.4cqw #000;
-}
-.mission {
-  margin: 1.6cqw 0 0;
-  padding: 0.45cqw 1.1cqw;
-  display: grid;
-  gap: 0.5cqw;
-  border-left: 0.24cqw solid var(--amber);
-  background: var(--brief-fade);
-  font-size: max(1.25cqw, 11px);
-}
-.mission div {
-  display: flex;
-  gap: 1.2cqw;
-}
-.mission dt {
-  flex: none;
-  color: var(--muted);
-  letter-spacing: 0.2cqw;
-}
-.mission dt::after {
-  content: ' /';
-  color: var(--dim);
-}
-.mission dd {
-  margin: 0;
   text-shadow: var(--text-shadow);
+}
+#story .chapter p {
+  margin: 0.5cqw 0 0;
+  font-size: max(1.45cqw, 11px);
+  font-weight: 500;
+  line-height: 1.45;
+  text-shadow: var(--text-shadow);
+}
+#story .chapter #story-area {
+  margin-top: 1.5cqw;
+  color: var(--muted);
 }
 
 /* 小队状态：命数与分数。 */
 #story-roster {
   position: absolute;
-  top: 7.4cqw;
+  top: 6.6cqw;
   right: 2cqw;
   display: grid;
-  gap: 0.7cqw;
+  gap: 0.5cqw;
 }
 .pilot {
   display: grid;
@@ -103,16 +86,16 @@
   gap: 1cqw;
   min-width: 17cqw;
   padding: 0.55cqw 1.1cqw 0.55cqw 0.55cqw;
-  background: var(--plate);
-  background-blend-mode: soft-light, normal;
-  border: 1px solid var(--edge);
+  background: var(--glass);
+  border: 1px solid #f1ead833;
   border-left: 0.25cqw solid var(--who);
   border-radius: 0.3cqw;
-  box-shadow: var(--bevel), var(--depth);
 }
 .pilot .avatar {
   width: 4.6cqw;
   min-width: 34px;
+  border: 0;
+  box-shadow: none;
 }
 .pilot dl {
   margin: 0;
@@ -156,15 +139,14 @@
   position: absolute;
   left: 6cqw;
   right: 6cqw;
-  bottom: 8.4cqw;
+  bottom: 8.3cqw;
   display: flex;
   flex-direction: column;
-  gap: 0.7cqw;
+  gap: 1cqw;
 }
 #story-log {
   display: grid;
   gap: 0.35cqw;
-  padding-left: 1cqw;
 }
 #story-log p {
   margin: 0;
@@ -188,29 +170,47 @@
   color: var(--who);
   font-weight: 700;
 }
+/* 当前台词直接落在压暗的画面底部，顶边细线是本段剧情的进度。 */
 #story-line {
   position: relative;
   display: grid;
   grid-template-columns: auto 1fr;
   grid-template-rows: 1fr auto;
-  column-gap: 1.8cqw;
-  min-height: 12.6cqw;
-  padding: 1.3cqw 2cqw 1cqw 1.3cqw;
+  column-gap: 2.6cqw;
+  min-height: 14cqw;
+  padding: 1.4cqw 0 0;
   cursor: pointer;
   text-align: left;
-  background:
-    repeating-linear-gradient(125deg, var(--amber) 0 0.6cqw, var(--hazard-dark) 0.6cqw 1.2cqw) top right / 16% 0.45cqw no-repeat,
-    var(--wear), linear-gradient(160deg, #343d36f2, #161f1cf2 52%, #0f1513f5);
-  background-blend-mode: normal, soft-light, normal;
-  border: 0.15cqw solid var(--edge-panel);
-  border-top-color: var(--who);
-  box-shadow: var(--bevel), var(--depth), 0 1.5cqw 3cqw #0009;
 }
+#story-line::before,
+#story-line::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: #f1ead83d;
+}
+#story-line::after {
+  height: 0.2cqw;
+  background: var(--amber);
+  transform: scaleX(var(--progress, 0));
+  transform-origin: left;
+  transition: transform 0.35s var(--ease-out);
+}
+/* 头像与首页战线同一倾角，画面本身保持端正。 */
 #story-line .avatar {
   grid-row: span 2;
   align-self: start;
-  width: 9.4cqw;
+  width: 12.4cqw;
   min-width: 56px;
+  margin-left: 0.8cqw;
+  border: 0;
+  border-bottom: 0.25cqw solid var(--who);
+  box-shadow: none;
+  transform: skewX(-7deg);
+}
+#story-line .avatar > * {
+  transform: skewX(7deg) scale(1.13);
 }
 #story-line .words {
   min-width: 0;
@@ -219,7 +219,7 @@
   display: flex;
   align-items: baseline;
   gap: 0.9cqw;
-  font-size: max(1.55cqw, 13px);
+  font-size: max(1.7cqw, 13px);
   font-weight: 800;
   letter-spacing: 0.15cqw;
   color: var(--who);
@@ -240,7 +240,8 @@
 #story-text {
   margin: 0.6cqw 0 0;
   min-height: 3.3em;
-  font-size: max(1.75cqw, 13px);
+  max-width: 84cqw;
+  font-size: max(1.9cqw, 13px);
   line-height: 1.65;
   font-weight: 500;
   letter-spacing: 0.05cqw;
@@ -271,11 +272,12 @@
 }
 #story-line .meta {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
+  gap: 1.2cqw;
   align-items: center;
-  font: 700 max(1cqw, 10px) var(--digits);
+  font: 700 max(1.1cqw, 10px) var(--digits);
   letter-spacing: 0.15cqw;
-  color: var(--dim);
+  color: var(--muted);
 }
 #story-line .next {
   width: 0;
@@ -317,7 +319,7 @@
   text-shadow: var(--text-shadow);
 }
 #story-go {
-  flex: 0 0 30cqw;
+  flex: 0 0 25cqw;
   padding-top: 0.95cqw;
   padding-bottom: 0.95cqw;
 }
@@ -329,8 +331,8 @@
 }
 @keyframes beckon {
   50% {
-    filter: brightness(1.18);
-    box-shadow: var(--bevel), 0 0.42cqw var(--edge), 0 0.57cqw #231306, 0 0 2.4cqw #ffae2299;
+    filter: brightness(1.08);
+    box-shadow: inset 0 0.1cqw #fff8dcb3, 0 0.3cqw 3.4cqw #ff9a26a6;
   }
 }
 @keyframes nudge {

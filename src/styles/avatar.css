@@ -10,20 +10,10 @@
   box-shadow: inset 0 0 1.2cqw #000c, 0 0.2cqw 0.5cqw #000a;
 }
 .avatar canvas,
-.avatar img,
-.avatar svg {
+.avatar img {
   display: block;
   width: 100%;
   height: 100%;
-}
-.avatar svg {
-  fill: color-mix(in srgb, var(--who) 26%, #1b2420);
-}
-.avatar .line {
-  fill: none;
-  stroke: var(--who);
-  stroke-width: 2.2;
-  stroke-linecap: round;
 }
 /* 说话人配色：剧情页、通讯记录和图谱共用。 */
 .hero,

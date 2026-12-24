@@ -21,12 +21,16 @@ const fleshwall = picture(new URL('../../../assets/scenery/fleshwall.webp', impo
 const corridor = picture(new URL('../../../assets/scenery/lab.webp', import.meta.url), 1983)
 const cells = picture(new URL('../../../assets/actors/cells.webp', import.meta.url), 1536)
 const organs = picture(new URL('../../../assets/actors/eve.webp', import.meta.url), 1536)
+const fluids = picture(new URL('../../../assets/scenery/fluids.webp', import.meta.url), 1536)
+const membranes = picture(new URL('../../../assets/scenery/membranes.webp', import.meta.url), 1536)
+// 吊索与第三关战后的低温罐同在一张图。
+const salvage = picture(new URL('../../../assets/scenery/salvage.webp', import.meta.url), 1536)
 const visage = picture(new URL('../../../assets/actors/eve-face.webp', import.meta.url), 1024)
 
 type Crop = readonly [x: number, y: number, w: number, h: number, width: number]
 // 原图裁切框和显示宽度。
 const parts = {
-  drum: [32, 428, 452, 188, 72], pad: [532, 424, 328, 160, 62], bones: [916, 352, 296, 260, 46],
+  drum: [32, 428, 452, 188, 72], bones: [916, 352, 296, 260, 46],
   rubble: [1280, 404, 180, 164, 28], shelf: [32, 776, 560, 96, 112], film: [636, 728, 596, 164, 250], tuft: [1304, 684, 148, 272, 18],
 } as const satisfies Record<string, Crop>
 const beasts = {
@@ -38,7 +42,13 @@ const pieces = {
   gum: [16, 412, 1504, 192, 408], fang: [24, 632, 184, 364, 21], tusk: [264, 632, 156, 356, 18],
   spur: [456, 688, 748, 232, 134], node: [1248, 680, 264, 248, 17],
 } as const satisfies Record<string, Crop>
-type Name = keyof typeof parts | keyof typeof beasts | keyof typeof pieces
+// 弹肌、血细胞和血块。
+const tissues = {
+  pad: [148, 92, 1244, 524, 96], cell0: [28, 724, 224, 212, 11], cell1: [296, 724, 184, 196, 9], cell2: [564, 724, 84, 204, 4.5],
+  cell3: [724, 744, 224, 164, 11], clot0: [996, 716, 224, 212, 13], clot1: [1260, 728, 248, 208, 14],
+} as const satisfies Record<string, Crop>
+const lines = { rope: [1292, 20, 28, 420, 2], sling: [1224, 440, 172, 536, 13] } as const satisfies Record<string, Crop>
+type Name = keyof typeof parts | keyof typeof beasts | keyof typeof pieces | keyof typeof tissues | keyof typeof lines
 const tiles = {} as Record<Name, { image: HTMLCanvasElement; hit: HTMLCanvasElement; w: number; h: number }>
 
 let backdrop: HTMLCanvasElement
@@ -47,6 +57,9 @@ let throat: HTMLCanvasElement
 let soil: HTMLCanvasElement
 let depths: HTMLCanvasElement
 let steel: HTMLCanvasElement
+let acid: HTMLCanvasElement
+let surge: HTMLCanvasElement
+let haze: HTMLCanvasElement
 let door: HTMLCanvasElement
 let wall: HTMLCanvasElement
 let face: HTMLCanvasElement
@@ -55,6 +68,10 @@ const throatHeight = 690
 const soilWidth = 330
 const soilHeight = 40
 const steelWidth = 420
+const acidWidth = 220
+const acidHeight = 62
+const surgeWidth = 330
+const surgeHeight = 106
 const doorWidth = 40
 const doorHeight = 250
 const wallWidth = 94
@@ -62,7 +79,7 @@ const wallHeight = 284
 const faceSize = 224
 
 export async function prepareCore() {
-  await Promise.all([chamber, gullet, tissue, fleshwall, corridor, cells, organs, visage].map(image => image.decode()))
+  await Promise.all([chamber, gullet, tissue, fleshwall, corridor, cells, organs, visage, fluids, membranes, salvage].map(image => image.decode()))
   const load = (sheet: HTMLImageElement, list: Record<string, Crop>) => {
     for (const [name, [x, y, w, h, width]] of Object.entries(list)) {
       const height = (width * h) / w
@@ -78,6 +95,26 @@ export async function prepareCore() {
   load(tissue, parts)
   load(cells, beasts)
   load(organs, pieces)
+  load(membranes, tissues)
+  load(salvage, lines)
+  acid = seamless(acidWidth, acidHeight, 24, c => {
+    c.imageSmoothingQuality = 'high'
+    cut(c, fluids, 0, 76, 1536, 396, 0, 0, acidWidth + 24, acidHeight)
+  })
+  surge = seamless(surgeWidth, surgeHeight, 30, c => {
+    c.imageSmoothingQuality = 'high'
+    cut(c, fluids, 0, 536, 1536, 462, 0, 0, surgeWidth + 30, surgeHeight)
+  })
+  // 血管段的暗红雾气，四周全部渐隐。
+  haze = texture(80, 50, c => {
+    c.scale(40, 25)
+    const soft = c.createRadialGradient(1, 1, 0, 1, 1, 1)
+    soft.addColorStop(0, '#8a1622a0')
+    soft.addColorStop(0.5, '#6a101c70')
+    soft.addColorStop(1, '#4a0a1400')
+    c.fillStyle = soft
+    c.fillRect(0, 0, 2, 2)
+  })
   backdrop = seamless(backWidth, H, 34, c => {
     c.imageSmoothingQuality = 'high'
     cut(c, chamber, 0, 0, 1983, 793, 0, 0, backWidth + 34, H)
@@ -209,30 +246,23 @@ export function coreBackground(c: Pen, g: CoreRun) {
     c.restore()
   }
 }
-// 血管段的管壁和随心跳涌动的血细胞。
+// 血管段：暗红雾气里随心跳涌动的血细胞，远处的小而暗，近处的大。
+const drops = ['cell0', 'cell1', 'cell3', 'cell2', 'cell1', 'cell0', 'cell3', 'clot0', 'cell2', 'cell0', 'cell3', 'cell1', 'clot1'] as const
 function drawFlow(c: Pen, g: CoreRun, [x, w, dir]: (typeof flows)[number]) {
-  if (x > g.cam + W || x + w < g.cam) return
+  if (x > g.cam + W + 30 || x + w < g.cam - 30) return
   const { since, count, tension } = g.pulse
   const travel = dir * 78 * (count + smooth(clamp01(since / flowTime)))
   const rush = 1 - clamp01(since / flowTime)
   c.save()
-  c.beginPath()
-  c.rect(x, 34, w, groundY - 34)
-  c.clip()
-  const tube = c.createLinearGradient(x, 0, x + w, 0)
-  tube.addColorStop(0, '#7a101c00')
-  tube.addColorStop(0.12, '#7a101c55')
-  tube.addColorStop(0.88, '#7a101c55')
-  tube.addColorStop(1, '#7a101c00')
-  c.fillStyle = tube
-  c.fillRect(x, 34, w, groundY - 34)
-  for (let i = 0; i < 46; i++) {
-    const at = (((i * 61.8 + travel * (0.8 + (i % 4) * 0.12)) % w) + w) % w
-    const y = 48 + ((i * 37.7) % (groundY - 62)) + Math.sin(g.time * 1.4 + i) * 3
-    const size = 2.2 + (i % 3) * 0.9
-    c.globalAlpha = Math.min(1, Math.min(at, w - at) / 34) * (0.42 + 0.28 * rush + 0.2 * tension)
-    oval(c, x + at, y, size * (1 + rush * 1.1), size * 0.72, '#8d1c28')
-    oval(c, x + at, y, size * 0.55 * (1 + rush), size * 0.3, '#4c0a14')
+  c.globalAlpha = 0.75 + 0.25 * Math.max(rush, tension)
+  c.drawImage(haze, x - 30, 6, w + 60, groundY + 4)
+  for (let i = 0; i < 44; i++) {
+    const near = (i % 5) / 4
+    const at = (((i * 61.8 + travel * (0.7 + near * 0.6)) % w) + w) % w
+    const y = 46 + ((i * 37.7) % (groundY - 64)) + Math.sin(g.time * 1.4 + i) * 3
+    const size = 0.45 + near * 0.55
+    c.globalAlpha = Math.min(1, Math.min(at, w - at) / 40) * (0.4 + 0.35 * near + 0.2 * rush)
+    centered(c, drops[i % drops.length], x + at, y, { angle: i * 1.3 + dir * (at * 0.02 + g.time * 0.3), sx: size, sy: size })
   }
   c.restore()
 }
@@ -274,7 +304,7 @@ function drawShaft(c: Pen, g: CoreRun) {
 export function corePlatform(c: Pen, p: Platform, g: Pick<CoreRun, 'cam' | 'springs' | 'swells' | 'pulse'>) {
   if (p.w === valveWidth) return
   if (g.springs.includes(p)) {
-    drawSpring(c, p.x + p.w / 2, p.y, g.pulse)
+    drawSpring(c, p, g.pulse, p.y > groundY - 20 && p.y < groundY)
     return
   }
   const swell = g.swells.find(s => s.deck === p)
@@ -331,11 +361,24 @@ export function corePlatform(c: Pen, p: Platform, g: Pick<CoreRun, 'cam' | 'spri
     c.fillRect(Math.min(from, to), p.y, 9, H)
   }
 }
-export function drawSpring(c: Pen, x: number, top: number, pulse: Pulse) {
-  const { image, w, h } = tiles.pad
-  const stretch = 1 + springStretch(pulse) * 0.7
-  heatGlow(c, x, top + 8, 26, 0, false, 0.35 + 0.65 * Math.max(pulse.tension, pulse.glow))
-  c.drawImage(image, x - w / 2, top - 3 - (stretch - 1) * h * 0.6, w, h * stretch)
+// 弹肌：绷在骨爪之间的肌膜，蓄力时下沉，弹射时向上鼓起。rooted 为长在地面上的，下方的肌束埋在地里。
+export function drawSpring(c: Pen, { x, y, w }: Pick<Platform, 'x' | 'y' | 'w'>, pulse: Pulse, rooted: boolean) {
+  const { image, w: iw, h: ih } = tiles.pad
+  const width = w * 1.3
+  const height = (width * ih) / iw
+  const middle = x + w / 2
+  const stretch = 1 + springStretch(pulse) * 0.55
+  // 脚踩在膜面中线，约为图高的两成处。
+  const top = y - height * 0.2 * stretch - Math.max(0, stretch - 1) * 6
+  c.save()
+  if (rooted) {
+    c.beginPath()
+    c.rect(middle - width, y - 60, width * 2, groundY + 3 - y + 60)
+    c.clip()
+  }
+  c.drawImage(image, middle - width / 2, top, width, height * stretch)
+  heatGlow(c, middle, y + 1, width * 0.3, 0, false, 0.15 + 0.6 * Math.max(pulse.tension, pulse.glow))
+  c.restore()
 }
 
 // ───── 机关 ─────
@@ -435,15 +478,20 @@ function drawExit(c: Pen, g: CoreRun) {
     c.fill()
   }
   c.restore()
-  const sway = g.finale ? 0 : Math.sin(g.time * 1.6) * 3
-  const end = ropeEnd - g.lift + (g.finale ? 62 : 0)
-  c.strokeStyle = '#d9c69a'
-  c.lineWidth = 1.1
-  c.beginPath()
-  c.moveTo(ropeX, y - 20)
-  c.quadraticCurveTo(ropeX + sway, (y + end) / 2, ropeX + sway * 0.6, end)
-  c.stroke()
-  if (!g.finale) oval(c, ropeX + sway * 0.6, end, 2.2, 2.2, '#ffce6a')
+  const sway = g.finale ? 0 : Math.sin(g.time * 1.6) * 0.014
+  const end = ropeEnd - g.lift
+  // 整条吊索绕机腹轻摆，救援环挂在末端。
+  const { rope, sling } = tiles
+  c.save()
+  c.translate(ropeX, y - 20)
+  c.rotate(sway)
+  const long = end - y + 20 - sling.h * 0.55
+  for (let at = 0; at < long; at += rope.h) {
+    const piece = Math.min(rope.h, long - at + 0.5)
+    c.drawImage(rope.image, 0, 0, rope.image.width, piece * scale, -rope.w / 2, at, rope.w, piece)
+  }
+  c.drawImage(sling.image, -sling.w / 2, long - 1, sling.w, sling.h)
+  c.restore()
   drawTransport(c, ropeX, y, g.time + g.finale)
 }
 
@@ -608,40 +656,34 @@ function drawNerves(c: Pen, { cage, pulse, time }: CageView) {
 }
 
 // ───── 前景 ─────
+// 消化液：浮沫和残膜在液面缓慢漂移，前后两层错开，液面不会呆板地平移。
 function drawAcid(c: Pen, x: number, w: number, time: number) {
-  const y = groundY + 18
-  c.save()
-  c.beginPath()
-  c.rect(x, y - 6, w, H - y + 6)
-  c.clip()
-  c.beginPath()
-  c.moveTo(x, H)
-  for (let i = 0; i <= w; i += 4) c.lineTo(x + i, y + Math.sin((x + i) * 0.13 + time * 2) * 1 + Math.sin((x + i) * 0.31 - time * 3) * 0.5)
-  c.lineTo(x + w, H)
-  c.closePath()
-  const body = c.createLinearGradient(0, y, 0, H)
-  body.addColorStop(0, '#e09a34e0')
-  body.addColorStop(0.15, '#8d4a16ec')
-  body.addColorStop(1, '#2a0d08')
-  c.fillStyle = body
-  c.fill()
-  // 液面的亮边。
-  c.clip()
-  c.strokeStyle = '#ffdc8ac0'
-  c.lineWidth = 1.4
-  c.beginPath()
-  for (let i = -4; i <= w + 4; i += 4) c.lineTo(x + i, y + Math.sin((x + i) * 0.13 + time * 2) * 1 + Math.sin((x + i) * 0.31 - time * 3) * 0.5)
-  c.stroke()
-  for (let i = 0; i < w / 12; i++) {
-    const t = (time * (0.3 + (i % 4) * 0.08) + i * 0.37) % 1
-    c.globalAlpha = Math.sin(Math.PI * t) * 0.8
-    c.strokeStyle = '#ffe9b0'
-    c.lineWidth = 0.4
-    c.beginPath()
-    c.arc(x + ((i * 47) % w), y + 22 * (1 - t) + 2, 0.8 + (i % 3) * 0.5, 0, Math.PI * 2)
-    c.stroke()
+  const y = groundY + 11
+  const layer = (drift: number, dy: number) => {
+    c.save()
+    c.translate(-drift, dy)
+    pave(c, acid, x + drift, y, w, x + drift, x + w + drift)
+    c.restore()
   }
+  layer(-time * 4 - 90, Math.sin(time * 1.1 + 2) * 0.8 - 1.6)
+  c.save()
+  c.globalAlpha = 0.72
+  layer(time * 6, Math.sin(time * 1.5) * 1)
   c.restore()
+  const deep = c.createLinearGradient(0, y + 8, 0, H)
+  deep.addColorStop(0, '#12050400')
+  deep.addColorStop(1, '#120504d8')
+  c.fillStyle = deep
+  c.fillRect(x, y + 8, w, H - y - 8)
+  // 液面映出的暖光，两端压暗，接进坑壁。
+  for (let i = 0; i < 3; i++) heatGlow(c, x + w * (0.2 + i * 0.3), y + 9, Math.min(30, w * 0.24), time + i, false, 0.22 + 0.1 * Math.sin(time * 1.3 + i * 2))
+  for (const [from, to] of [[x, x + 14], [x + w, x + w - 14]]) {
+    const shade = c.createLinearGradient(from, 0, to, 0)
+    shade.addColorStop(0, '#0a0306d0')
+    shade.addColorStop(1, '#0a030600')
+    c.fillStyle = shade
+    c.fillRect(Math.min(from, to), y + 4, 14, H - y)
+  }
 }
 export function coreForeground(c: Pen, g: CoreRun) {
   if (g.leg === 'route') {
@@ -652,34 +694,46 @@ export function coreForeground(c: Pen, g: CoreRun) {
   drawCollapse(c, g)
   if (!g.finale) drawCountdown(c, g)
 }
-// 坍塌线：翻涌的碎肉和尘雾从下方追上来。
+// 坍塌线：崩落的血肉整片向上翻涌，前后两层错开起伏。
 function drawCollapse(c: Pen, g: CoreRun) {
   const y = g.collapseY
   const bottom = g.camY + H
-  if (y > bottom + 40) return
+  if (y > bottom + 50) return
   c.save()
-  const glow = c.createLinearGradient(0, y - 46, 0, y + 10)
+  const glow = c.createLinearGradient(0, y - 70, 0, y + 10)
   glow.addColorStop(0, '#ff6a2000')
-  glow.addColorStop(1, '#ff6a2048')
+  glow.addColorStop(1, '#ff6a2050')
   c.globalCompositeOperation = 'lighter'
   c.fillStyle = glow
-  c.fillRect(cageX, y - 46, W, 56)
+  c.fillRect(cageX, y - 70, W, 80)
   c.globalCompositeOperation = 'source-over'
-  const body = c.createLinearGradient(0, y - 4, 0, y + 60)
-  body.addColorStop(0, '#5a1420f0')
-  body.addColorStop(0.3, '#2a0810fa')
-  body.addColorStop(1, '#0a0206')
-  c.fillStyle = body
-  c.beginPath()
-  c.moveTo(cageX, bottom + 40)
-  for (let i = 0; i <= W; i += 8) c.lineTo(cageX + i, y + Math.sin(i * 0.05 + g.time * 5) * 4 + Math.sin(i * 0.17 - g.time * 7) * 3)
-  c.lineTo(cageX + W, bottom + 40)
-  c.fill()
-  for (let i = 0; i < 17; i++) {
-    const bob = Math.sin(g.time * (3 + (i % 4)) + i * 1.7) * 7
-    centered(c, 'rubble', cageX + i * 30 + 4, y + 5 + bob, { angle: g.time * (i % 2 ? 1.3 : -1.1) + i, sx: 1.1, sy: 1.1 })
+  const layer = (drift: number, top: number, tall: number) => {
+    const left = cageX - 12
+    for (let at = left - ((((drift % surgeWidth) + surgeWidth) % surgeWidth)); at < cageX + W + 12; at += surgeWidth)
+      c.drawImage(surge, at, top, surgeWidth, surgeHeight * tall)
   }
-  for (let i = 0; i < 5; i++) plume(c, cageX + 40 + i * 100, y + 4, g.time + i * 0.4, 26)
+  const heave = Math.sin(g.time * 3.1)
+  layer(-g.time * 9 - 140, y - 44 + heave * 5, 1.2)
+  const murk = c.createLinearGradient(0, y - 34, 0, y + 26)
+  murk.addColorStop(0, '#12040800')
+  murk.addColorStop(1, '#120408b0')
+  c.fillStyle = murk
+  c.fillRect(cageX - 12, y - 34, W + 24, 100)
+  for (let i = 0; i < 4; i++) plume(c, cageX + 60 + i * 125, y - 4, g.time + i * 0.4, 28)
+  layer(g.time * 13, y - 30 - heave * 4 + Math.sin(g.time * 23) * 0.8, 1)
+  // 甩起的碎肉大小、间距都不同。
+  for (let i = 0; i < 6; i++) {
+    const t = (g.time * (0.7 + (i % 3) * 0.16) + i * 0.37) % 1
+    const turn = Math.floor(g.time * (0.7 + (i % 3) * 0.16) + i * 0.37)
+    const size = 0.5 + ((i * 7 + turn * 3) % 5) * 0.14
+    centered(c, i % 3 ? 'rubble' : 'clot1', cageX + ((i * 97 + turn * 61) % W), y + 8 - Math.sin(Math.PI * t) * (24 + ((i * 11) % 20)), { angle: g.time * (i % 2 ? 2.3 : -1.7) + i, sx: size, sy: size })
+  }
+  const deep = c.createLinearGradient(0, y + 20, 0, y + 74)
+  deep.addColorStop(0, '#0a020600')
+  deep.addColorStop(1, '#0a0206')
+  c.fillStyle = deep
+  c.fillRect(cageX - 12, y + 20, W + 24, 54)
+  if (bottom > y + 73) box(c, cageX - 12, y + 73, W + 24, bottom - y - 60, '#0a0206')
   c.restore()
 }
 function drawCountdown(c: Pen, g: CoreRun) {

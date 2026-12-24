@@ -1,5 +1,5 @@
 /* 设计变量：颜色、材质、阴影和字体只在这里定义，其他样式文件引用变量。
-   写实军事风界面：深色金属铭牌、细线描边、琥珀信号色。
+   写实军事风界面：深夜底色、细线描边、骨白标题、琥珀信号色。
    画布每帧重绘，覆盖层只用静态渐变，不用 backdrop-filter 和大面积模糊，避免拖慢合成。 */
 :root {
   /* 文字 */
@@ -11,19 +11,17 @@
 
   /* 信号色。--accent 随面板状态切换。 */
   --amber: #ffb335;
-  --gold: #ffae22;
   --danger: #e5533b;
   --accent: var(--amber);
 
   /* 队伍色，与 render/theme.ts 的 teamColors 保持一致。 */
-  --hero: #62caff;
-  --partner: #ffe465;
+  --hero: #86bfdc;
+  --partner: #e3c66c;
 
   /* 底色。scrim 为叠在画面上的压暗层，由深到浅。 */
   --night: #040a0d;
   --screen: #05090b;
   --well: #050a08aa;
-  --hazard-dark: #151915;
   --scrim-heavy: #040a0dcc;
   --scrim: #040a0d99;
   --scrim-light: #040a0d80;
@@ -32,22 +30,20 @@
   /* 描边 */
   --line: rgba(241, 234, 216, 0.16);
   --edge: #73796b;
-  --edge-panel: #71786b;
   --edge-soft: #f1ead84d;
   --edge-hover: #f1ead866;
 
   /* 材质 */
   --wear: url('../../assets/scenery/grain.svg');
-  --plate: var(--wear), linear-gradient(175deg, #485149, #2a322e 47%, #202723 50%, #161c19);
+  /* 叠在画面上的平面：次按钮、设置按钮和小队状态共用。 */
+  --glass: #060c0e94;
   --brass: linear-gradient(170deg, #876332, #4e391b 55%, #2f230f);
-  --title-metal: linear-gradient(#fffef2 10%, #f6edd6 50%, #c6bba1 85%, #a4865c);
-  --brief-fade: linear-gradient(90deg, #565b474d, transparent);
-  --display: #2c3832, #0a0f0d 75%;
+  --bone: linear-gradient(#f6f0df, #d8cdb2);
+  --display: #364852, #0b1114 78%;
 
   /* 阴影 */
   --bevel: inset 0 0.14cqw #ffffff40, inset 0 -0.16cqw #0007,
     inset 0.15cqw 0 #ffffff14, inset -0.15cqw 0 #0004;
-  --depth: 0 0.35cqw #0a0e0c, 0 0.45cqw #000, 0 0.7cqw 0.8cqw #000b;
   --text-shadow: 0 0.1cqw 0.3cqw #000;
 
   /* 字体与动效 */

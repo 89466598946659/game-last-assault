@@ -11,8 +11,8 @@ export const ink = '#f1ead8',
   textShadow = '#000c'
 
 export const teamColors = {
-  hero: { label: '#62caff', shot: '#159aff', flash: '#d8f1ff' },
-  partner: { label: '#ffe465', shot: '#ffda08', flash: '#fffbd2' },
+  hero: { label: '#86bfdc', shot: '#159aff', flash: '#d8f1ff' },
+  partner: { label: '#e3c66c', shot: '#ffda08', flash: '#fffbd2' },
   enemy: { label: '#ff5649', shot: '#ff242c', flash: '#ffded5' },
 }
 export type Team = keyof typeof teamColors

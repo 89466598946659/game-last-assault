@@ -1,14 +1,14 @@
 import { H, W, groundY } from '../../game/constants'
 import { fortSink } from '../../game/geometry'
 import { BRIDGE, SOLID, type Platform } from '../../game/layout'
-import { bossGunSpec, giantArmLife, spitterSpec } from '../../game/units'
-import { box, cliffs, cut, dangerZone, deepen, dusk, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import { spitterSpec } from '../../game/units'
+import { box, cliffs, cut, deepen, dusk, fallShadow, oval, pave, picture, poseSheet, seamless, struck, texture, tint, type Pen } from '../../render/art'
 import { drawWater, ember } from '../../render/effects'
 import { drawIncoming } from '../../render/hud'
 import { ashes, grain, heatGlow, puff, rubbleChips, slime } from '../../render/grains'
 import { drawBridge, drawPlatform } from '../../render/props'
 import { drawGunDamage, drawSites, plume, type Site } from '../../render/sites'
-import { colossusPose, coreSize, moves, type ColossusPose } from './colossus'
+import { colossusPose, coreSize, moves, spineBend, type ColossusPose } from './colossus'
 import { floods, slabWarning, slabWidth } from './layout'
 import { slabY, type CityRun } from './run'
 
@@ -16,6 +16,7 @@ const skyline = picture(new URL('../../../assets/scenery/city.webp', import.meta
 const street = picture(new URL('../../../assets/scenery/street.webp', import.meta.url), 1254)
 const road = picture(new URL('../../../assets/scenery/road.webp', import.meta.url), 1536)
 const mutants = picture(new URL('../../../assets/actors/mutants.webp', import.meta.url), 1536)
+const lurker = picture(new URL('../../../assets/actors/climber.webp', import.meta.url), 1536)
 const giant = picture(new URL('../../../assets/actors/colossus.webp', import.meta.url), 1536)
 
 // 街道摆件：原图裁切框和显示宽度。楼房按暗色预绘，退到人物后面。
@@ -86,6 +87,7 @@ let ground: HTMLCanvasElement
 let struckCar: HTMLCanvasElement
 export async function prepareCity() {
   await Promise.all([skyline, street, road, mutants, giant].map(image => image.decode()))
+  climber = await poseSheet(lurker, poses, 0.092)
   for (const name of Object.keys(props) as Prop[]) {
     const [x, y, w, h, width, light] = props[name]
     tiles[name] = texture(width, heightOf(name), c => {
@@ -123,14 +125,14 @@ export async function prepareCity() {
     deepen(c, 276, 34, 62, 0.5, l => cut(l, road, 0, 118, 1536, 212, 0, 0, 276, 62))
   })
   limbs = {
-    torso: limb([110, 0, 370, 508], torsoSize),
-    upperArm: limb([676, 48, 228, 436], 0.1065),
-    forearm: limb([1164, 40, 208, 464], 0.117),
-    thigh: limb([160, 540, 256, 452], 0.0985),
+    torso: limb([112, 0, 368, 522], torsoSize),
+    upperArm: limb([652, 24, 272, 468], 0.105),
+    forearm: limb([1140, 12, 264, 508], 0.111),
+    thigh: limb([140, 528, 280, 484], 0.0985),
     // 靴子单独一块，小腿倾斜时鞋底仍贴平地面。
-    shin: limb([632, 532, 300, 326], 0.1),
-    boot: limb([632, 812, 300, 198], 0.1),
-    strap: limb([1104, 664, 320, 220], 0.1),
+    shin: limb([620, 506, 310, 352], 0.1),
+    boot: limb([620, 812, 310, 200], 0.1),
+    strap: limb([1104, 664, 324, 224], 0.1),
   }
 }
 
@@ -183,6 +185,25 @@ export function cityWater(c: Pen, g: CityRun) {
   for (const [x, w] of floods) if (x + w > g.cam && x < g.cam + W) drawWater(c, x, w, g.time)
 }
 
+// 沿落点范围倾泻的灰雾，由大小不一的尘团叠成，左右边缘与楼板对齐。
+function dustFall(c: Pen, x: number, t: number, age: number) {
+  c.save()
+  for (let i = 0; i < 60; i++) {
+    const fall = (age * (0.55 + (i % 5) * 0.09) + i * 0.618) % 1
+    // 开头还没落到的高度先不画。
+    if (fall > age * 1.4) continue
+    const size = 22 + ((i * 7) % 5) * 5 + fall * 12
+    const at = x + size * 0.4 + ((i * 37.3) % (slabWidth - size * 0.8)) + Math.sin(age * 3 + i) * 1.5
+    c.globalAlpha = (0.2 + 0.2 * t) * Math.sin(Math.PI * Math.min(1, fall + 0.12))
+    puff(c, i, at, fall * groundY, size)
+  }
+  // 落地后贴着路面翻起。
+  for (let i = 0; i < 12; i++) {
+    c.globalAlpha = 0.5 * t
+    puff(c, i, x + ((i + 0.5) * slabWidth) / 12, groundY - 4 - (i % 3) * 2 - Math.sin(age * 5 + i) * 1.5, 22 + (i % 4) * 5)
+  }
+  c.restore()
+}
 function slabBody(c: Pen, x: number, y: number) {
   c.drawImage(tiles.slab, x, y - 1, slabWidth, heightOf('slab'))
 }
@@ -190,9 +211,15 @@ export function cityMachinery(c: Pen, g: CityRun) {
   for (const slab of g.slabs) {
     if (slab.x + slabWidth < g.cam || slab.x > g.cam + W || slab.age < 0) continue
     if (slab.deck.timer < 0) continue
-    dangerZone(c, slab.x, slabWidth, slab.age)
-    // 落灰越来越密。
-    const n = Math.floor((slab.age / slabWarning) * 18)
+    // 不画红框：地面投影收拢到落点，头顶落灰越来越密，路面碎石跟着跳动。
+    const t = Math.min(1, slab.age / slabWarning)
+    fallShadow(c, slab.x, slabWidth, t)
+    dustFall(c, slab.x, t, slab.age)
+    for (let i = 0; i < 16; i++) {
+      const hop = Math.abs(Math.sin(slab.age * (11 + (i % 5) * 2) + i * 1.9)) * (1.5 + 6 * t)
+      grain(c, rubbleChips, i, slab.x + 4 + ((i * 29) % (slabWidth - 8)), groundY - 1 - hop, 2.2 + (i % 4) * 0.7, i + slab.age * 4)
+    }
+    const n = Math.floor(6 + t * 22)
     for (let i = 0; i < n; i++) {
       const t = (slab.age * 1.7 + i * 0.137) % 1
       const x = slab.x + ((i * 37) % slabWidth)
@@ -213,15 +240,23 @@ const beasts = {
   idle: [40, 98, 440, 354, 250, 0.104],
   swell: [540, 86, 442, 366, 750, 0.104],
   spew: [1014, 110, 488, 346, 1240, 0.104],
-  hang: [178, 514, 160, 488, 258, 0.074],
-  drop: [526, 554, 428, 440, 730, 0.078],
-  crawl: [950, 730, 564, 244, 1230, 0.074],
 } as const
+// 攀附者：四帧爬行、倒挂和扑落。末两项为锚点，倒挂时是抓住钢架的位置，其余是脚底。
+const poses = {
+  reach: [8, 195, 530, 190, 290, 372],
+  gather: [604, 138, 336, 252, 780, 380],
+  stretch: [1010, 182, 516, 200, 1285, 376],
+  tuck: [62, 672, 374, 250, 265, 906],
+  hang: [620, 524, 230, 468, 728, 530],
+  drop: [1014, 622, 512, 280, 1270, 898],
+} as const
+const stride = ['reach', 'gather', 'stretch', 'tuck'] as const
+let climber: Awaited<ReturnType<typeof poseSheet<keyof typeof poses>>>
 type Beast = keyof typeof beasts
 const beastTiles = {} as Record<Beast, [normal: HTMLCanvasElement, hit: HTMLCanvasElement]>
-function beast(c: Pen, name: Beast, hit: number, top = false) {
+function beast(c: Pen, name: Beast, hit: number) {
   const [x, , w, h, pivot, size] = beasts[name]
-  c.drawImage(beastTiles[name][hit > 0 ? 1 : 0], (x - pivot) * size, top ? 0 : -h * size, w * size, h * size)
+  c.drawImage(beastTiles[name][hit > 0 ? 1 : 0], (x - pivot) * size, -h * size, w * size, h * size)
 }
 export function drawSpitter(
   c: Pen,
@@ -254,15 +289,12 @@ export function drawClimber(
   c.translate(k.x + (k.state === 'shake' ? Math.sin(time * 60) * 1.2 : 0), k.y)
   c.scale(k.face, 1)
   if (k.state === 'crawl') {
-    oval(c, 0, 0, 17, 1.7, '#07131588')
-    // 单帧爬行，用起伏和前后摆动表现步态。
-    c.translate(Math.sin(k.travel * 0.9) * 1.2, -Math.abs(Math.sin(k.travel * 0.9)) * 1.4)
-    c.rotate(Math.sin(k.travel * 0.9) * 0.05)
-    beast(c, 'crawl', k.hit)
-  } else if (k.state === 'drop') beast(c, 'drop', k.hit)
+    oval(c, 0, 0, 20, 1.7, '#07131588')
+    climber(c, stride[Math.floor(k.travel / 2.5) % 4], k.hit > 0)
+  } else if (k.state === 'drop') climber(c, 'drop', k.hit > 0)
   else {
     c.rotate(Math.sin(time * 1.8 + k.x) * 0.05)
-    beast(c, 'hang', k.hit, true)
+    climber(c, 'hang', k.hit > 0)
   }
   c.restore()
 }
@@ -301,12 +333,32 @@ function limb([x, y, w, h]: readonly [number, number, number, number], size: num
 }
 type Spot = { x: number; y: number }
 // 把部件的 from 锚点放到 a，并旋转到使 to 锚点指向 b。
-function place(c: Pen, part: Limb, from: Spot, a: Spot, angle: number, far = false) {
+function place(c: Pen, part: Limb, from: Spot, a: Spot, angle: number, far = false, wide = 1) {
   const { x, y, w, h, size } = part
   c.save()
   c.translate(a.x, a.y)
+  c.scale(wide, 1)
   c.rotate(angle)
   c.drawImage(far ? part.far : part.image, (x - from.x) * size, (y - from.y) * size, w * size, h * size)
+  c.restore()
+}
+// 躯干按横条逐条错位，弯出脊柱的弧度，条带略微重叠以免露缝。
+const torsoStrips = 28
+function placeTorso(c: Pen, a: Spot, angle: number, bend: number, wide: number) {
+  const { image, x, y, w, h, size } = limbs.torso
+  const from = joints.hip
+  const strip = h / torsoStrips
+  const scale = image.height / h
+  c.save()
+  c.translate(a.x, a.y)
+  c.scale(wide, 1)
+  c.rotate(angle)
+  for (let i = 0; i < torsoStrips; i++) {
+    const top = y + i * strip
+    const tall = Math.min(strip * 1.12, y + h - top)
+    const shift = spineBend(bend, (from.y - top - strip / 2) * size)
+    c.drawImage(image, 0, i * strip * scale, image.width, tall * scale, (x - from.x) * size + shift, (top - from.y) * size, w * size, tall * size)
+  }
   c.restore()
 }
 const heading = (a: Spot, b: Spot) => Math.atan2(b.y - a.y, b.x - a.x)
@@ -315,15 +367,17 @@ const span = (c: Pen, part: Limb, from: Spot, to: Spot, a: Spot, b: Spot, far: b
 // 各部件两端的关节，原图坐标。
 const joints = {
   hip: { x: 301, y: 480 },
-  shoulder: [{ x: 828, y: 102 }, { x: 794, y: 440 }],
-  elbow: [{ x: 1272, y: 96 }, { x: 1297, y: 435 }],
+  shoulder: [{ x: 800, y: 100 }, { x: 778, y: 430 }],
+  elbow: [{ x: 1248, y: 96 }, { x: 1296, y: 440 }],
   thigh: [{ x: 311, y: 588 }, { x: 273, y: 935 }],
-  knee: [{ x: 748, y: 590 }, { x: 735, y: 850 }],
+  knee: [{ x: 740, y: 582 }, { x: 735, y: 850 }],
   ankle: { x: 735, y: 868 },
   strap: { x: 1250, y: 716 },
 }
 export function drawColossus(c: Pen, pose: ColossusPose, g: Pick<CityRun, 'guns' | 'flash' | 'time'> & { finale?: number }) {
-  const { dir } = pose
+  const dir = Math.sign(pose.dir)
+  // 转身时躯干和靴子收窄，不完全压扁。
+  const wide = Math.max(0.5, Math.abs(pose.dir))
   // 一律按朝右摆放，朝左时整体镜像。
   const flip = ({ x, y }: Spot) => ({ x: x * dir, y })
   const arm = (i: number) => {
@@ -332,13 +386,13 @@ export function drawColossus(c: Pen, pose: ColossusPose, g: Pick<CityRun, 'guns'
     if (g.guns[i].life > 0) span(c, limbs.forearm, joints.elbow[0], joints.elbow[1], flip(elbow), flip(hand), i === 1)
   }
   const leg = (i: number) => {
-    const { hip, knee, ankle, heel } = pose.legs[i]
-    place(c, limbs.boot, joints.ankle, flip(ankle), heel, i === 1)
+    const { hip, knee, ankle, heel, kneeling } = pose.legs[i]
+    place(c, limbs.boot, joints.ankle, flip(ankle), heel, i === 1, wide)
     const calf = () => span(c, limbs.shin, joints.knee[0], joints.knee[1], flip(knee), flip(ankle), i === 1)
     // 跪地时小腿画在前面，护膝盖住大腿的断面。
-    if (heel <= 0.3) calf()
+    if (!kneeling) calf()
     span(c, limbs.thigh, joints.thigh[0], joints.thigh[1], flip(hip), flip(knee), i === 1)
-    if (heel > 0.3) calf()
+    if (kneeling) calf()
   }
   c.save()
   c.scale(dir, 1)
@@ -350,9 +404,9 @@ export function drawColossus(c: Pen, pose: ColossusPose, g: Pick<CityRun, 'guns'
   c.restore()
   leg(1)
   leg(0)
-  place(c, limbs.torso, joints.hip, flip(pose.hip), pose.lean * dir)
+  placeTorso(c, flip(pose.hip), pose.lean, pose.bend, wide)
   arm(0)
-  place(c, limbs.strap, joints.strap, flip(pose.arms[0].shoulder), pose.lean * dir)
+  place(c, limbs.strap, joints.strap, flip(pose.arms[0].shoulder), pose.lean, false, wide)
   c.restore()
   const { x, y } = pose.core
   // 原图已画出核心的裂纹，这里只叠加光晕。击倒后逐渐熄灭。
@@ -362,7 +416,7 @@ export function drawColossus(c: Pen, pose: ColossusPose, g: Pick<CityRun, 'guns'
 function drawArmDamage(c: Pen, g: Pick<CityRun, 'guns' | 'time'>, i: number, { x, y }: Spot) {
   // 共用炮口的受损效果，按手臂血量折算。
   const gun = g.guns[i]
-  drawGunDamage(c, { ...gun, life: (gun.life * bossGunSpec.life) / giantArmLife }, g.time, [x, y], [x, y])
+  drawGunDamage(c, gun, g.time, [x, y], [x, y])
 }
 function drawCar(c: Pen, x: number, y: number, angle: number, hit: number) {
   c.save()

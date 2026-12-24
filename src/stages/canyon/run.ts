@@ -1,14 +1,18 @@
 import * as sfx from '../../audio'
-import { H, W, clamp01, gravity, groundY, maxScroll, noWater, smooth } from '../../game/constants'
+import { H, W, clamp01, collapseDelay, gravity, groundY, maxScroll, noWater, smooth } from '../../game/constants'
 import { fortSink, owlGuns, owlSides } from '../../game/geometry'
+import { ferryPush, sail, type Ferry } from '../../game/ferry'
 import type { Platform } from '../../game/layout'
 import type { Player } from '../../game/player'
 import { Run, leapSpeed, type Bullet } from '../../game/run'
-import { Post, bossBarHp, bossGun, guard, turret, type Guard } from '../../game/units'
+import { Post, bossHp, bossGun, bossGunLife, eagleSpec, guard, turret, type Guard } from '../../game/units'
 import { openingNotice } from '../../story'
 import {
   ascent,
   cliffItems,
+  crumbleLayers,
+  crumbleTime,
+  eagleGates,
   heightAt,
   leapDir,
   ledgeWidth,
@@ -19,6 +23,7 @@ import {
   outposts,
   patrols,
   raids,
+  regrowTime,
   rise,
   rockGates,
   summit,
@@ -47,25 +52,37 @@ const rockHang = (x: number) => (x < 160 ? 56 : 32)
 // 机腹火圈：蓄力时间、各阶段间隔、最大半径、张开用时、下落速度和火环半厚。
 export const ringCharge = 0.75
 const ringReloads = [3.6, 3.1, 2.6]
-export const ringSize = 50
+export const ringSize = 25
 const ringGrow = 0.45
 const ringSpeed = 78
-const ringHalf = 7
+const ringHalf = 3.5
 // 火圈落地后余火持续的时间。双炮全毁后火圈加快。
 export const ringBurn = 0.7
 const ringRage = 0.75
 
 // 火圈张开的半径，绘制与伤害共用。
-export const ringRadius = (age: number) => 10 + (ringSize - 10) * smooth(clamp01(age / ringGrow))
+export const ringRadius = (age: number) => 5 + (ringSize - 5) * smooth(clamp01(age / ringGrow))
 
-// 第三关：向上攀爬，没有落水、油桶和增援。往复平台、落石、机枪哨位、固定炮台和武装飞行器「夜枭」。
+// 崖鹰悬停处：在目标斜上方，side 为横向距离，y 为到画面顶部的距离。俯冲要够陡，横移才躲得开。
+const perch = { side: 88, y: 58, margin: 26 }
+export type Eagle = {
+  x: number; y: number; face: number; life: number; hit: number; wait: number; age: number
+  // 从哪一侧起飞，还剩几次俯冲。
+  side: number; dives: number
+  state: 'enter' | 'poise' | 'dive' | 'climb' | 'leave'
+  aim: { x: number; y: number }; vx: number; vy: number
+}
+// 第三关：向上攀爬，没有落水和油桶。往复平台、崩裂岩台、落石、崖鹰、机枪哨位、固定炮台和武装飞行器「夜枭」。
 export class CanyonRun extends Run {
   // 小队到达过的最高层。
   tier = 0
   // wait 大于 0 时悬在上方抖动，spin 为下落时的转角。
   rocks: { x: number; y: number; vy: number; wait: number; stop: number; spin: number }[] = []
-  // 往复平台，vx 为当前速度，站在上面的人随之移动。
-  readonly movers: { deck: Platform; from: number; to: number; vx: number }[]
+  readonly movers: Ferry[]
+  // 崩裂岩台。age 小于 0 为未踩过，塌落后 gone 为恢复前的剩余时间。
+  readonly crumbles: { deck: Platform; age: number; gone: number }[]
+  eagles: Eagle[] = []
+  private flock = 0
   // 机腹喷出的火圈。burn 大于 0 表示已落地，为余火的剩余时间。
   rings: { x: number; y: number; age: number; burn: number }[] = []
   ringWait = 3
@@ -84,13 +101,16 @@ export class CanyonRun extends Run {
 
   constructor(duo: boolean) {
     // 只有机腹核心会扣血。登顶前有机枪补给，按单人和双人火力分别设定血量。
-    super(3, duo, openingNotice(3), duo ? bossBarHp.owl.duo : bossBarHp.owl.solo)
-    this.guns = owlSides.map(bossGun)
+    super(3, duo, openingNotice(3), bossHp.owl[duo ? 'duo' : 'solo'])
+    this.guns = owlSides.map(() => bossGun(bossGunLife.owl[duo ? 'duo' : 'solo']))
     this.camY = viewAt(0)
     // 从高到低排列，跑道底板先画，不盖住它下方的石阶。
     this.platforms = [...ledges, ...outposts, ...turretPosts].map(p => ({ ...p })).sort((a, b) => a.y - b.y)
     this.movers = movers.map(({ layer, from, to }) => ({
-      deck: this.platforms.find(p => p.y === heightAt(layer) && p.w === ledgeWidth.mover)!, from, to, vx: 0,
+      deck: this.platforms.find(p => p.y === heightAt(layer) && p.w === ledgeWidth.mover)!, from, to, period: moverPeriod, vx: 0,
+    }))
+    this.crumbles = crumbleLayers.map(i => ({
+      deck: this.platforms.find(p => p.y === ledges[i].y && p.x === ledges[i].x)!, age: -1, gone: 0,
     }))
     this.items = cliffItems.map(item => ({ ...item }))
     this.enemies = [
@@ -116,15 +136,41 @@ export class CanyonRun extends Run {
   }
   // 平台先移动，再结算玩家的站立和随行。
   step(dt: number) {
-    for (const m of this.movers) {
-      const x = m.from + ((m.to - m.from) * (1 - Math.cos(((this.time + dt) / moverPeriod) * Math.PI * 2))) / 2 - m.deck.w / 2
-      m.vx = (x - m.deck.x) / dt
-      m.deck.x = x
-    }
+    for (const m of this.movers) sail(m, this.time + dt, dt)
+    if (this.boss > 0) this.updateCrumbles(dt)
     super.step(dt)
   }
+  // 踩上后开始掉屑，时间一到整块塌落，过一会儿恢复，掉队的人不会被困住。
+  private updateCrumbles(dt: number) {
+    for (const c of this.crumbles) {
+      const { deck } = c
+      if (c.gone > 0) {
+        c.gone -= dt
+        if (c.gone <= 0) this.mend(c)
+        continue
+      }
+      if (c.age < 0) {
+        // 刚复活的人站上来先不塌，留出看清局面的时间。
+        if (!this.players.some(p => p.active && p.protection <= 0 && p.floor === deck.y && p.x >= deck.x - 4 && p.x <= deck.x + deck.w + 4)) continue
+        c.age = 0
+        sfx.crack()
+      }
+      c.age += dt
+      if (Math.random() < dt * 20) this.debris(deck.x + Math.random() * deck.w, deck.y + 16, 'dust')
+      if (c.age < crumbleTime) continue
+      c.gone = regrowTime
+      deck.timer = Infinity
+      for (const at of [0.2, 0.5, 0.8]) this.debris(deck.x + deck.w * at, deck.y + 8, 'dust')
+      sfx.stone()
+    }
+  }
+  private mend(c: CanyonRun['crumbles'][number]) {
+    c.age = -1
+    c.gone = 0
+    c.deck.timer = -1
+  }
   protected drift(player: Player) {
-    return this.movers.find(({ deck }) => player.floor === deck.y && player.x >= deck.x - 6 && player.x <= deck.x + deck.w + 6)?.vx ?? 0
+    return ferryPush(this.movers, player) ?? 0
   }
   // 某一层主路的落脚点，往复平台取当前位置。
   private footholdAt(tier: number) {
@@ -162,11 +208,13 @@ export class CanyonRun extends Run {
     this.raid(dt)
     if (this.inFort) {
       this.rocks.length = 0
+      this.eagles.length = 0
       this.updateOwl(dt)
       this.updateRings(dt)
       return
     }
     this.updateRocks(dt, safe.y + rise)
+    this.updateEagles(dt)
   }
   // 与魂斗罗的瀑布关一致：跳起时镜头跟着上移，落回原地也不退回，掉出画面底部即死亡。
   private climb(dt: number) {
@@ -183,12 +231,14 @@ export class CanyonRun extends Run {
   protected redeploy(player: Player) {
     const { x, y } = player
     // 往复平台会移开，不算原地的落脚点，改为落回平台中央。
-    const footing = this.platforms.some(p => p.w !== ledgeWidth.mover && p.y >= y && p.y < this.camY + H && x >= p.x && x <= p.x + p.w)
+    const footing = this.platforms.some(p => p.w !== ledgeWidth.mover && p.timer < collapseDelay && p.y >= y && p.y < this.camY + H && x >= p.x && x <= p.x + p.w)
     if (!footing) {
       const safe = this.footholdAt(this.tier)
       player.x = safe.x + safe.w / 2
       player.y = safe.y
     }
+    // 落脚处的裂台先恢复完整，不会一复活就塌。
+    for (const c of this.crumbles) if (c.deck.y >= player.y - 1 && c.deck.y < player.y + rise + 1) this.mend(c)
     super.redeploy(player)
   }
   // 增援：先在屏幕边缘亮箭头，再从崖壁跃上岩台，沿石阶一路往下追。
@@ -250,6 +300,85 @@ export class CanyonRun extends Run {
       return false
     })
   }
+
+  // ───── 崖鹰 ─────
+  private updateEagles(dt: number) {
+    while (this.flock < eagleGates.length && this.tier >= eagleGates[this.flock]) {
+      const side = this.flock % 2 ? 1 : -1
+      this.eagles.push({
+        x: side < 0 ? -24 : W + 24, y: this.camY + 30, face: -side, life: eagleSpec.life, hit: 0, wait: 0, age: 0,
+        side, dives: eagleSpec.dives, state: 'enter', aim: { x: 0, y: 0 }, vx: 0, vy: 0,
+      })
+      this.flock++
+      sfx.screech()
+    }
+    this.eagles = this.eagles.filter(e => {
+      e.hit -= dt
+      e.age += dt
+      e.wait -= dt
+      if (e.life <= 0) return false
+      const target = this.target(e.x)
+      const post = { x: Math.max(perch.margin, Math.min(W - perch.margin, target.x + e.side * perch.side)), y: this.camY + perch.y }
+      if (e.state === 'enter' || e.state === 'climb') {
+        // 飞向悬停点，越近越慢；镜头上移时跟着走。
+        const dx = post.x - e.x
+        const dy = post.y - e.y
+        const d = Math.hypot(dx, dy)
+        const move = Math.min(d, Math.max(60, Math.min(190, d * 2.4)) * dt)
+        if (d > 0) {
+          e.x += (dx / d) * move
+          e.y += (dy / d) * move
+        }
+        if (Math.abs(dx) > 4) e.face = Math.sign(dx)
+        if (d > 4) return true
+        e.state = 'poise'
+        e.wait = eagleSpec.poise
+        e.aim = { x: NaN, y: NaN }
+        return true
+      }
+      if (e.state === 'poise') {
+        e.y += Math.max(-170 * dt, Math.min(170 * dt, post.y - e.y))
+        if (Number.isNaN(e.aim.x)) {
+          e.x += Math.max(-120 * dt, Math.min(120 * dt, post.x - e.x))
+          e.face = Math.sign(target.x - e.x) || e.face
+          if (e.wait <= eagleSpec.lock && target.active) e.aim = { x: target.x, y: target.y - 14 }
+        }
+        // 目标正在复活时继续盘旋。
+        if (e.wait > 0 || Number.isNaN(e.aim.x)) return true
+        const angle = Math.atan2(e.aim.y - e.y, e.aim.x - e.x)
+        e.vx = Math.cos(angle) * eagleSpec.dive
+        e.vy = Math.sin(angle) * eagleSpec.dive
+        e.face = Math.sign(e.vx) || e.face
+        e.state = 'dive'
+        e.wait = (Math.hypot(e.aim.x - e.x, e.aim.y - e.y) + 10) / eagleSpec.dive
+        e.dives--
+        sfx.swoop()
+        return true
+      }
+      if (e.state === 'dive') {
+        e.x += e.vx * dt
+        e.y += e.vy * dt
+        if (e.wait > 0) return true
+        e.side = e.vx > 0 ? 1 : -1
+        e.state = e.dives > 0 ? 'climb' : 'leave'
+        return true
+      }
+      e.x += e.face * 130 * dt
+      e.y -= 150 * dt
+      return e.x > -40 && e.x < W + 40 && e.y > this.camY - 40
+    })
+  }
+  protected touchesHazard(player: Player) {
+    return this.eagles.some(
+      e => e.state === 'dive' && Math.abs(e.x - player.x) < 12 && e.y > player.y - (player.low ? 14 : 32) && e.y < player.y + 5,
+    )
+  }
+  private hitEagle(b: Bullet) {
+    const e = this.eagles.find(e => e.life > 0 && Math.abs(e.x - b.x) < 17 && Math.abs(e.y - b.y) < 13)
+    if (!e) return false
+    if (this.strike(e, b, eagleSpec.points, () => sfx.impact(false))) this.blasts.push({ x: e.x, y: e.y, size: 32, progress: 0 })
+    return true
+  }
   private shatter(rock: { x: number; y: number }) {
     this.debris(rock.x, rock.y, 'dust')
     sfx.stone()
@@ -260,7 +389,7 @@ export class CanyonRun extends Run {
     owl.time += dt
     owl.x = W / 2 + Math.sin(owl.time * 0.93) * 135
     this.bossWait -= dt
-    // 第二阶段隔轮锁定，最后阶段每轮锁定。红标固定后可横移脱离。
+    // 第二阶段隔轮锁定，最后阶段每轮锁定。按用户要求不画瞄准线和落点圈，听到警报、看到炮口亮灯后横移脱离。
     const armed = this.guns.some(gun => gun.life > 0)
     if (armed && phase && (phase === 2 || this.volley % 2 === 1) && this.bossWait <= lockTime && this.lockX === undefined) {
       this.lockX = this.target(owl.x).x
@@ -303,7 +432,7 @@ export class CanyonRun extends Run {
       if (ring.burn > 0) {
         ring.burn -= dt
         for (const p of this.players)
-          if (Math.abs(p.x - ring.x) < ringSize - 6 && p.y > summit - 12) this.damage(p)
+          if (Math.abs(p.x - ring.x) < ringSize - 3 && p.y > summit - 6) this.damage(p)
         return ring.burn > 0
       }
       ring.age += dt
@@ -314,14 +443,14 @@ export class CanyonRun extends Run {
         if ([6, 20, p.low ? 10 : 34].some(h => Math.abs(Math.hypot(p.x - ring.x, p.y - h - ring.y) - r) < ringHalf)) this.damage(p)
       if (ring.y + r < summit) return true
       ring.burn = ringBurn
-      this.shake = 0.12
-      this.burst(ring.x, summit - 6, 24)
+      this.shake = 0.06
+      this.burst(ring.x, summit - 3, 12)
       return true
     })
   }
 
   protected hits(b: Bullet) {
-    return this.hitRock(b) || this.hitOwl(b) || this.hitTurret(b) || this.hitGuard(b)
+    return this.hitRock(b) || this.hitEagle(b) || this.hitOwl(b) || this.hitTurret(b) || this.hitGuard(b)
   }
   private hitRock(b: Bullet) {
     const rock = this.rocks.find(r => Math.hypot(b.x - r.x, b.y - r.y) <= 13)

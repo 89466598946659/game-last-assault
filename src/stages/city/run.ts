@@ -7,10 +7,10 @@ import { RouteRun } from '../../game/route'
 import type { Bullet } from '../../game/run'
 import {
   GuardKind,
-  bossBarHp,
+  bossHp,
   bossGun,
   climberSpec,
-  giantArmLife,
+  bossGunLife,
   guard,
   infected,
   infectedSpec,
@@ -25,10 +25,12 @@ import {
   colossus,
   colossusPose,
   coreSize,
+  face,
   leapHalf,
   leapStart,
   leapTop,
   moves,
+  settle,
   slamHalf,
   slamReach,
   slamTop,
@@ -39,6 +41,7 @@ import {
   sweepReach,
   sweepTime,
   tempo,
+  turnTime,
   type Colossus,
   type Move,
 } from './colossus'
@@ -104,8 +107,8 @@ export class CityRun extends RouteRun {
   private crowd = 0
 
   constructor(duo: boolean) {
-    super(4, duo, openingNotice(4), duo ? bossBarHp.colossus.duo : bossBarHp.colossus.solo, cityLayout)
-    this.guns = [0, 1].map(() => ({ ...bossGun(), life: giantArmLife }))
+    super(4, duo, openingNotice(4), bossHp.colossus[duo ? 'duo' : 'solo'], cityLayout)
+    this.guns = [0, 1].map(() => bossGun(bossGunLife.colossus[duo ? 'duo' : 'solo']))
     this.slabs = slabs.map(([x, y]) => {
       // 计时设为无穷大，落稳前不参与碰撞和绘制。
       const deck: Platform = { x, y, w: slabWidth, type: 1, timer: Infinity }
@@ -152,7 +155,7 @@ export class CityRun extends RouteRun {
       const middle = slab.x + slabWidth / 2
       for (const dx of [-38, 0, 38]) this.debris(middle + dx, this.roadY(middle), 'dust')
       this.burst(middle, slab.y + 14, 30, sfx.press)
-      // 楼板落稳后高过头顶，碎石仍会压住下方，红区内站着或趴着都算砸中。
+      // 楼板落稳后高过头顶，碎石仍会压住下方，投影内站着或趴着都算砸中。
       for (const p of this.players) if (inside(p.x, 0) && p.y > slab.y) this.damage(p)
       // 落在下面的敌人一并砸死，不计分。
       for (const e of this.enemies) if (e.life > 0 && inside(e.x, 4) && e.y > slab.y) e.life = 0
@@ -312,7 +315,7 @@ export class CityRun extends RouteRun {
       const target = this.target(c.x)
       const dx = target.x - c.x
       if (c.state === 'hang') {
-        if (!target.active || Math.abs(dx) > 78 || target.y < c.y) continue
+        if (!target.active || Math.abs(dx) > climberSpec.near || target.y < c.y) continue
         c.state = 'shake'
         sfx.crack()
       }
@@ -321,10 +324,11 @@ export class CityRun extends RouteRun {
         if (Math.random() < dt * 20) this.debris(c.x, c.y + 8, 'dust')
         if (c.wait > 0) continue
         c.state = 'drop'
-        c.vx = Math.max(-110, Math.min(110, dx / 0.45))
+        // 按玩家的跑速略微提前，直接跑过去也会被追上。
+        c.vx = Math.max(-130, Math.min(130, (dx + target.vx * 0.25) / 0.45))
         c.face = Math.sign(dx) || -1
         // 悬挂点在身体上端，松手后以脚底为准。
-        c.y += 30
+        c.y += 38
       }
       if (c.state === 'drop') {
         c.vy += 735 * dt
@@ -362,6 +366,7 @@ export class CityRun extends RouteRun {
       g.lockX = arena[1] - 40
       sfx.groan()
     }
+    g.turn = Math.max(0, g.turn - dt / turnTime)
     const before = g.age
     g.age += dt * tempo[this.phase]
     const reached = (at: number) => before < at && g.age >= at
@@ -413,13 +418,14 @@ export class CityRun extends RouteRun {
   // 选招。对应的手臂已打残时改用砸地。
   private begin(move: Move) {
     const g = this.giant
+    settle(g, this.time)
     if (move === 'throw' && this.guns[1].life <= 0) move = 'slam'
     if (move === 'sweep' && this.guns[0].life <= 0) move = 'slam'
     g.move = move
     g.age = 0
     g.origin = centerX(g)
     g.lockX = undefined
-    g.dir = Math.sign(this.target(g.origin).x - g.origin) || g.dir
+    face(g, Math.sign(this.target(g.origin).x - g.origin) || g.dir)
     if (move !== 'throw' && move !== 'leap') sfx.alarm()
   }
   // 迈出下一步：朝玩家走，贴近时继续向前穿过，到边界折返。
@@ -427,9 +433,17 @@ export class CityRun extends RouteRun {
     const g = this.giant
     const x = centerX(g)
     const gap = this.target(x).x - x
-    if (Math.abs(gap) > 70) g.dir = Math.sign(gap)
-    if (x < arena[0]) g.dir = 1
-    if (x > arena[1]) g.dir = -1
+    const walking = g.move === 'walk'
+    const before = g.dir
+    let dir = Math.abs(gap) > 70 ? Math.sign(gap) : g.dir
+    if (x < arena[0]) dir = 1
+    if (x > arena[1]) dir = -1
+    // 同向连续迈步时动作本身首尾相接，其余情况从当前姿势过渡。
+    if (walking && dir === before) g.carry = undefined
+    else settle(g, this.time)
+    face(g, dir)
+    g.starts = !walking || dir !== before
+    g.stops = this.steps + 1 >= routines[this.phase].steps
     g.move = 'walk'
     g.age = 0
     g.lockX = undefined
@@ -511,7 +525,7 @@ export class CityRun extends RouteRun {
     if (this.spitters.some(s => s.life > 0 && Math.abs(s.x - player.x) < 17 && Math.abs(s.y - player.y) < 28)) return true
     return this.climbers.some(c => {
       if (c.life <= 0 || (c.state !== 'drop' && c.state !== 'crawl')) return false
-      const height = c.state === 'drop' ? 30 : 16
+      const height = c.state === 'drop' ? 28 : 17
       return Math.abs(c.x - player.x) < 15 && player.y > c.y - height && player.y - (player.low ? 12 : 30) < c.y
     })
   }
@@ -548,13 +562,13 @@ export class CityRun extends RouteRun {
       return true
     }
     const climber = this.climbers.find(c => {
-      if (c.life <= 0 || Math.abs(c.x - b.x) > 13) return false
-      if (c.state === 'hang' || c.state === 'shake') return b.y >= c.y - 2 && b.y <= c.y + 32
-      return b.y >= c.y - (c.state === 'drop' ? 32 : 19) && b.y <= c.y
+      if (c.life <= 0 || Math.abs(c.x - b.x) > (c.state === 'crawl' ? 19 : 14)) return false
+      if (c.state === 'hang' || c.state === 'shake') return b.y >= c.y - 2 && b.y <= c.y + 42
+      return b.y >= c.y - (c.state === 'drop' ? 29 : 22) && b.y <= c.y
     })
     if (!climber) return false
     if (this.strike(climber, b, climberSpec.points))
-      this.burst(climber.x, climber.y + (climber.state === 'hang' || climber.state === 'shake' ? 16 : -10))
+      this.burst(climber.x, climber.y + (climber.state === 'hang' || climber.state === 'shake' ? 20 : -10))
     return true
   }
   // 身体挡弹，只有胸口核心扣血，双臂可单独打残。

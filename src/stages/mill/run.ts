@@ -1,25 +1,40 @@
 import * as sfx from '../../audio'
 import { groundY } from '../../game/constants'
 import { armPose, fortPortHeights, fortPorts } from '../../game/geometry'
+import { ferryPush, sail, type Ferry } from '../../game/ferry'
+import { STEEL } from '../../game/layout'
 import type { Player } from '../../game/player'
 import { RouteRun } from '../../game/route'
 import type { Bullet } from '../../game/run'
-import { bossBarHp, bossGun, crawlerSpec, muzzleWarning } from '../../game/units'
+import { bossHp, bossGun, bossGunLife, crawlerSpec, flamerSpec, guardSpec, maxReinforcements, muzzleWarning, type Guard } from '../../game/units'
 import { openingNotice } from '../../story'
 import {
   armHalf,
   belts,
+  bossBelt,
+  bossBeltSpeeds,
   cannonPivot,
   cannonReach,
   crawlerStarts,
+  flamers,
   impactAt,
+  meltY,
   millLayout,
+  poolAt,
+  pools,
   pressAge,
   pressHalf,
   pressShaking,
   presses,
   ram,
   ramTop,
+  slagBurn,
+  slagCharge,
+  slagFlight,
+  slagHalf,
+  slagMouth,
+  slings,
+  slingY,
 } from './layout'
 
 const { bossX } = millLayout
@@ -31,10 +46,39 @@ const burstGap = 0.16
 // 重锤收回后到下一次锁定的间隔（含本次动作）。双炮全毁后重锤加快。
 const armReloads = [3.1, 2.9, 2.7]
 const enraged = 0.85
+// 炉渣每轮的间隔、落点相对玩家的偏移，以及下落加速度。
+const slagReloads = [6, 5.2, 4.6]
+const slagSpreads = [[0, -58], [0, -56, 56], [0, -52, 52, -104]]
+const slagGravity = 300
+// 喷火兵离开原位的最远距离，以及燃料罐爆炸的半径。
+const flamerRange = 70
+const tankBlast = 76
+// 离池子多近时停止增援。
+const poolside = 170
+// 火舌的喷口位置和上下沿（离脚底的高度）。下沿高过趴下的人。
+export const nozzle = { x: 20, y: 22 }
+const flameTop = 30
+const flameBottom = 14
+const newFlamer = ([x, y]: readonly [number, number]) => ({
+  x, y, base: x, life: flamerSpec.life as number, hit: 0, face: -1, travel: 0, wait: 0.6,
+  state: 'walk' as 'walk' | 'light' | 'burn' | 'rest',
+})
+export type Flamer = ReturnType<typeof newFlamer>
+// 火舌的长度，喷出和收回都有过程，绘制与伤害共用。
+export const flameLength = (f: Pick<Flamer, 'state' | 'wait'>) =>
+  f.state === 'burn' ? flamerSpec.flame * Math.min(1, (flamerSpec.burn - f.wait) / 0.2, f.wait / 0.15) : 0
 
-// 第二关：传送带、冲压机、履带巡检机和机械臂「绞肉机」。
+// 炉渣，burn 为落地后剩余的燃烧时间，0 表示还在飞。
+export type Slag = { x: number; y: number; vx: number; vy: number; spin: number; burn: number }
+
+// 第二关：传送带、冲压机、履带巡检机、钢水池吊板、喷火兵和机械臂「绞肉机」。
 export class MillRun extends RouteRun {
   crawlers = crawlerStarts.map(x => ({ x, y: groundY, life: crawlerSpec.life, hit: 0, wait: 0.7 }))
+  flamers = flamers.map(newFlamer)
+  // 天车吊板，在玩家移动前更新位置。
+  readonly slings: Ferry[] = slings.map(({ from, to, w, period }) => ({
+    deck: { x: from - w / 2, y: slingY, w, type: STEEL, timer: -1 }, from, to, period, vx: 0,
+  }))
   // 机械臂从 armFrom 移到 armX 上方重砸，armSweep 为落地后横推的距离。
   armX = bossX - 140
   armFrom = this.armX
@@ -50,17 +94,31 @@ export class MillRun extends RouteRun {
   // 每门炮的后坐，1 为刚开火。
   recoils = [0, 0]
   private followStrike = false
+  slagWait = 4.5
+  slags: Slag[] = []
+  // 首领脚下传送带的当前速度和累计行程。
+  private beltSpeed = 0
+  beltTravel = 0
   constructor(duo: boolean) {
-    super(2, duo, openingNotice(2), duo ? bossBarHp.grinder.duo : bossBarHp.grinder.solo, millLayout)
-    this.guns = fortPortHeights.map(bossGun)
+    super(2, duo, openingNotice(2), bossHp.grinder[duo ? 'duo' : 'solo'], millLayout)
+    this.guns = fortPortHeights.map(() => bossGun(bossGunLife.grinder[duo ? 'duo' : 'solo']))
+    this.platforms.push(...this.slings.map(s => s.deck))
+  }
+  step(dt: number) {
+    if (this.boss > 0) for (const s of this.slings) sail(s, this.time + dt, dt)
+    super.step(dt)
   }
   protected drift(player: Player) {
-    if (player.floor !== groundY) return 0
+    if (player.floor !== groundY) return ferryPush(this.slings, player) ?? 0
+    const [x, w] = bossBelt
+    if (player.x >= x && player.x < x + w) return this.beltSpeed
     return belts.find(([x, w]) => player.x >= x && player.x < x + w)?.[2] ?? 0
   }
   protected updateMachinery(dt: number) {
     this.updateCrawlers(dt)
-    presses.forEach((x, i) => {
+    this.updateFlamers(dt)
+    this.scald()
+    presses.forEach(([x, i]) => {
       if (x < this.cam - 20 || x > this.cam + 500) return
       const age = pressAge(this.time, i)
       // 抖动时从导轨上震落灰尘。
@@ -69,6 +127,107 @@ export class MillRun extends RouteRun {
     })
     if (this.inFort) this.updateArm(dt)
   }
+
+  // ───── 钢水池 ─────
+  // 掉进钢水，不受复活保护。
+  private scald() {
+    // 有人正在过池，或入场点落在池子上时不出兵，免得增援堆在岸边堵住落脚处。
+    const crossing = this.players.some(p => pools.some(([x, w]) => p.x > x - poolside && p.x < x + w + poolside))
+    this.reinforcementLimit = crossing || poolAt(this.cam + (this.reinforcementDir > 0 ? -24 : 504)) ? 0 : maxReinforcements
+    for (const p of this.players) {
+      if (!p.active || p.y < meltY || !poolAt(p.x)) continue
+      p.protection = 0
+      this.damage(p)
+      sfx.sizzle()
+    }
+  }
+  // 从左岸重来；左岸已在画面外时改到右岸。
+  protected redeploy(player: Player) {
+    const pool = poolAt(player.x)
+    if (pool) {
+      const [x, w] = pool
+      player.x = x - 24 > this.leftEdge ? x - 24 : x + w + 24
+      player.y = groundY
+    }
+    super.redeploy(player)
+  }
+  // 增援跑到池边就站定，隔着钢水开枪。
+  protected charge(e: Guard, dt: number) {
+    if (e.vy || !poolAt(e.x + e.runDir * 16)) return super.charge(e, dt)
+    if (e.wait === Infinity) e.wait = guardSpec.reload
+    e.wait = Math.min(e.wait, 0.5)
+  }
+
+  // ───── 喷火兵 ─────
+  private updateFlamers(dt: number) {
+    for (const f of this.flamers) {
+      f.hit -= dt
+      if (f.life <= 0 || f.x > this.cam + 465 || f.x < this.cam - 20) continue
+      const target = this.target(f.x)
+      const dx = target.x - f.x
+      f.wait -= dt
+      if (f.state === 'walk' || f.state === 'rest') {
+        if (f.wait > 0 || !target.active) continue
+        f.state = 'walk'
+        f.face = Math.sign(dx) || f.face
+        if (Math.abs(dx) < flamerSpec.near && Math.abs(target.y - f.y) < 50) {
+          f.state = 'light'
+          f.wait = flamerSpec.light
+          sfx.ignite()
+          continue
+        }
+        const next = f.x + f.face * flamerSpec.speed * dt
+        if (Math.abs(next - f.base) > flamerRange || this.roadY(next + f.face * 12) !== f.y) continue
+        f.travel += Math.abs(next - f.x)
+        f.x = next
+      } else if (f.state === 'light') {
+        // 从点火到喷完歇气都不转身，可以跳过去打背后的罐子。
+        if (f.wait > 0) continue
+        f.state = 'burn'
+        f.wait = flamerSpec.burn
+        sfx.blaze()
+      } else if (f.wait <= 0) {
+        f.state = 'rest'
+        f.wait = flamerSpec.rest
+      } else this.sear(f)
+    }
+  }
+  private sear(f: Flamer) {
+    const reach = flameLength(f)
+    for (const p of this.players) {
+      const along = (p.x - f.x) * f.face - nozzle.x
+      if (along > -8 && along < reach && p.y > f.y - flameTop && p.y - (p.low ? 11 : 32) < f.y - flameBottom) this.damage(p)
+    }
+  }
+  // 燃料罐爆炸，波及旁边的敌人。
+  private rupture(f: Flamer, b: Bullet) {
+    f.life = 0
+    this.burst(f.x, f.y - 18, 40)
+    for (const e of this.enemies) {
+      if (e.life <= 0 || Math.hypot(e.x - f.x, e.y - f.y) >= tankBlast) continue
+      e.life = 0
+      this.award(b, guardSpec.points)
+      this.burst(e.x, e.y - 14)
+    }
+    this.scorch(f.x, f.y, tankBlast, b)
+  }
+  protected scorch(x: number, y: number, radius: number, b: Bullet) {
+    for (const f of this.flamers) {
+      if (f.life <= 0 || Math.hypot(f.x - x, f.y - y) >= radius) continue
+      this.award(b, flamerSpec.points)
+      this.rupture(f, b)
+    }
+  }
+  private hitFlamer(b: Bullet) {
+    const f = this.flamers.find(f => f.life > 0 && Math.abs(f.x - b.x) < 14 && b.y > f.y - 40 && b.y <= f.y)
+    if (!f) return false
+    if (b.vx * f.face > 0) {
+      this.award(b, flamerSpec.points)
+      this.rupture(f, b)
+    } else if (this.strike(f, b, flamerSpec.points)) this.burst(f.x, f.y - 17, 18)
+    return true
+  }
+
   private updateCrawlers(dt: number) {
     for (const bot of this.crawlers) {
       if (bot.life <= 0 || bot.x > this.cam + 465 || bot.x < this.cam - 20) continue
@@ -135,6 +294,7 @@ export class MillRun extends RouteRun {
   }
   protected updateBoss(dt: number) {
     if (!this.inFort) return
+    this.updateSlag(dt)
     this.recoils = this.recoils.map(r => Math.max(0, r - dt * 6))
     if (this.burstLeft) {
       this.burstWait -= dt
@@ -161,6 +321,56 @@ export class MillRun extends RouteRun {
     this.cannonRound++
     this.cannonWait = cannonReloads[this.phase]
   }
+  // ───── 炉渣与传送带 ─────
+  private updateSlag(dt: number) {
+    // 传送带逐渐提速，不会突然把人带走。
+    this.beltSpeed += Math.max(-40 * dt, Math.min(40 * dt, bossBeltSpeeds[this.phase] - this.beltSpeed))
+    this.beltTravel += this.beltSpeed * dt
+    const before = this.slagWait
+    // 一轮里最后一锤下砸时开始蓄热，落地后抛出，赶在下一次锁定前落下，不会两招同时要躲。
+    const held = before > slagCharge && before - dt <= slagCharge && !(!this.followStrike && this.armAge >= 0.35 && this.armAge < impactAt)
+    if (!held) this.slagWait -= dt
+    if (before > slagCharge && this.slagWait <= slagCharge) sfx.ignite()
+    if (this.slagWait <= 0) {
+      const x = bossX + slagMouth.x
+      const y = slagMouth.y
+      const aim = this.target(x).x
+      for (const [i, d] of slagSpreads[this.phase].entries()) {
+        // 靠边时落点收在场内。
+        const to = Math.max(this.cam + 16, Math.min(bossX - 20, aim + d))
+        const time = slagFlight + i * 0.12
+        this.slags.push({ x, y, vx: (to - x) / time, vy: (groundY - y) / time - (slagGravity * time) / 2, spin: i * 2, burn: 0 })
+      }
+      this.slagWait = slagReloads[this.phase]
+      sfx.blaze()
+    }
+    for (let i = this.slags.length - 1; i >= 0; i--) {
+      const s = this.slags[i]
+      if (s.burn) {
+        s.burn -= dt
+        if (s.burn <= 0) this.slags.splice(i, 1)
+      } else {
+        const from = s.y
+        s.vy += slagGravity * dt
+        s.x += s.vx * dt
+        s.y += s.vy * dt
+        // 钢架也接得住炉渣。
+        const deck = this.platforms.filter(p => s.vy > 0 && from <= p.y && s.y >= p.y && s.x >= p.x && s.x < p.x + p.w)
+        if (deck.length) {
+          s.y = Math.min(...deck.map(p => p.y))
+          s.burn = slagBurn
+          sfx.sizzle()
+        }
+      }
+      for (const p of this.players) {
+        const top = p.y - (p.low ? 12 : 32)
+        const hit = s.burn
+          ? s.burn > 0.3 && Math.abs(p.x - s.x) < slagHalf + 3 && p.y > s.y - 7 && top < s.y
+          : Math.abs(p.x - s.x) < 11 && s.y > top - 5 && s.y < p.y + 5
+        if (hit) this.damage(p)
+      }
+    }
+  }
   private fireCannon(i: number, fan: readonly number[]) {
     const { angle, muzzleX, muzzleY } = this.cannonPose(i)
     for (const d of fan) this.shoot(muzzleX, muzzleY, angle + d, shellSpeed, true)
@@ -172,9 +382,13 @@ export class MillRun extends RouteRun {
     this.cannonWait = Math.max(this.cannonWait, 0.9)
   }
   protected touchesHazard(player: Player) {
-    return this.crawlers.some(bot => bot.life > 0 && Math.abs(bot.x - player.x) < 21 && player.y > bot.y - 20)
+    return (
+      this.crawlers.some(bot => bot.life > 0 && Math.abs(bot.x - player.x) < 21 && player.y > bot.y - 20) ||
+      this.flamers.some(f => f.life > 0 && Math.abs(f.x - player.x) < 13 && player.y > f.y - 32 && player.y - (player.low ? 11 : 30) < f.y)
+    )
   }
   protected hitMachinery(b: Bullet) {
+    if (this.hitFlamer(b)) return true
     const bot = this.crawlers.find(
       o => o.life > 0 && Math.abs(o.x - b.x) <= 16 && b.y >= o.y - 20 && b.y <= o.y,
     )

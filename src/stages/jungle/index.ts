@@ -6,8 +6,10 @@ import {
   jungleBackground,
   jungleBoss,
   jungleDebrief,
+  jungleMachinery,
   junglePlatform,
   jungleScenery,
+  jungleVeil,
   jungleWater,
   prepareJungle,
 } from './art'
@@ -26,7 +28,9 @@ export const jungle: StageDef<JungleRun> = {
   background: jungleBackground,
   scenery: jungleScenery,
   platform: junglePlatform,
+  machinery: jungleMachinery,
   boss: jungleBoss,
+  veil: jungleVeil,
   foreground: jungleWater,
   hud: {
     boss: '装甲堡垒',
@@ -35,11 +39,11 @@ export const jungle: StageDef<JungleRun> = {
   ambience(g) {
     const river = rivers.some(([x, w]) => Math.abs(g.cam + leadX - (x + w / 2)) < riverRange)
     return {
-      cutoff: river ? 1500 : 480,
-      wind: river ? 0.115 : 0.067,
+      cutoff: Math.max(river ? 1500 : 480, 480 + 2300 * g.rain),
+      wind: Math.max(river ? 0.115 : 0.067, 0.067 + 0.07 * g.rain),
       pitch: 54,
       hum: 0,
-      detail: g.finale >= revealAt ? 'gust' : 'insects',
+      detail: g.finale >= revealAt ? 'gust' : g.rain > 0.3 ? 'drip' : 'insects',
     }
   },
   debrief: {

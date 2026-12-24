@@ -1,10 +1,10 @@
-import { H, W, groundY, scale } from '../../game/constants'
+import { H, W, clamp01, groundY, scale } from '../../game/constants'
 import { fortSink } from '../../game/geometry'
 import { BRIDGE, SOLID, type Platform } from '../../game/layout'
 import { beastSpec } from '../../game/units'
-import { box, cliffs, cut, dangerZone, deepen, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import { box, cliffs, cut, deepen, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
 import { drawWater } from '../../render/effects'
-import { grain, heatGlow, snowflakes } from '../../render/grains'
+import { grain, heatGlow, iceChips, snowflakes } from '../../render/grains'
 import { drawPlatform } from '../../render/props'
 import { drawGunDamage, plume } from '../../render/sites'
 import { blizzard, cave, ice, icicleShake, lakes, tundraLayout } from './layout'
@@ -496,7 +496,7 @@ export function tundraForeground(c: Pen, g: TundraRun) {
   const m = g.tank
   if (m.move === 'burst' && m.age < burstTime.warn && g.guns[1].life > 0 && Math.floor(g.time * 14) % 2)
     oval(c, m.x + machineGun.x, groundY + machineGun.y, 3.4, 3.4, '#ff3a22')
-  if (m.move === 'charge' && m.age < chargeTime.rev + chargeTime.run) dangerZone(c, near - 10, m.x - near + 10, g.time, groundY - 68)
+  if (m.move === 'charge' && m.age < chargeTime.rev + chargeTime.run) drawHeadlights(c, m.x, m.age, g.time)
   for (const s of g.shells) shell(c, s.x, s.y, Math.atan2(s.vy, s.vx), true)
   for (const s of g.mortars) {
     c.save()
@@ -505,6 +505,46 @@ export function tundraForeground(c: Pen, g: TundraRun) {
     const sway = s.age < mortarTime.hover ? Math.sin(s.age * (s.age > mortarTime.hover - 0.4 ? 60 : 5)) * 0.8 : 0
     shell(c, s.x + sway, mortarY(s), Math.PI / 2, false)
     c.restore()
+  }
+}
+// 冲撞预警：车灯照亮整条冲撞路线，光照到 near 为止，路面积雪被发动机震得跳起。
+function drawHeadlights(c: Pen, x: number, age: number, time: number) {
+  const end = near - 10
+  const reach = x - end
+  const power = clamp01(age / 0.18) * (age < 0.4 ? 0.7 + 0.3 * Math.sign(Math.sin(age * 42)) : 0.92 + 0.08 * Math.sin(time * 31))
+  c.save()
+  c.globalCompositeOperation = 'lighter'
+  const beam = c.createLinearGradient(x, 0, end, 0)
+  beam.addColorStop(0, '#ffe7b0c0')
+  beam.addColorStop(0.5, '#ffca7860')
+  beam.addColorStop(1, '#ffb45c00')
+  c.fillStyle = beam
+  // 由宽到窄叠几层，光束边缘才柔和。
+  for (let i = 0; i < 4; i++) {
+    c.globalAlpha = power * 0.26
+    c.beginPath()
+    c.moveTo(x + 6, groundY - 36 + i)
+    c.lineTo(x + 6, groundY - 29 - i)
+    c.lineTo(end, groundY)
+    c.lineTo(end, groundY - 62 + i * 9)
+    c.fill()
+  }
+  const lit = c.createLinearGradient(x, 0, end, 0)
+  lit.addColorStop(0, '#ffe2a800')
+  lit.addColorStop(0.12, '#ffd08a90')
+  lit.addColorStop(0.75, '#ffb45c58')
+  lit.addColorStop(1, '#ffb45c00')
+  c.fillStyle = lit
+  for (let i = 0; i < 4; i++) {
+    c.globalAlpha = power * 0.3
+    c.fillRect(end, groundY - 1 + i * 0.4, reach, 9 - i * 2.2)
+  }
+  c.restore()
+  heatGlow(c, x + 3, groundY - 32, 15, time, true, power)
+  const shake = Math.min(1, age / chargeTime.rev)
+  for (let i = 0; i < reach / 7; i++) {
+    const hop = Math.abs(Math.sin(time * (13 + (i % 4) * 3) + i * 2.3)) * (1 + 7 * shake)
+    grain(c, i % 3 ? snowflakes : iceChips, i, end + ((i * 61.8) % reach), groundY - hop, 1.8 + (i % 4) * 0.8, i)
   }
 }
 // hot 为主炮刚射出的炮弹，后方带灼热气团；迫击炮弹只有弹体。

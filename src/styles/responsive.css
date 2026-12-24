@@ -10,10 +10,6 @@
 
 /* ───── 竖屏：容器铺满屏幕，战场画面居中，菜单与剧情页按竖排重新布局 ───── */
 @media (orientation: portrait) {
-  #levels {
-    grid-template-columns: repeat(3, 1fr);
-    width: auto;
-  }
   #game {
     width: 100vw;
     height: 100dvh;
@@ -41,16 +37,101 @@
     zoom: 2.3;
   }
   #menu[data-state='title'] {
-    align-items: flex-end;
-    justify-content: center;
-    padding: 0 0 calc(14cqw + env(safe-area-inset-bottom));
+    --side: 6cqw;
+    justify-content: flex-end;
+    padding: 0 0 calc(17cqw + env(safe-area-inset-bottom));
     background:
       linear-gradient(0deg, var(--night) 0%, #040a0df2 40%, var(--scrim-light) 62%, #040a0d00 82%),
       url('../../assets/scenery/assault.webp') 62% 0 / auto 62% no-repeat,
       var(--night);
   }
   #menu[data-state='title'] .panel {
-    zoom: 2.35;
+    width: auto;
+    padding: 0 var(--side);
+  }
+  #menu[data-state='title'] h1 {
+    font-size: 20cqw;
+  }
+  #menu[data-state='title'] #sub {
+    font-size: 4.4cqw;
+    letter-spacing: 4.75cqw;
+  }
+  #brief {
+    margin-top: 9cqw;
+  }
+  #brief h2 {
+    font-size: 6.6cqw;
+  }
+  #brief #brief-stage {
+    margin-bottom: 0.6cqw;
+    font-size: 4cqw;
+  }
+  #brief p {
+    margin-top: 1.4cqw;
+    font-size: 3.9cqw;
+  }
+  #menu[data-state='title'] .actions {
+    flex-wrap: wrap;
+    gap: 3.5cqw;
+    margin-top: 6cqw;
+  }
+  #menu[data-state='title'] #start {
+    flex: 1 0 100%;
+    justify-content: center;
+    padding: 3.8cqw;
+    border-radius: 1cqw;
+  }
+  #menu[data-state='title'] #start b {
+    font-size: 5.2cqw;
+  }
+  #menu[data-state='title'] #start b::before {
+    border-width: 1.7cqw 0 1.7cqw 2.7cqw;
+    margin-right: 2.6cqw;
+  }
+  #modes button {
+    padding: 2.6cqw 7cqw;
+    font-size: 4.2cqw;
+  }
+  #archive {
+    margin-left: auto;
+    font-size: 4.2cqw;
+    text-decoration-thickness: 0.3cqw;
+    text-underline-offset: 1.4cqw;
+  }
+  /* 战线横向滑动。 */
+  #levels:not([hidden]) {
+    gap: 1cqw;
+    height: 27cqw;
+    margin: 7cqw 0 0;
+    padding: 0 var(--side);
+    overflow-x: auto;
+    scrollbar-width: none;
+    transform: none;
+  }
+  #levels button,
+  #levels button:first-child,
+  #levels button[aria-pressed='true'] {
+    flex: 0 0 34cqw;
+    touch-action: pan-x;
+  }
+  #levels :is(i, span, b) {
+    transform: none;
+  }
+  #levels :is(span, b),
+  #levels button:first-child :is(span, b) {
+    left: 2.6cqw;
+    bottom: 2cqw;
+  }
+  #levels b {
+    font-size: 4cqw;
+  }
+  #levels span,
+  #levels button:first-child span {
+    bottom: 7.4cqw;
+    font-size: 6cqw;
+  }
+  #levels button::after {
+    height: 0.8cqw;
   }
   #menu:not([data-state='title']) .panel {
     zoom: 1.75;
@@ -67,8 +148,7 @@
     background-position: 58% 30%;
   }
   #story .scene::after {
-    background:
-      linear-gradient(180deg, var(--scrim-heavy), var(--scrim-faint) 30%, #040a0d66 50%, #040a0df5 72%);
+    background: linear-gradient(180deg, var(--scrim-heavy), var(--scrim-faint) 30%, #040a0d66 46%, var(--night) 66%);
   }
   #story :is(.chapter, #story-roster, .talk, .story-actions) {
     position: relative;
@@ -76,30 +156,23 @@
     width: auto;
   }
   #story .tag {
-    font-size: 3.2cqw;
+    font-size: 4cqw;
     gap: 2cqw;
-  }
-  #story .tag::before {
-    width: 7cqw;
-    height: 3cqw;
   }
   #story h2 {
     font-size: 11cqw;
-    margin-top: 2cqw;
+    margin: 1.4cqw 0 1cqw -0.6cqw;
   }
   #story .en {
     font-size: 3.6cqw;
     letter-spacing: 1.2cqw;
   }
-  .mission {
-    margin-top: 3cqw;
-    padding: 1.5cqw 3cqw;
-    gap: 1.5cqw;
-    font-size: 3.4cqw;
-    border-left-width: 0.8cqw;
+  #story .chapter p {
+    margin-top: 1.4cqw;
+    font-size: 3.9cqw;
   }
-  .mission div {
-    gap: 2.5cqw;
+  #story .chapter #story-area {
+    margin-top: 3cqw;
   }
   #story-roster {
     display: flex;
@@ -133,7 +206,6 @@
   }
   #story-log {
     gap: 1cqw;
-    padding-left: 2cqw;
   }
   #story-log p {
     max-width: none;
@@ -142,8 +214,7 @@
   #story-line {
     column-gap: 3.5cqw;
     min-height: 44cqw;
-    padding: 3.5cqw 4cqw 2.5cqw 3.5cqw;
-    border-width: 0.4cqw;
+    padding: 3.5cqw 0 0;
   }
   #story-line .avatar {
     width: 17cqw;
@@ -206,24 +277,15 @@
   #codex > header {
     flex-wrap: wrap;
     align-items: center;
-    gap: 3cqw;
-    padding-bottom: 3cqw;
-  }
-  #codex .title {
-    flex: 1;
-  }
-  #codex .tag {
-    font-size: 3cqw;
-    gap: 2cqw;
-  }
-  #codex .tag::before {
-    width: 7cqw;
-    height: 3cqw;
+    gap: 2cqw 3cqw;
   }
   #codex h2 {
+    margin-bottom: 0;
+    margin-right: auto;
     font-size: 8.5cqw;
   }
   #codex-close {
+    margin-bottom: 0;
     padding: 2.4cqw 4cqw;
     font-size: 3.8cqw;
     border-radius: 1cqw;
@@ -234,18 +296,22 @@
     overflow-x: auto;
     touch-action: pan-x;
     scrollbar-width: none;
-    gap: 1.5cqw;
+    gap: 6cqw;
   }
-  #codex-tabs button {
+  #codex #codex-tabs button {
     flex: none;
-    padding: 1.8cqw 3.4cqw 1.5cqw;
-    border-radius: 1cqw;
+    gap: 1.2cqw;
+    padding: 1.5cqw 0 2.6cqw;
   }
   #codex-tabs b {
-    font-size: 3.8cqw;
+    font-size: 4.2cqw;
   }
   #codex-tabs small {
-    font-size: 2.2cqw;
+    font-size: 3cqw;
+  }
+  #codex-tabs [aria-selected='true']::after {
+    bottom: 0;
+    height: 0.7cqw;
   }
   .codex-body {
     grid-template-columns: minmax(0, 1fr);
@@ -285,56 +351,92 @@
   .art.locked span {
     font-size: 10cqw;
   }
+  /* 主视觉、数据、说明从上到下排。 */
   #codex-detail {
-    gap: 3cqw;
-    padding: 4cqw 4.5cqw 5cqw;
-    border-width: 0.4cqw;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    align-content: start;
+    padding: 0 0 8cqw;
+    mask-image: linear-gradient(#000 calc(100% - 8cqw), #0000);
   }
-  #codex-detail > .art {
-    height: 42cqw;
+  #codex-detail .plate {
+    height: 66cqw;
+    border-radius: 1cqw;
   }
-  #codex-detail > .art.cover span {
-    font-size: 9cqw;
+  .plate::after {
+    background: linear-gradient(0deg, #070d11 12%, #070d1100 62%);
   }
-  #codex-detail header small {
-    font-size: 3cqw;
+  .plate .art {
+    inset: 3cqw 3cqw 22cqw;
+  }
+  .plate .art canvas {
+    height: min(100%, var(--h) * 0.85cqw);
+  }
+  .plate .art.room {
+    inset: 0;
+    mask-image: linear-gradient(#000 60%, #0000);
+  }
+  .plate .art.room canvas {
+    height: 100%;
+  }
+  .plate .art.person {
+    inset: 3cqw 6cqw 0;
+    width: auto;
+  }
+  .plate > div:last-child {
+    left: 4cqw;
+    bottom: 3cqw;
+  }
+  .plate small {
+    font-size: 3.2cqw;
   }
   #codex-detail h3 {
-    font-size: 6.4cqw;
+    font-size: 8cqw;
   }
-  #codex-detail header em {
-    font-size: 3cqw;
-    letter-spacing: 0.8cqw;
+  .plate em {
+    font-size: 3.4cqw;
+    letter-spacing: 0.5cqw;
   }
   #codex-detail dl {
-    grid-template-columns: repeat(2, 1fr);
+    position: static;
+    order: 1;
+    margin: 0;
+    padding: 1cqw 4cqw;
+  }
+  .notes {
+    order: 2;
+    gap: 3cqw;
+    padding: 2cqw 4cqw 0;
+  }
+  .notes:last-child {
+    max-width: none;
   }
   #codex-detail dl div {
-    padding: 2cqw 2.5cqw;
+    gap: 1cqw 3cqw;
+    padding: 2.4cqw 0;
   }
-  #codex-detail dl div + div {
-    border-left: 0;
-  }
-  #codex-detail dl div:nth-child(even) {
-    border-left: 1px solid var(--line);
-  }
-  #codex-detail dl div:nth-child(n + 3) {
-    border-top: 1px solid var(--line);
+  #codex-detail[data-section='story'] dl dd {
+    font-size: 3.6cqw;
   }
   #codex-detail dt {
-    font-size: 3cqw;
+    font-size: 3.4cqw;
   }
   #codex-detail dd {
-    margin-top: 0.8cqw;
     font-size: 3.8cqw;
   }
+  .metered::after {
+    height: 0.8cqw;
+  }
   #codex-detail ul {
-    gap: 1.6cqw;
+    gap: 2cqw;
+  }
+  #codex-detail li {
+    padding-left: 3cqw;
+    border-left-width: 0.6cqw;
   }
   #codex-detail h4 {
     margin-top: 1cqw;
-    padding-top: 3cqw;
-    font-size: 3.4cqw;
+    font-size: 3.8cqw;
   }
   .transcript {
     gap: 2.4cqw;
@@ -360,7 +462,7 @@
     padding-bottom: 0.8cqw;
   }
   #story-line .avatar {
-    width: 7.6cqw;
+    width: 9cqw;
     min-width: 44px;
   }
   #story-text {

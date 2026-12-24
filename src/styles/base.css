@@ -29,6 +29,10 @@ canvas,
   height: 100%;
   image-rendering: auto;
 }
+/* 加载期间先垫上封面，画布出现后盖住它。 */
+#screen {
+  background: url('../../assets/scenery/assault.webp') center / cover;
+}
 /* 镜头暗角：静态图层，由合成器直接叠加。 */
 #lens {
   position: absolute;
@@ -60,9 +64,9 @@ kbd {
   letter-spacing: 0.06cqw;
   text-align: center;
   color: var(--ink);
-  background: linear-gradient(180deg, #2a3236, #141a1d);
-  border: 1px solid #ffffff2e;
-  border-bottom-color: #00000099;
+  background: linear-gradient(180deg, #343d41, #20282c);
+  /* 四边都用亮色描边：底边若用深色，在黑底上会像被裁掉一截。 */
+  border: 1px solid #ffffff52;
   border-radius: 0.25cqw;
-  box-shadow: 0 0.12cqw 0 #000a;
+  box-shadow: 0 0.14cqw 0 #59635f;
 }

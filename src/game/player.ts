@@ -27,6 +27,8 @@ export class Player {
   buffer = 0
   // 按下跳键穿过钢架后，松开之前不连跳。
   dropped = false
+  // 抓着吊索，只在撤离时使用。
+  hang = false
   cooldown = 0
   spreadRounds = 0
   // 按住开火以来 M 已连射的发数，松开、重按或换枪后清零。
@@ -52,6 +54,7 @@ export class Player {
       step: this.moving && this.floor ? this.stride : undefined,
       air: !this.floor ? this.vy : undefined,
       low: this.low,
+      hang: this.hang,
       kick: this.kick,
       landing: this.landing,
     }

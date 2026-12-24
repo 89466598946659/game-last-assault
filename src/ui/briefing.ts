@@ -1,7 +1,7 @@
 import { lineCue, typeCue } from '../audio'
 import type { Run } from '../game/run'
 import type { Ending } from '../stages/types'
-import { characters, script, stageLabel, stageName, type Chapter, type Line } from '../story'
+import { characters, script, stageName, type Chapter, type Line } from '../story'
 import { el, replay } from './dom'
 import { avatar } from './portraits'
 
@@ -34,6 +34,7 @@ function render(line: Line) {
   box.prepend(avatar(line.who))
   el('story-who').innerHTML = speaker(line)
   el('story-count').textContent = String(index + 1).padStart(2, '0') + ' / ' + String(lines.length).padStart(2, '0')
+  box.style.setProperty('--progress', String((index + 1) / lines.length))
   text().textContent = ''
 }
 
@@ -119,11 +120,11 @@ function roster(run: Run, duo: boolean) {
 
 // instant：重玩同一关时直接显示全部台词，不再逐字播放。
 export function openBriefing(chapter: Chapter, run: Run, duo: boolean, instant = false) {
-  open(chapter, stageLabel(chapter.stage), '进入' + stageName(chapter.stage), run, duo, instant)
+  open(chapter, stageName(chapter.stage), '进入' + stageName(chapter.stage), run, duo, instant)
 }
 // 通关后的尾声，与剧情页共用版式。
 export function openEnding(ending: Ending, run: Run, duo: boolean) {
-  open(ending, 'EPILOGUE', '查看战绩', run, duo, false)
+  open(ending, '终章', '查看战绩', run, duo, false)
 }
 function open(chapter: Ending, label: string, action: string, run: Run, duo: boolean, instant: boolean) {
   lines = script(chapter, duo)

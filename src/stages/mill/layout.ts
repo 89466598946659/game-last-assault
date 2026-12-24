@@ -21,11 +21,12 @@ export const millLayout: RouteLayout = {
     [1570, 146, 165, STEEL],
     [1950, 176, 185, SOLID],
     [2135, 145, 155, SOLID],
-    [2290, 215, 990, SOLID],
-    // 熔炼线
-    [2350, 164, 122, STEEL],
-    [2520, 121, 122, STEEL],
-    [2705, 154, 128, STEEL],
+    // 熔炼线：两座钢水池隔开三段路面，池上只有天车吊板可以落脚。
+    [2290, 215, 150, SOLID],
+    [2350, 164, 100, STEEL],
+    [2700, 215, 180, SOLID],
+    [2700, 154, 100, STEEL],
+    [3160, 215, 120, SOLID],
     [3110, 165, 134, STEEL],
     [3280, 180, 220, SOLID],
     [3500, 215, 840, SOLID],
@@ -51,16 +52,15 @@ export const millLayout: RouteLayout = {
     [870, 215],
     [966, 180],
     [1280, 160],
-    [1360, 215],
+    [1540, 215],
     [1470, 116, 'kneel'],
     [1630, 146],
     [1760, 215],
     [2010, 176],
     [2210, 145],
     [2390, 164],
-    [2585, 121],
-    [2760, 154, 'kneel'],
-    [2860, 215],
+    [2745, 154, 'kneel'],
+    [2765, 215],
     [3170, 165],
     [3350, 180],
     [3460, 180],
@@ -83,9 +83,9 @@ export const millLayout: RouteLayout = {
     [1030, 166, 'S'],
     [1700, 132, 'L'],
     [2170, 131, 'R'],
-    [2440, 150, 'S'],
-    [2560, 107, 'H'],
-    [2790, 140, 'M'],
+    [2420, 150, 'S'],
+    [2725, 200, 'H'],
+    [2775, 140, 'M'],
     [3210, 151, 'L'],
     [3655, 148, 'M'],
     [3845, 96, 'H'],
@@ -105,9 +105,9 @@ export const millLayout: RouteLayout = {
   ],
   fuel: [
     [842, 215],
-    [1310, 215],
+    [1120, 215],
     [1975, 176],
-    [2820, 215],
+    [2795, 215],
     [3420, 180],
     [4250, 215],
     [5040, 215],
@@ -132,11 +132,12 @@ export const millLayout: RouteLayout = {
     { at: 125, text: '履带巡检机 · 趴射或跳过' },
     { at: 410, text: '传送带 · 留意箭头方向' },
     { at: 615, text: '冲压机 · 抖动时马上离开' },
-    { at: 1350, text: '装配线 · 走上层钢架避开逆向带' },
-    { at: 2280, text: '高炉区 · 留意前方冲头' },
+    { at: 1150, text: '喷火兵 · 趴下躲火舌，打背后燃料罐' },
+    { at: 1400, text: '装配线 · 走上层钢架避开逆向带' },
+    { at: 2280, text: '高炉区 · 踩着吊板渡过钢水池', seconds: 2.2 },
     { at: 3470, text: '冷库转运线 · 注意连续冲压' },
     { at: 4510, text: '重型车间 · 突破最后防线' },
-    { at: length - 700, text: '绞肉机 · 躲开红区，双炮可击毁' },
+    { at: length - 700, text: '绞肉机 · 避开灯光照亮的落点，留意炉顶喷出的炉渣' },
   ],
 }
 
@@ -148,13 +149,34 @@ export const coldZone = [3200, 4470] as const
 export const belts = [
   [480, 360, 48],
   [1390, 425, -46],
-  [2350, 390, 58],
-  [2840, 370, -44],
+  [2300, 130, 58],
+  [2745, 125, -44],
   [3600, 580, 56],
   [4610, 480, -52],
 ]
-export const presses = [795, 1180, 1840, 2490, 2680, 3050, 3710, 3910, 4110, 4695, 4895]
-export const crawlerStarts = [445, 1340, 1740, 2430, 2960, 3650, 4030, 4630, 4970]
+// 首领脚下的传送带，第一阶段停着，之后把人往炉子方向带。速度按阶段取。
+export const bossBelt = [length - 440, 300] as const
+export const bossBeltSpeeds = [0, 34, 48]
+// 冲压机的位置和相位序号，序号决定各台错开的时间。
+export const presses = [[795, 0], [1180, 1], [1840, 2], [2830, 4], [3710, 6], [3910, 7], [4110, 8], [4695, 9], [4895, 10]] as const
+export const crawlerStarts = [445, 1590, 1740, 2405, 3215, 3650, 4030, 4630, 4970]
+
+// ───── 钢水池 ─────
+// 池子的起点和宽度。掉到 meltY 以下即损失一条命。
+export const pools = [[2440, 260], [2880, 280]] as const
+export const meltY = groundY + 18
+export const poolAt = (x: number) => pools.find(([at, w]) => x > at && x < at + w)
+// 天车吊板：中心点的两端、宽度和往返周期。第二座池的两块同时靠拢，在中间换乘。
+export const slingY = 203
+export const slings = [
+  { from: 2484, to: 2656, w: 84, period: 6.4 },
+  { from: 2912, to: 2988, w: 56, period: 5.2 },
+  { from: 3128, to: 3052, w: 56, period: 5.2 },
+] as const
+// 喷火兵的位置，首名独自守在冲压车间的空地上。
+export const flamers = [
+  [1335, 215], [1660, 215], [2060, 176], [3390, 180], [3555, 215], [4010, 215], [4225, 215], [4420, 175], [4580, 215], [4980, 215], [5190, 215],
+] as const
 
 // 冲压机与机械臂锤头的半宽。
 export const pressHalf = 20
@@ -176,6 +198,13 @@ export function ram(age: number) {
 // 冲压机的动作时间，抖动从 ramLock - pressShake 开始，到 ramLock 砸下。
 export const pressAge = (time: number, index: number) => ((time + index * 1.37) % 3.6) + ramLock - pressShake
 export const pressShaking = (age: number) => age < ramLock
+
+// 「绞肉机」喷出的炉渣：炉口相对机座的位置、喷出前的预告、飞行和燃烧时间（秒），以及火滩半宽。
+export const slagMouth = { x: 60, y: 52 }
+export const slagCharge = 0.8
+export const slagFlight = 1.35
+export const slagBurn = 1.3
+export const slagHalf = 13
 
 // 「绞肉机」机座左侧的两门炮：炮耳到机座左缘的距离和炮管长度。高度与第一关堡垒相同，共用命中判定。
 export const cannonPivot = 14

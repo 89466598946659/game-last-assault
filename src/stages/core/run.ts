@@ -5,7 +5,7 @@ import { SOLID, STEEL, type Platform } from '../../game/layout'
 import type { Player } from '../../game/player'
 import { tetheredEnd } from '../../game/route'
 import { Run, type Bullet } from '../../game/run'
-import { bossBarHp, bossBars, huskSpec, infected, larvaSpec, phageSpec, type Guard } from '../../game/units'
+import { bossHp, huskSpec, infected, larvaSpec, phageSpec, type Guard } from '../../game/units'
 import { Gun, Supply } from '../../game/weapons'
 import { openingNotice } from '../../story'
 import {
@@ -63,7 +63,7 @@ export class CoreRun extends Run {
   protected readonly bulletFloor = 268
 
   constructor(duo: boolean) {
-    super(7, duo, openingNotice(7), duo ? bossBarHp.eve.duo : bossBarHp.eve.solo)
+    super(7, duo, openingNotice(7), bossHp.eve[duo ? 'duo' : 'solo'])
     this.platforms = terrain.map(p => ({ ...p }))
     this.floor = this.platforms.find(p => p.x === cageX)!
     this.springs = this.platforms.filter(p => springs.some(([x, y]) => p.x === x && p.y === y))
@@ -85,7 +85,7 @@ export class CoreRun extends Run {
   }
   get progress() {
     if (this.leg === 'route') return (this.cam / routeEnd) * 0.55
-    if (this.leg === 'cage') return 0.55 + 0.2 * (1 - this.boss / (bossBars * this.barHp))
+    if (this.leg === 'cage') return 0.55 + 0.2 * (1 - this.boss / this.fullHp)
     return Math.min(1, 0.75 + 0.25 * (this.camY / exitCamY))
   }
   get inFort() {
@@ -584,7 +584,7 @@ export class CoreRun extends Run {
         this.hitBoss(b.damage, x, y)
         if (this.leg !== 'cage') return true
         this.pain += b.damage
-        if (this.boss < this.barHp * 0.15) this.pulse.period = cagePace[3]
+        if (this.boss < this.fullHp * 0.05) this.pulse.period = cagePace[3]
         if (this.pain >= (this.duo ? spasmEvery.duo : spasmEvery.solo)) {
           this.pain = 0
           const { goal } = cage
@@ -685,9 +685,12 @@ export class CoreRun extends Run {
     this.bullets = []
     this.rubble = []
     this.notice = 0
-    this.players.filter(p => p.lives > 0).forEach((p, i) => {
+    const hangers = this.players.filter(p => p.lives > 0)
+    hangers.forEach((p, i) => {
       p.respawn = p.protection = 0
-      p.x = ropeX + (i ? 9 : -2)
+      // 单人抓套圈正中，两人分在两侧，面对面抓。
+      p.x = ropeX + (hangers.length < 2 ? -2 : i ? 6 : -6)
+      p.hang = true
       p.dir = i ? -1 : 1
       p.angle = p.floor = 0
       p.vy = -40
@@ -702,9 +705,9 @@ export class CoreRun extends Run {
     return ropeLift * t * t
   }
   private hoist() {
-    this.players.forEach((p, i) => {
-      if (p.active) p.y = ropeEnd + 34 + i * 26 - this.lift
-    })
+    // 举过头顶的手正好落在套圈底部，两人抓的是两侧，略高一些。
+    const hangers = this.players.filter(p => p.active)
+    for (const p of hangers) p.y = ropeEnd + (hangers.length < 2 ? 49 : 42) - this.lift
   }
   private updateRubble(active: Player[], dt: number) {
     this.rubbleWait -= dt

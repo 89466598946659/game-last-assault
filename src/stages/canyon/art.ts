@@ -2,18 +2,36 @@ import { H, W, clamp01, groundY, waterSurface } from '../../game/constants'
 import { fortSink, owlGuns, owlSides } from '../../game/geometry'
 import { SOLID, type Platform } from '../../game/layout'
 import { muzzleWarning, type BossGun } from '../../game/units'
-import { box, picture, texture, type Pen } from '../../render/art'
+import { brighten, box, cut, picture, poseSheet, texture, type Pen } from '../../render/art'
 import { ember, drawWater } from '../../render/effects'
-import { flames } from '../../render/grains'
+import { flames, heatGlow } from '../../render/grains'
 import { drawIncoming } from '../../render/hud'
 import { drawPlatform } from '../../render/props'
 import { breach, drawGunDamage, drawSites, mist, plume, shearGun, wreckIndex, type Site } from '../../render/sites'
-import { heightAt, last, ledgeWidth, movers, rise, summit, viewAt } from './layout'
-import { ringBurn, ringCharge, ringRadius, ringSize, type CanyonRun } from './run'
+import { crumbleTime, heightAt, last, ledgeWidth, movers, regrowTime, rise, summit, viewAt } from './layout'
+import { ringBurn, ringCharge, ringRadius, ringSize, type CanyonRun, type Eagle } from './run'
 
 const gorge = picture(new URL('../../../assets/scenery/canyon.webp', import.meta.url))
 const aircraft = picture(new URL('../../../assets/actors/owl.webp', import.meta.url))
 const terrain = picture(new URL('../../../assets/scenery/ledges.webp', import.meta.url))
+const crag = picture(new URL('../../../assets/scenery/crag.webp', import.meta.url), 1536)
+const salvage = picture(new URL('../../../assets/scenery/salvage.webp', import.meta.url), 1536)
+const blaze = picture(new URL('../../../assets/scenery/blaze.webp', import.meta.url))
+const raptor = picture(new URL('../../../assets/actors/eagle.webp', import.meta.url), 1254)
+const wings = {
+  up: [24, 64, 316, 436, 210, 400],
+  level: [384, 264, 448, 216, 625, 385],
+  down: [856, 324, 380, 276, 1080, 385],
+  poise: [20, 760, 300, 364, 190, 930],
+  dive: [376, 860, 412, 168, 600, 945],
+  glide: [812, 736, 432, 352, 1040, 985],
+} as const
+let pose: Awaited<ReturnType<typeof poseSheet<keyof typeof wings>>>
+// 崩裂岩台和六块碎石的裁切框。
+const chunks = [
+  [32, 692, 224, 176], [288, 688, 220, 176], [548, 696, 208, 176],
+  [788, 692, 212, 176], [1036, 692, 216, 180], [1284, 696, 224, 180],
+] as const
 const sites: readonly Site[] = [
   ['tower', -6, heightAt(19) + 2, 103],
   ['station', -28, heightAt(39) + 4, 135],
@@ -21,22 +39,27 @@ const sites: readonly Site[] = [
   ['station', -28, heightAt(64) + 4, 135],
   ['station', -28, heightAt(84) + 4, 135],
   ['tower', -6, heightAt(99) + 2, 105],
-  ['station', 374, heightAt(109) + 4, 135],
+  ['station', -28, heightAt(109) + 4, 135],
   ['cold', 373, heightAt(114), 93],
 ]
 
 // 夜枭贴图，按双炮的击毁情况各备一张。原点在机身中心，即贴图的 (88, 45)。
 let owls: HTMLCanvasElement[]
-// 火环贴图，火团沿圆周错落分布。半径 ringSize，四周留出焰尾的余量。
+// 不规则的火环，缺口和长短火舌由素材带来。素材中火环的平均半径约为图宽的三分之一。
 let ringTile: HTMLCanvasElement
-const ringSpan = ringSize * 2 + 36
+const ringSpan = ringSize / 0.335
 export async function prepareCanyon() {
-  await Promise.all([gorge, aircraft, terrain].map(image => image.decode()))
-  ringTile = texture(ringSpan, ringSpan, paintRing)
+  await Promise.all([gorge, aircraft, terrain, crag, salvage, blaze].map(image => image.decode()))
+  pose = await poseSheet(raptor, wings, 0.1, 1.25)
+  ringTile = texture(ringSpan, ringSpan, c => {
+    c.imageSmoothingQuality = 'high'
+    c.drawImage(blaze, 0, 0, ringSpan, ringSpan)
+  })
   owls = [0, 1, 2, 3].map(wreck =>
     texture(176, 58, c => {
       c.imageSmoothingQuality = 'high'
       c.drawImage(aircraft, 0, 0, 176, 58)
+      brighten(c, 1.35)
       // 切掉吊舱下方的枪管，保留吊舱。
       const edge = [[-10, 1.5], [-6, -0.5], [-4, 2], [-1.5, -0.5], [1, 2.5], [3.5, 0], [6, 1.5], [10, -0.5]]
       owlSides.forEach((side, i) => {
@@ -48,25 +71,6 @@ export async function prepareCanyon() {
   )
 }
 
-function paintRing(c: Pen) {
-  c.translate(ringSpan / 2, ringSpan / 2)
-  c.globalCompositeOperation = 'lighter'
-  // 黄金分割取样，火团大小和内外偏移都均匀散开，不出现成段的疏密。
-  const spread = (i: number, k: number) => (i * k) % 1
-  for (let i = 0; i < 220; i++) {
-    const a = spread(i, 0.618034) * Math.PI * 2
-    const d = ringSize + (spread(i, 0.754878) - 0.5) * 9
-    const r = 3.5 + 5 * spread(i, 0.56984)
-    const x = Math.cos(a) * d
-    const y = Math.sin(a) * d
-    const heat = c.createRadialGradient(x, y, 0, x, y, r)
-    heat.addColorStop(0, '#ffb84a4a')
-    heat.addColorStop(0.4, '#ff6a1838')
-    heat.addColorStop(1, '#e0280000')
-    c.fillStyle = heat
-    c.fillRect(x - r, y - r, r * 2, r * 2)
-  }
-}
 export function canyonBackground(c: Pen, g: CanyonRun) {
   const h = (W * gorge.height) / gorge.width
   const offset = (h - H) * (1 - g.progress)
@@ -115,7 +119,46 @@ export function canyonPlatform(c: Pen, p: Platform, g: CanyonRun) {
   if (!alpha) return
   c.save()
   c.globalAlpha = alpha
-  paintPlatform(c, p, g.time)
+  const crumble = g.crumbles.find(({ deck }) => deck === p)
+  if (crumble) paintCrumble(c, p, crumble.age, g.time)
+  else paintPlatform(c, p, g.time)
+  c.restore()
+}
+// 踩上后抖动，越临近塌落幅度越大，不画红色提示。
+function paintCrumble(c: Pen, { x, y, w }: Platform, age: number, time: number) {
+  const power = age >= 0 ? 0.4 + 1.3 * (age / crumbleTime) : 0
+  cut(c, crag, 20, 260, 1496, 228, x - 2 + power * Math.sin(time * 91), y - 3 + power * 0.5 * Math.sin(time * 73), w + 4, 24)
+}
+// 塌落的碎块，恢复前一刻岩台渐显。
+function drawCrumbles(c: Pen, g: CanyonRun) {
+  for (const { deck, gone } of g.crumbles) {
+    if (gone <= 0 || deck.y < g.camY - 60 || deck.y > g.camY + H + 40) continue
+    const t = regrowTime - gone
+    c.save()
+    if (t < 1.1) {
+      c.globalAlpha = clamp01((1.1 - t) * 2)
+      chunks.forEach(([sx, sy, sw, sh], i) => {
+        c.save()
+        c.translate(deck.x + ((i + 0.5) / 6) * deck.w + (i - 2.5) * t * 9, deck.y + 9 + t * 25 + 330 * t * t)
+        c.rotate((i % 2 ? 1 : -1) * t * (2 + (i % 3)))
+        cut(c, crag, sx, sy, sw, sh, -10, -8, 20, 16)
+        c.restore()
+      })
+    }
+    if (gone < 0.5) {
+      c.globalAlpha = (1 - gone / 0.5) * 0.6
+      paintCrumble(c, deck, -1, g.time)
+    }
+    c.restore()
+  }
+}
+export function drawEagle(c: Pen, e: Pick<Eagle, 'x' | 'y' | 'face' | 'state' | 'age' | 'hit' | 'vx' | 'vy'>) {
+  const beat = (['up', 'level', 'down', 'level'] as const)[Math.floor(e.age * 11) % 4]
+  c.save()
+  c.translate(e.x, e.y)
+  c.scale(e.face, 1)
+  if (e.state === 'dive') c.rotate(Math.atan2(e.vy, Math.abs(e.vx)))
+  pose(c, e.state === 'dive' ? 'dive' : e.state === 'poise' ? 'poise' : e.state === 'leave' ? 'glide' : beat, e.hit > 0)
   c.restore()
 }
 // 往复平台挂在两岸之间的钢索上，滑轮随平台滚动。
@@ -225,7 +268,7 @@ export function drawOwl(c: Pen, x: number, y: number, time: number, wait: number
       box(c, at - 3, y + 5, 6, 3, Math.floor(wait * 16) % 2 ? '#fff999' : '#ff2828')
     }
 }
-// 火圈下落时两层火环反向旋转，落地后余火沿地面铺开。
+// 火圈下落时两层火环以不同转速反向翻卷，忽大忽小，落地后余火沿地面铺开。
 function drawRings(c: Pen, g: CanyonRun) {
   for (const ring of g.rings) {
     c.save()
@@ -235,24 +278,22 @@ function drawRings(c: Pen, g: CanyonRun) {
       c.globalAlpha = Math.min(1, life * 2)
       for (let i = -4; i <= 4; i++) {
         c.save()
-        c.translate(i * 11, summit - ring.y - 2)
-        flames(c, g.time + i * 0.37, 6 + life * 4)
+        c.translate(i * 5.5, summit - ring.y - 1)
+        flames(c, g.time + i * 0.37, 3 + life * 2)
         c.restore()
       }
     } else {
       const size = (ringRadius(ring.age) / ringSize) * ringSpan
+      heatGlow(c, 0, 0, size * 0.5, g.time, false, 0.35)
       c.globalCompositeOperation = 'lighter'
-      for (const spin of [3.1, -4.3]) {
+      for (const [spin, stretch, alpha] of [[2.3, 1, 1], [-1.5, 0.93, 0.6]] as const) {
+        const lick = 1 + Math.sin(g.time * 19 * stretch) * 0.045
         c.save()
+        c.globalAlpha = alpha * (0.88 + 0.12 * Math.sin(g.time * 31 + spin))
         c.rotate(g.time * spin)
+        c.scale(stretch * lick * Math.sign(spin), stretch * (2 - lick))
         c.drawImage(ringTile, -size / 2, -size / 2, size, size)
         c.restore()
-      }
-      for (let i = 0; i < 14; i++) {
-        const a = i * 0.449 + g.time * 2.4
-        const d = ringRadius(ring.age) + Math.sin(g.time * 17 + i * 2.3) * 5
-        const r = 3 + 2 * Math.abs(Math.sin(g.time * 11 + i))
-        c.drawImage(ember, Math.cos(a) * d - r, Math.sin(a) * d - r, r * 2, r * 2)
       }
     }
     c.restore()
@@ -262,12 +303,12 @@ function drawRings(c: Pen, g: CanyonRun) {
 function drawCharge(c: Pen, t: number, time: number) {
   c.save()
   c.globalCompositeOperation = 'lighter'
-  const r = 9 + t * 15 + Math.sin(time * 40) * 1.5
+  const r = 5 + t * 8 + Math.sin(time * 40)
   c.globalAlpha = 0.45 + 0.55 * t
   c.drawImage(ember, -r, -r, r * 2, r * 2)
   for (let i = 0; i < 9; i++) {
     const near = (time * 2.2 + i / 9) % 1
-    const d = 30 * (1 - near)
+    const d = 18 * (1 - near)
     const a = i * 2.4
     c.drawImage(ember, Math.cos(a) * d - 2.5, Math.sin(a) * d - 2.5, 5, 5)
   }
@@ -297,25 +338,10 @@ export function drawCanyon(c: Pen, g: CanyonRun) {
     c.drawImage(terrain, sx, sy, sw, sh, -13, -12, 26, 24)
     c.restore()
   }
+  drawCrumbles(c, g)
+  for (const e of g.eagles) drawEagle(c, e)
   if (g.inFort) {
     const fall = fortSink(g.finale)
-    if (g.lockX !== undefined && !g.finale) {
-      const aim = g.lockX
-      c.save()
-      c.strokeStyle = '#ff775dcc'
-      c.lineWidth = 0.9
-      c.setLineDash([4, 4])
-      c.beginPath()
-      c.moveTo(g.owl.x, g.owl.y)
-      c.lineTo(aim, summit - 12)
-      c.stroke()
-      c.setLineDash([])
-      c.beginPath()
-      c.ellipse(aim, summit - 3, 14 + g.bossWait * 18, 4, 0, 0, Math.PI * 2)
-      c.stroke()
-      box(c, aim - 1, summit - 20, 2, 18, '#ff4937')
-      c.restore()
-    }
     if (!g.finale) drawRings(c, g)
     c.save()
     c.translate(g.owl.x, g.owl.y + fall * 110)
@@ -332,57 +358,26 @@ export function drawCanyon(c: Pen, g: CanyonRun) {
   }
 }
 
-function cylinder(c: Pen, x: number, y: number, size: number, t: number) {
+// 半沉的低温罐，水线、碎浪和倒影都在素材里，随波起伏。
+const canisters = [[136, 56, 896, 296], [152, 380, 876, 300], [144, 708, 880, 296]] as const
+function cylinder(c: Pen, i: number, x: number, y: number, size: number, t: number) {
+  const [sx, sy, sw, sh] = canisters[i]
+  const w = 92 * size
+  const h = (w * sh) / sw
   c.save()
-  c.translate(x, y + Math.sin(t * 3) * 1.4)
-  c.scale(size, size)
-  for (let i = 0; i < 6; i++) box(c, -38 - i * 6 + Math.sin(t * 4 + i) * 4, i % 4, 14, 0.6, '#cee7ef88')
-  c.beginPath()
-  c.rect(-40, -32, 80, 33)
-  c.clip()
-  c.rotate(-0.12 + Math.sin(t * 2) * 0.07)
-  const metal = c.createLinearGradient(0, -15, 0, 5)
-  for (const [pos, color] of [
-    [0, '#475965'],
-    [0.2, '#f9deb1'],
-    [0.42, '#93a8b6'],
-    [0.85, '#354853'],
-    [1, '#1b2328'],
-  ] as const)
-    metal.addColorStop(pos, color)
-  c.fillStyle = metal
-  c.fillRect(-28, -15, 55, 20)
-  for (const at of [-26, 20]) {
-    box(c, at, -15, 5, 19, '#134f74')
-    box(c, at, -12, 5, 2, '#82bad3')
-  }
-  c.beginPath()
-  c.ellipse(27, -5, 5, 10, 0, 0, Math.PI * 2)
-  c.fillStyle = '#172631'
-  c.fill()
-  c.strokeStyle = '#889396'
-  c.lineWidth = 1.3
-  c.stroke()
-  c.fillStyle = '#13212a'
-  c.font = '900 7px monospace'
-  c.fillText('ORIGIN', -16, -5)
-  c.beginPath()
-  c.moveTo(12, -15)
-  c.lineTo(7, -10)
-  c.lineTo(13, -8)
-  c.lineTo(9, -2)
-  c.strokeStyle = '#19202a'
-  c.stroke()
+  c.translate(x, y + Math.sin(t * 1.7) * 1.1 * size)
+  c.rotate(Math.sin(t * 1.2 + 1) * 0.022)
+  c.imageSmoothingQuality = 'high'
+  cut(c, salvage, sx, sy, sw, sh, -w / 2, -h * 0.72, w, h)
   c.restore()
 }
-
 
 // 战后演出的动态细节，motion 为已播放秒数。
 export function canyonDebrief(c: Pen, motion: number) {
   plume(c, 80, 97, motion, 33)
   for (let i = 0; i < 48; i++)
     box(c, (i * 103 + motion * 21) % 510, 147 + ((i * 23) % 51), 3 + Math.sin(i + motion * 5) * 2, 0.55, '#dfecffaa')
-  cylinder(c, 155 + motion * 31, 157, 0.6, motion)
-  cylinder(c, 45 + motion * 44, 187, 1.15, motion + 1)
-  cylinder(c, 282 + motion * 26, 169, 0.8, motion + 3)
+  cylinder(c, 0, 155 + motion * 31, 157, 0.6, motion)
+  cylinder(c, 1, 45 + motion * 44, 187, 1.15, motion + 1)
+  cylinder(c, 2, 282 + motion * 26, 169, 0.8, motion + 3)
 }

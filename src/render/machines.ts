@@ -1,6 +1,6 @@
 import { coreX, coreHeight, coreRadius, fortGuns, fortPortHeights, fortPorts, fortSink, turretPivot, turretReach } from '../game/geometry'
 import { muzzleWarning, turretSpec, type BossGun } from '../game/units'
-import { cut, dusk, picture, texture, tint, type Pen } from './art'
+import { brighten, cut, dusk, picture, texture, tint, type Pen } from './art'
 import { drawFlash } from './effects'
 import { breach, drawGunDamage, shearGun, wreckIndex } from './sites'
 import { teamColors } from './theme'
@@ -24,7 +24,10 @@ function variants(w: number, h: number, paint: (c: Pen) => void) {
 async function loadDrone() {
   const image = picture(new URL('../../assets/actors/drone.webp', import.meta.url), 1774)
   await image.decode()
-  return variants(40, 16, c => cut(c, image, 0, 98, 1774, 680, 0, 0, 40, 16))
+  return variants(40, 16, c => {
+    cut(c, image, 0, 98, 1774, 680, 0, 0, 40, 16)
+    brighten(c, 1.3)
+  })
 }
 async function loadTurret() {
   const image = picture(new URL('../../assets/actors/turret.webp', import.meta.url), 1254)
@@ -32,10 +35,14 @@ async function loadTurret() {
   // 只取炮台上半部的装甲炮座，装在首领机体上。
   const mount = (c: Pen) => cut(c, image, 210, 0, 810, 600, 0, 0, 28, 21)
   return {
-    body: variants(36, 32, c => cut(c, image, 68, 0, 1118, 928, 0, 0, 36, 32)),
+    body: variants(36, 32, c => {
+      cut(c, image, 68, 0, 1118, 928, 0, 0, 36, 32)
+      brighten(c, 1.3)
+    }),
     barrel: texture(25, 6, c => {
       c.imageSmoothingQuality = 'high'
       cut(c, image, 16, 1040, 1224, 208, 0, 0, 25, 6)
+      brighten(c, 1.3)
     }),
     mount: variants(28, 21, mount),
     burnt: texture(28, 21, c => {

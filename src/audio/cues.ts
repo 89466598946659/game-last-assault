@@ -139,6 +139,35 @@ export function press() {
   tone(1850, 155, 0.23, 0.26, 'noise')
   tone(360, 210, 0.29, 0.045, 'triangle')
 }
+// 第一关：雷声、草丛抖动。
+export function thunder() {
+  tone(190, 34, 1.7, 0.16, 'noise')
+  tone(62, 27, 1.3, 0.09, 'sine')
+}
+export function rustle() {
+  tone(3100, 1500, 0.2, 0.07, 'noise')
+  tone(2300, 3400, 0.26, 0.05, 'noise')
+}
+// 第二关：点亮火种、喷火、坠入钢水。
+export function ignite() {
+  tone(1900, 3300, 0.12, 0.06, 'noise')
+  tone(240, 420, 0.5, 0.025, 'triangle')
+}
+export function blaze() {
+  tone(780, 260, 1, 0.16, 'noise')
+  tone(92, 58, 0.9, 0.06, 'sawtooth')
+}
+export function sizzle() {
+  tone(3400, 700, 0.8, 0.14, 'noise')
+}
+// 第三关：崖鹰鸣叫与俯冲。
+export function screech() {
+  tone(2100, 2900, 0.12, 0.04, 'sawtooth')
+  tone(2800, 1500, 0.42, 0.035, 'sawtooth')
+}
+export function swoop() {
+  tone(1400, 380, 0.5, 0.07, 'noise')
+}
 // 第四关：尸潮低吼、楼体开裂、酸液和巨像脚步。
 export function groan() {
   tone(128, 71, 0.62, 0.05, 'sawtooth')
@@ -173,7 +202,7 @@ export function engine() {
   tone(46, 92, 0.95, 0.11, 'sawtooth')
   tone(260, 540, 0.8, 0.06, 'noise')
 }
-// 第六关：激光充能与射出、触手挥动、巨口吸气、液面上涌。
+// 第六关：激光充能与射出、触手挥动、巨口吸气。
 export function charge() {
   tone(420, 1900, 0.42, 0.03, 'sine')
 }
@@ -188,10 +217,6 @@ export function lash() {
 export function inhale() {
   tone(260, 1300, 2.1, 0.16, 'noise')
   tone(62, 118, 2, 0.07, 'sawtooth')
-}
-export function surge() {
-  tone(900, 180, 0.9, 0.17, 'noise')
-  tone(120, 52, 0.7, 0.07, 'sine')
 }
 export const alarm = () => notes([690, 540], 0.104)
 // 第七关：心跳两响、弹肌、瓣膜、骨刺、肉壁挤压、咬合、惨叫和坍塌。心跳的 power 随深入核心加大。
