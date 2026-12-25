@@ -196,7 +196,7 @@ export const rivers = [
   [3340, 288, 211],
 ] as const
 
-// ───── 雷雨高草 ─────
+// ───── 高草 ─────
 // 每片高草的起点、地面高度和宽度，避开危桥、油桶和炮台。第一片没有伏兵，用来教学。
 export const meadows = [
   [960, 210, 140],
@@ -215,6 +215,3 @@ export const stalkers: readonly (readonly [x: number, y: number, behind?: boolea
   [1590, 211], [1990, 209], [2050, 209, true], [2395, 215], [2510, 215], [2695, 215], [2755, 215, true], [3185, 211, true],
   [3285, 211], [3825, 215, true], [3875, 215], [4530, 211], [4590, 211, true], [4645, 211], [5070, 215], [5145, 215, true],
 ]
-// 雨势随镜头推进变化，0 到 1：过第一座山脊后渐起，堡垒前转小。
-export const rainfall = (cam: number) =>
-  Math.min(1, Math.max(0, (cam - 1300) / 450)) * (1 - 0.7 * Math.min(1, Math.max(0, (cam - 4500) / 500)))

@@ -41,16 +41,10 @@ const front = 25
 const back = 33
 let blades: HTMLCanvasElement
 let thicket: HTMLCanvasElement
-// 雨云，压在天空上方。
-let clouds: HTMLCanvasElement
 // 伏兵抖动时单独摇晃的一丛草。
 const tuftWidth = 44
 let tuft: HTMLCanvasElement
 let bush: HTMLCanvasElement
-// 雨丝贴图，纵向可循环。
-const rainW = 240
-const rainH = 270
-let rainTile: HTMLCanvasElement
 let pose: Awaited<ReturnType<typeof poseSheet<keyof typeof stances>>>
 const stances = {
   prone: [4, 328, 456, 172, 240, 498],
@@ -70,14 +64,6 @@ export async function prepareJungle() {
     })
   blades = row(56, 390, front)
   thicket = row(644, 334, back)
-  clouds = texture(W, 150, c => {
-    const shade = c.createLinearGradient(0, 0, 0, 150)
-    shade.addColorStop(0, '#111a27f4')
-    shade.addColorStop(0.45, '#1a2634d8')
-    shade.addColorStop(1, '#1a263400')
-    c.fillStyle = shade
-    c.fillRect(0, 0, W, 150)
-  })
   const clump = (y: number, h: number, height: number) => texture(tuftWidth, height, c => {
     cut(c, meadow, 300, y, 540, h, 0, 0, tuftWidth, height)
     // 两侧渐隐，融进整片草里。
@@ -89,23 +75,6 @@ export async function prepareJungle() {
   })
   tuft = clump(56, 390, front)
   bush = clump(644, 334, back)
-  rainTile = texture(rainW, rainH, c => {
-    c.lineCap = 'round'
-    for (let i = 0; i < 90; i++) {
-      const x = (i * 97.3) % rainW
-      const y = (i * 61.7) % rainH
-      const l = 9 + (i % 5) * 3
-      c.strokeStyle = i % 3 ? '#b9d2e638' : '#d4e6f25c'
-      c.lineWidth = i % 3 ? 0.35 : 0.5
-      // 越界的雨丝在对侧补画，循环时不断开。
-      for (const dx of [0, -rainW]) for (const dy of [0, -rainH]) {
-        c.beginPath()
-        c.moveTo(x + dx + l * 0.22, y + dy)
-        c.lineTo(x + dx, y + dy + l)
-        c.stroke()
-      }
-    }
-  })
   backdrop = texture(576, H, (c) => {
     c.drawImage(jungle, 0, -10, 576, 384)
     const haze = c.createLinearGradient(0, 45, 0, H)
@@ -116,19 +85,10 @@ export async function prepareJungle() {
     c.fillRect(0, 0, 576, H)
   })
 }
-export function jungleBackground(c: Pen, { cam, camEnd, time, rain, bolt }: JungleRun) {
+export function jungleBackground(c: Pen, { cam, camEnd, time }: JungleRun) {
   const offset = Math.round((96 * scale * cam) / camEnd)
   c.drawImage(backdrop, offset, 0, W * scale, H * scale, 0, 0, W, H)
-  if (rain) {
-    box(c, 0, 0, W, H, `rgba(6,13,28,${rain * 0.4})`)
-    c.globalAlpha = rain
-    c.drawImage(clouds, 0, 0, W, 150)
-    c.globalAlpha = 1
-  }
-  // 闪电只照亮远景，不闪全屏。
-  if (bolt) box(c, 0, 0, W, H, `rgba(176,205,240,${bolt * 0.26})`)
-  // 下雨后萤火虫隐去。
-  for (let i = 0; i < 35 * (1 - rain); i++) {
+  for (let i = 0; i < 35; i++) {
     const x = (((i * 137 + time * 5 - cam * 0.55) % W) + W) % W
     const y = 92 + ((i * 47) % 129) + Math.sin(time + i) * 5
     c.fillStyle = '#ffdf9180'
@@ -189,9 +149,9 @@ export function jungleScenery(c: Pen, g: JungleRun) {
   for (const [x, w, y] of rivers) if (visible(g, x, w)) drawBridge(c, x, y, w, t)
   for (const [x, y, w] of meadows) if (visible(g, x, w)) grass(c, g, thicket, x, y, w, back, 0.5)
 }
-// 整片草以根部为轴随风摆动，雨越大摆得越开。
+// 整片草以根部为轴随风摆动。
 function grass(c: Pen, g: JungleRun, tile: HTMLCanvasElement, x: number, y: number, w: number, height: number, phase: number) {
-  const lean = Math.sin(g.time * (1.3 + g.rain) + x + phase) * (0.05 + g.rain * 0.07) - g.rain * 0.08
+  const lean = Math.sin(g.time * 1.3 + x + phase) * 0.05
   c.save()
   c.translate(x, y + 2)
   c.transform(1, 0, -lean, 1, 0, 0)
@@ -203,7 +163,7 @@ function grass(c: Pen, g: JungleRun, tile: HTMLCanvasElement, x: number, y: numb
   }
   c.restore()
 }
-export function drawStalker(c: Pen, s: Pick<Stalker, 'x' | 'y' | 'state' | 'face' | 'hit' | 'travel'>, lit = 0) {
+export function drawStalker(c: Pen, s: Pick<Stalker, 'x' | 'y' | 'state' | 'face' | 'hit' | 'travel'>) {
   const name =
     s.state === 'hide' ? 'prone' : s.state === 'rustle' || s.state === 'rest' ? 'coil' : s.state === 'leap' ? 'leap'
     : (['run0', 'run1', 'run2', 'run1'] as const)[Math.floor(s.travel * 0.09) % 4]
@@ -212,16 +172,12 @@ export function drawStalker(c: Pen, s: Pick<Stalker, 'x' | 'y' | 'state' | 'face
   if (s.state === 'run' || s.state === 'rest') oval(c, 0, 0, 11, 1.7, '#07131588')
   c.scale(s.face, 1)
   pose(c, name, s.hit > 0)
-  if (lit) {
-    c.globalAlpha = lit * 0.75
-    pose(c, name, true)
-  }
   c.restore()
 }
 export function jungleMachinery(c: Pen, g: JungleRun) {
-  for (const s of g.stalkers) if (s.life > 0 && visible(g, s.x - 30, 60)) drawStalker(c, s, s.state === 'hide' ? g.bolt : 0)
+  for (const s of g.stalkers) if (s.life > 0 && visible(g, s.x - 30, 60)) drawStalker(c, s)
 }
-// 前排草和雨在人物之前、子弹之后。
+// 前排草在人物之前、子弹之后。
 export function jungleVeil(c: Pen, g: JungleRun) {
   for (const [x, y, w] of meadows) if (visible(g, x, w)) grass(c, g, blades, x, y, w, front, 0)
   // 趴在草里的玩家透出身形，免得找不到自己。
@@ -241,17 +197,6 @@ export function jungleVeil(c: Pen, g: JungleRun) {
     c.drawImage(tuft, -tuftWidth / 2, -front - 5, tuftWidth, front + 5)
     c.restore()
   }
-  if (!g.rain) return
-  c.save()
-  c.globalAlpha = g.rain
-  for (const [speed, depth, size] of [[430, 0.7, 1], [560, 1, 1.5]] as const) {
-    const w = rainW * size
-    const h = rainH * size
-    const left = -((((g.cam * depth + g.time * speed * 0.22) % w) + w) % w)
-    const top = ((g.time * speed) % h) - h
-    for (let x = left; x < W; x += w) for (let y = top; y < H; y += h) c.drawImage(rainTile, g.cam + x, y, w, h)
-  }
-  c.restore()
 }
 export function junglePlatform(c: Pen, p: Platform) {
   if (p.type === SOLID) ground(c, p.x, p.y, p.w)

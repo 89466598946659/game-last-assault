@@ -163,11 +163,7 @@ export function press() {
   tone(1850, 155, 0.23, 0.26, 'noise')
   tone(360, 210, 0.29, 0.045, 'triangle')
 }
-// 第一关：雷声、草丛抖动。
-export function thunder() {
-  tone(190, 34, 1.7, 0.16, 'noise')
-  tone(62, 27, 1.3, 0.09, 'sine')
-}
+// 第一关：草丛抖动。
 export function rustle() {
   tone(3100, 1500, 0.2, 0.07, 'noise')
   tone(2300, 3400, 0.26, 0.05, 'noise')

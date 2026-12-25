@@ -336,7 +336,7 @@ export const sections: Section[] = [
         tag: '第一关 · 黑蝎步兵',
         art: () => scene(60, 50, c => drawStalker(c, { x: 30, y: 46, state: 'run', face: 1, travel: 0, hit: 0 })),
         stats: [['生命', String(stalkerSpec.life)], ['分值', String(stalkerSpec.points)], ['草动', `${stalkerSpec.rustle} 秒`], ['第一关', `${stalkers.length} 名`]],
-        text: '披着伪装网趴在高草里的刀手，不开枪。有人走近时草丛先抖动，随后持刀跃出，落地后追着人跑。闪电亮起时能看到他的轮廓。',
+        text: '披着伪装网趴在高草里的刀手，不开枪。有人走近时草丛先抖动，随后持刀跃出，落地后追着人跑。',
         tips: ['趴下射击可以提前打中草里的人，站着平射会从他头顶飞过。', '你也可以趴进高草，只要不开枪，步兵就不会向你开火。'],
       },
       {

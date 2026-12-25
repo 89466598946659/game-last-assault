@@ -107,7 +107,7 @@ export abstract class Run {
   cannonFlash = 0
   // 首领被击毁后经过的时间。
   finale = 0
-  // 首领倒下后时钟照走，雨、水面和待机动作不会定住，这段时间不计入战斗用时。
+  // 首领倒下后时钟照走，水面和待机动作不会定住，这段时间不计入战斗用时。
   private epilogue = 0
   get combatTime() {
     return this.time - this.epilogue

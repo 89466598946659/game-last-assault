@@ -39,11 +39,11 @@ export const jungle: StageDef<JungleRun> = {
   ambience(g) {
     const river = rivers.some(([x, w]) => Math.abs(g.cam + leadX - (x + w / 2)) < riverRange)
     return {
-      cutoff: Math.max(river ? 1500 : 480, 480 + 2300 * g.rain),
-      wind: Math.max(river ? 0.115 : 0.067, 0.067 + 0.07 * g.rain),
+      cutoff: river ? 1500 : 480,
+      wind: river ? 0.115 : 0.067,
       pitch: 54,
       hum: 0,
-      detail: g.finale >= revealAt ? 'gust' : g.rain > 0.3 ? 'drip' : 'insects',
+      detail: g.finale >= revealAt ? 'gust' : 'insects',
     }
   },
   debrief: {

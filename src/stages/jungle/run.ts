@@ -6,7 +6,7 @@ import { RouteRun } from '../../game/route'
 import type { Bullet } from '../../game/run'
 import { bossHp, bossGun, bossGunLife, muzzleWarning, stalkerSpec } from '../../game/units'
 import { openingNotice } from '../../story'
-import { inMeadow, jungleLayout, rainfall, stalkers } from './layout'
+import { inMeadow, jungleLayout, stalkers } from './layout'
 
 const reloads = [1.55, 1.35, 1.18]
 const shellSpeed = 135
@@ -14,49 +14,28 @@ const shellSpeed = 135
 const maxStalkers = 2
 // 开枪后暴露多久，趴在草里才重新藏住。
 const exposure = 1.2
-// 闪电照亮的时间，以及雷声晚到的时间。
-const boltTime = 0.34
-const boltDelay = 0.7
 const newStalker = (x: number, y: number, behind = false) => ({
   x, y, behind, vx: 0, vy: 0, travel: 0, face: -1, wait: 0, hit: 0, life: stalkerSpec.life as number,
   state: 'hide' as 'hide' | 'rustle' | 'leap' | 'run' | 'rest',
 })
 export type Stalker = ReturnType<typeof newStalker>
 
-// 第一关：危桥、空投、雷雨高草、潜伏兵和装甲堡垒。
+// 第一关：危桥、空投、高草、潜伏兵和装甲堡垒。
 export class JungleRun extends RouteRun {
   firedPorts: number[] = []
   stalkers = stalkers.map(([x, y, behind]) => newStalker(x, y, behind))
-  // 距上一道闪电的时间，以及下一道的间隔。
-  private boltAge = 9
-  private boltWait = 3
   private readonly heard = new Map<Player, number>()
   constructor(duo: boolean) {
     super(1, duo, openingNotice(1), bossHp.fort[duo ? 'duo' : 'solo'], jungleLayout)
     this.guns = [0, 1].map(() => bossGun(bossGunLife.fort[duo ? 'duo' : 'solo']))
   }
 
-  // ───── 雷雨高草 ─────
-  get rain() {
-    return rainfall(this.cam)
-  }
-  // 闪电的亮度，先闪一下，再亮一次后衰减。
-  get bolt() {
-    const t = this.boltAge / boltTime
-    return t >= 1 ? 0 : (t < 0.22 ? 1 - t * 3 : 1 - t) * this.rain
-  }
+  // ───── 高草 ─────
   protected concealed(player: Player) {
     return player.low && inMeadow(player.x, player.floor) && this.time - (this.heard.get(player) ?? -9) > exposure
   }
   protected updateMachinery(dt: number) {
     for (const p of this.players) if (p.kick > 0) this.heard.set(p, this.time)
-    const before = this.boltAge
-    this.boltAge += dt
-    if (before < boltDelay && this.boltAge >= boltDelay) sfx.thunder()
-    if (this.rain > 0.3 && !this.inFort && (this.boltWait -= dt) <= 0) {
-      this.boltAge = 0
-      this.boltWait = 5 + Math.random() * 3
-    }
     this.updateStalkers(dt)
   }
   private updateStalkers(dt: number) {
