@@ -32,6 +32,8 @@ export const huskSpec = { points: 250, shotSpeed: 104 }
 // 噬口：长在地面肉壁里的变异体，有人走近立刻张开，charge 秒后以 spit 的初速度吐出一只白噬体，再敞口 gape 秒。
 // 吐出的白噬体还活着时不再张开，死后隔 reload 秒才吐下一只。
 export const gulperSpec = { life: 8, points: 350, near: 190, charge: 0.45, spit: 270, gape: 1.1, reload: 1.6 }
+// 第二关的尖刺墙：堵住去路，碰到就死，打碎才能过。
+export const spikeWallSpec = { life: 20, points: 100 }
 export const crawlerSpec = { life: 6, points: 300, speed: 112 }
 // 增援的同屏上限。
 export const maxReinforcements = 3

@@ -3,13 +3,13 @@ import { fortSink } from '../../game/geometry'
 import { SOLID, type Platform } from '../../game/layout'
 import { larvaSpec } from '../../game/units'
 import { soldier } from '../../render/actors'
-import { box, cliffs, cut, glare, load, once, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import { aftermath, box, cliffs, cut, glare, load, once, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
 import { flameJet, flames, heatGlow } from '../../render/grains'
 import { drawIncoming } from '../../render/hud'
 import { coreFlash } from '../../render/machines'
 import { hitGlow, plume } from '../../render/sites'
 import {
-  floorY, gapeTime, hatchPulse, heartHome, inhaling, joints, lashTime, maw, mawOpen, nestWidth, nestX, shiftTime,
+  floorY, gapeTime, hatchPulse, heartHome, inhaling, joints, lashTime, maw, mawOpen, nestWidth, nestX, rift, shiftTime,
   sweepTime, tentacle, type Act,
 } from './brood'
 import { gates, hallY, highRack, liftX, lowRack, muzzleReach, pools, rideSpeed, shaftEnd, sweeperBase, sweepers, wellX } from './layout'
@@ -45,6 +45,36 @@ type Beast = keyof typeof beasts
 type Organ = keyof typeof organs
 type Name = Part | Beast | Organ
 const tiles = {} as Record<Name, { image: HTMLCanvasElement; hit: HTMLCanvasElement; w: number; h: number }>
+
+// 裂口的外沿，沿翘起的钢板和碎石勾出，原图坐标。
+const riftEdge = [
+  [846, 2384], [850, 2372], [868, 2352], [886, 2326], [883, 2298], [894, 2278], [893, 2264], [903, 2238], [912, 2234], [922, 2228], [936, 2224],
+  [937, 2204], [930, 2202], [938, 2160], [944, 2128], [989, 2112], [985, 2152], [1000, 2146], [1014, 2146], [1029, 2154], [1062, 2138],
+  [1096, 2130], [1106, 2125], [1134, 2110], [1144, 2126], [1168, 2124], [1186, 2130], [1191, 2168], [1190, 2222], [1206, 2228], [1222, 2232], [1230, 2262],
+  [1240, 2268], [1226, 2290], [1216, 2306], [1218, 2340], [1228, 2356], [1240, 2374], [1240, 2384],
+] as const
+let breach: HTMLCanvasElement
+function prepareRift() {
+  const { x, y, w, h, size } = rift
+  breach = texture(w * size, h * size, c => {
+    c.imageSmoothingQuality = 'high'
+    c.scale(size, size)
+    c.translate(-x, -y)
+    c.beginPath()
+    for (const [px, py] of riftEdge) c.lineTo(px, py)
+    c.closePath()
+    c.clip()
+    cut(c, aftermath, x, y, w, h, x, y, w, h)
+    // 外沿压暗，与昏暗的井壁接上。
+    c.strokeStyle = '#04080c'
+    c.lineJoin = 'round'
+    for (const [width, alpha] of [[34, 0.16], [22, 0.2], [12, 0.28], [5, 0.45]]) {
+      c.lineWidth = width
+      c.globalAlpha = alpha
+      c.stroke()
+    }
+  })
+}
 
 let wall: HTMLCanvasElement
 let hallway: HTMLCanvasElement
@@ -93,7 +123,8 @@ export const prepareSpecimens = once(async () => {
   bake(specimens, beasts)
 })
 export async function prepareLab() {
-  await Promise.all([prepareSpecimens(), load(shaftWall, corridor, labware, flesh, ripples)])
+  await Promise.all([prepareSpecimens(), load(shaftWall, corridor, labware, flesh, ripples, aftermath)])
+  prepareRift()
   bake(labware, parts)
   bake(flesh, organs)
   // 井壁上下循环：多出的一段渐隐叠在开头。
@@ -429,14 +460,14 @@ export function drawNest(c: Pen, g: NestState) {
   c.beginPath()
   c.rect(nestX - 70, top - 40, nestWidth + 70, 262)
   c.clip()
-  // 倒下后露出通往巢穴的洞口。
+  // 身后的墙裂开，露出通往巢穴的通道，深处的红光随呼吸明暗。
   if (wither) {
-    const hole = c.createRadialGradient(nestX + 110, floorY - 70, 8, nestX + 110, floorY - 70, 92)
-    hole.addColorStop(0, `rgba(84,14,20,${0.85 * wither})`)
-    hole.addColorStop(0.55, `rgba(20,4,9,${0.95 * wither})`)
-    hole.addColorStop(1, 'rgba(8,2,6,0)')
-    c.fillStyle = hole
-    c.fillRect(nestX, top, nestWidth, 220)
+    c.save()
+    c.globalAlpha = Math.min(1, wither * 4)
+    const height = rift.h * rift.size
+    c.drawImage(breach, nestX, floorY + 2 - height, rift.w * rift.size, height)
+    c.restore()
+    heatGlow(c, nestX + 129, floorY - 32, 30, g.time, false, wither * (0.4 + 0.25 * breathing(g.time)))
   }
   const { image, w, h } = tiles.body
   // 右缘和底边不动，向左、向上鼓起。

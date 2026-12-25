@@ -111,12 +111,14 @@ export const raids = { interval: 8, limit: 1, from: 160, until: hallEnd - 260 }
 // 定时开关：两端坐标、亮起和熄灭的时间、相位。
 // 发射器从安装面到炮口的长度，火舌从炮口算起。
 export const muzzleReach = 25
+// 横向火焰离下层楼板的高度：站着会烧到，趴下（高 11）能躲过。
+export const chestHigh = 24
 export type Gate = { x1: number; y1: number; x2: number; y2: number; on: number; off: number; phase: number }
 export const gates: readonly Gate[] = [
-  // 升降井：横在缺口下方，先看准熄灭的时机再落。
+  // 升降井：横在缺口下方，先看准熄灭的时机再落。高度齐胸，落地后要马上走开或趴下。
   ...[[2, 0], [6, 0.6], [8, 1.1], [10, 0.5], [12, 0.3], [15, 0.8]].map(([i, phase]) => {
     const x = hatches[i][0]
-    return { x1: x < W / 2 ? muzzleReach : x - 60, y1: deckAt(i) + 26, x2: x < W / 2 ? x + 60 : W - muzzleReach, y2: deckAt(i) + 26, on: 0.9, off: 2, phase }
+    return { x1: x < W / 2 ? muzzleReach : x - 60, y1: deckAt(i + 1) - chestHigh, x2: x < W / 2 ? x + 60 : W - muzzleReach, y2: deckAt(i + 1) - chestHigh, on: 0.9, off: 2, phase }
   }),
   // 走廊：立在路上，等熄灭再走。
   ...[[500, 0], [1130, 0.4], [1380, 0.9], [1850, 0.7]].map(([x, phase]) => ({
@@ -134,13 +136,18 @@ export const lowBeam = 26
 export const sweeperBase = 7
 
 // ───── 货梯守卫战 ─────
-export type Arrival = 'guard' | 'larva' | 'warden' | 'splitter' | 'infected'
+export type Arrival = 'guard' | 'larva' | 'warden' | 'splitter' | 'infected' | 'drone'
+// side 为 -1 左、1 右，0 居中（只用于无人机）。
 export const waves: readonly (readonly [at: number, kind: Arrival, side: number])[] = [
-  [2, 'guard', -1], [4, 'guard', 1], [6.5, 'guard', -1],
+  [2, 'guard', -1], [4, 'guard', 1], [5.5, 'drone', 1], [6.5, 'guard', -1],
   [8.5, 'larva', -1], [10.5, 'larva', 1],
-  [12.5, 'warden', 1], [15, 'larva', -1],
-  [17, 'splitter', 1], [20.5, 'guard', -1],
+  [11.5, 'drone', -1], [12.5, 'warden', 1], [15, 'larva', -1],
+  [17, 'splitter', 1], [18.5, 'drone', 0], [20.5, 'guard', -1],
 ]
+
+// 无人机从井口降到画面内的悬停高度，以及下降速度。
+export const droneHover = 62
+export const droneSink = 70
 
 // ───── 补给 ─────
 export const drops: readonly (readonly [x: number, y: number, gun: Supply])[] = [
@@ -156,7 +163,7 @@ export const legs = [shaftEnd, hallEnd, hallY - wellY, W + rideLength] as const
 export const routeLength = legs.reduce((a, b) => a + b, 0)
 export const deckHints = new Map([
   [1, '从缺口往下跳 · 下去就回不来'],
-  [2, '火焰熄灭时再往下跳'],
+  [2, '火焰熄灭时再往下跳 · 趴下可躲'],
   [5, '盾卫 · 绕到身后，或等他放低盾牌'],
 ])
 export const hallHints = [

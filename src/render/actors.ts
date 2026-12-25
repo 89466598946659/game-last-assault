@@ -417,7 +417,7 @@ export type Pose = {
   landing?: number
 }
 // 每累计一格 step（4 像素）前进的帧数。玩家跑得快，按用户反馈放慢迈腿，敌人不变。
-const playerCadence = 0.28,
+export const playerCadence = 0.28,
   enemyCadence = 0.65
 // 按姿势选出兵种图集和帧：趴下、空中、跑动、站立；玩家斜向或上下瞄准时换用瞄准、斜射跑动或腾空图集。
 function framing(angle: number, p: Pose): [Actor, number] {

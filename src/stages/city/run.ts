@@ -1,5 +1,5 @@
 import * as sfx from '../../audio'
-import { W, groundY } from '../../game/constants'
+import { W, exitRun, groundY } from '../../game/constants'
 import { fortSink } from '../../game/geometry'
 import type { Platform } from '../../game/layout'
 import type { Player } from '../../game/player'
@@ -25,6 +25,7 @@ import {
   colossus,
   colossusPose,
   coreSize,
+  corner,
   face,
   leapHalf,
   leapStart,
@@ -41,6 +42,7 @@ import {
   sweepReach,
   sweepTime,
   tempo,
+  touch,
   turnTime,
   type Colossus,
   type Move,
@@ -81,6 +83,7 @@ function segment(px: number, py: number, a: { x: number; y: number }, b: { x: nu
 
 // 第四关：尸潮、坍塌的楼板、喷吐者、攀附者和全场走动的巨像。
 export class CityRun extends RouteRun {
+  readonly walksOff = true
   // age 小于 0 表示尚未触发。
   slabs: { x: number; y: number; age: number; deck: Platform }[]
   spitters = spitters.map(([x, y]) => ({ x, y, life: spitterSpec.life, hit: 0, wait: 1.4, kick: 0, face: -1 }))
@@ -117,7 +120,7 @@ export class CityRun extends RouteRun {
     })
   }
   protected get rightEdge() {
-    return this.layout.length - 12
+    return this.layout.length + (this.leaving ? exitRun : -12)
   }
   toBoss() {
     super.toBoss()
@@ -385,7 +388,8 @@ export class CityRun extends RouteRun {
       sfx.stomp()
       this.steps++
       const { steps, moves: list } = routines[this.phase]
-      if (this.steps >= steps) this.begin(list[this.routine++ % list.length])
+      if (this.pinned) this.begin('leap')
+      else if (this.steps >= steps) this.begin(list[this.routine++ % list.length])
       else this.stride()
       return
     }
@@ -393,7 +397,8 @@ export class CityRun extends RouteRun {
     if (spec.lock && reached(spec.lock)) {
       const [from, to] = arena
       g.lockX = Math.max(from - 40, Math.min(to + 40, this.target(centerX(g)).x))
-      if (g.move === 'leap') g.lockX = Math.max(from, Math.min(to, g.lockX))
+      // 落点略微越过活动范围，墙角也砸得到。
+      if (g.move === 'leap') g.lockX = Math.max(from - 12, Math.min(to + 12, g.lockX))
       sfx.alarm()
     }
     if (g.move === 'throw' && reached(spec.hit) && this.guns[1].life > 0) this.hurl()
@@ -421,7 +426,33 @@ export class CityRun extends RouteRun {
       // 入场后不踱步，直接出第一招。
       this.entering = false
       this.begin(routines[this.phase].moves[this.routine++])
-    } else this.stride()
+    } else if (this.pinned) this.begin('leap')
+    else this.stride()
+  }
+  // 玩家被夹在巨像和场地边缘之间。
+  private get pinned() {
+    const x = centerX(this.giant)
+    const at = this.target(x).x
+    const room = at < x ? at - this.cam - 10 : this.layout.length - 12 - at
+    return Math.abs(at - x) < corner.reach && room < corner.room
+  }
+  // 碰到腿或躯干即受伤，按画面上的姿势判定。
+  private tramples(player: Player) {
+    const { hip, chest, neck, legs } = this.pose
+    const heights = player.low ? [4, 9] : [4, 14, 24]
+    return heights.some(h => {
+      const near = (a: { x: number; y: number }, b: { x: number; y: number }, radius: number) =>
+        segment(player.x, player.y - h, a, b) < radius + 5
+      return (
+        near(hip, chest, touch.belly) ||
+        near(chest, neck, touch.chest) ||
+        legs.some(leg => near(leg.hip, leg.knee, touch.leg) || near(leg.knee, leg.ankle, touch.leg))
+      )
+    })
+  }
+  // 不在巨像身边重生。
+  protected treacherous(x: number) {
+    return this.inFort && Math.abs(x - centerX(this.giant)) < 90
   }
   // 选招。对应的手臂已打残时改用砸地。
   private begin(move: Move) {
@@ -530,6 +561,7 @@ export class CityRun extends RouteRun {
 
   // ───── 接触与命中 ─────
   protected touchesHazard(player: Player) {
+    if (this.inFort && this.tramples(player)) return true
     if (this.spitters.some(s => s.life > 0 && Math.abs(s.x - player.x) < 17 && Math.abs(s.y - player.y) < 28)) return true
     return this.climbers.some(c => {
       if (c.life <= 0 || (c.state !== 'drop' && c.state !== 'crawl')) return false

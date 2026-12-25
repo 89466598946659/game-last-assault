@@ -1,7 +1,7 @@
 import * as sfx from '../audio'
-import { W, collapseDelay, duoLeadX, gravity, groundY, leadX, maxScroll, tetherX, waterSurface, waterY } from './constants'
+import { W, collapseDelay, duoLeadX, exitRun, gravity, groundY, leadX, maxScroll, tetherX, waterSurface, waterY } from './constants'
 import { barrelHeight, barrelWidth, coreHeight, coreRadius, coreX, fortGuns, fortPortHeights, fortSink } from './geometry'
-import { STEEL, toPlatforms, type RouteLayout } from './layout'
+import { BRIDGE, STEEL, toPlatforms, type RouteLayout } from './layout'
 import type { Player } from './player'
 import { Run, type Bullet } from './run'
 import { Post, bunker, drone, guard, guardSpec, maxReinforcements, turret, type Guard } from './units'
@@ -13,6 +13,9 @@ const crateHalf = 10
 // 首领炮口的判定范围。高度含站在地面平射的弹道（比下炮高 13 像素）。
 const gunReach = 8
 const gunHalfHeight = 15
+
+// 离重生点多远以内有实地就不落在危桥上。
+const respawnReach = 160
 
 // 双人时镜头最多能推进到哪里。与魂斗罗一致：队友还在画面左缘时镜头不动，不把人拖走。
 export const tetheredEnd = (cam: number, end: number, mate?: Player) =>
@@ -60,8 +63,9 @@ export abstract class RouteRun extends Run {
   get inFort() {
     return this.cam >= this.camEnd
   }
+  // 首领沉没后不再挡路，自动离场时走到画面外为止。
   protected get rightEdge() {
-    return this.layout.bossX - 12
+    return this.leaving ? this.layout.length + exitRun : this.layout.bossX - 12
   }
 
   toBoss() {
@@ -108,8 +112,36 @@ export abstract class RouteRun extends Run {
   }
   protected explode(sound: () => void) {
     const { bossX } = this.layout
-    const top = Math.min(groundY - 32, 100 + 180 * fortSink(this.finale))
+    const top = Math.min(groundY - 32, 100 + 180 * fortSink(this.finale, this.sinkDuration))
     this.burst(bossX + 5 + Math.random() * 94, top + Math.random() * (groundY - 16 - top), 48, sound)
+  }
+
+  // ───── 重生 ─────
+  // 不能当重生点的危险地段，各关按机关补充。
+  protected treacherous(_x: number) {
+    return false
+  }
+  // 在画面内找离重生点最近的落脚点，取最上面一层。附近没有实地或钢架时才落在完好的危桥上，全无落脚处则落水。
+  protected redeploy(player: Player) {
+    const goal = this.respawnX(player)
+    const left = this.cam + 16
+    const right = Math.min(this.cam + W, this.rightEdge) - 16
+    const landing = (x: number) => {
+      const decks = this.platforms.filter(p => p.timer < collapseDelay && x >= p.x && x <= p.x + p.w)
+      const top = decks.reduce<(typeof decks)[number] | undefined>((a, b) => (a && a.y <= b.y ? a : b), undefined)
+      // 离边缘太近，落地前按着方向键就会掉下去。
+      const firm = top && x >= top.x + 6 && x <= top.x + top.w - 6
+      return firm && !this.treacherous(x) && !this.occupied(x, top.y) ? { x, y: top.y, bridge: top.type === BRIDGE } : undefined
+    }
+    const spots = []
+    for (let x = left; x <= right; x += 4) {
+      const spot = landing(x)
+      if (spot) spots.push({ ...spot, cost: Math.abs(x - goal) + (spot.bridge ? respawnReach : 0) })
+    }
+    const best = spots.length ? spots.reduce((a, b) => (b.cost < a.cost ? b : a)) : { x: goal, y: this.waterline }
+    player.x = best.x
+    player.y = best.y
+    super.redeploy(player)
   }
 
   // ───── 空投 ─────

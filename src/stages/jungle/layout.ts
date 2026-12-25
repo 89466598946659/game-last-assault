@@ -1,4 +1,4 @@
-import { groundY } from '../../game/constants'
+import { exitRun, groundY } from '../../game/constants'
 import { BRIDGE, SOLID, STEEL, type RouteLayout } from '../../game/layout'
 
 // 第一关「丛林哨站」的关卡数据。坐标为世界像素，y 为脚底高度。
@@ -59,7 +59,7 @@ export const jungleLayout: RouteLayout = {
     [4590, 110, 120, STEEL],
     // 最后防线和堡垒射击平台。
     [4830, 173, 160, SOLID],
-    [4990, 215, length - 4990, SOLID],
+    [4990, 215, length - 4990 + exitRun, SOLID],
     [5040, 156, 120, STEEL],
     [length - 430, 163, 87, STEEL],
     // 堡垒前最后一块平台：站在上面平射，枪口高度正好对准核心（y = 159）。

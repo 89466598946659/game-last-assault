@@ -42,9 +42,11 @@ export const chargeTime = { rev: 1, run: 0.62, stall: 2 }
 export const idleTime = 0.8
 // 冲撞后倒车回位的速度（像素/秒）。
 export const reverseSpeed = 150
-// 爆炸伤害的半宽。
-export const shellHalf = 25
+// 爆炸伤害的半宽和向上的高度。主炮不超出火球，原地起跳就能躲开；迫击炮从头顶落下，跳起来躲不掉。
+export const shellHalf = 20
+export const shellRise = 30
 export const mortarHalf = 22
+export const mortarRise = 60
 
 export type Mammoth = {
   x: number

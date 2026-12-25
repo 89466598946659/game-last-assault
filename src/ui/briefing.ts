@@ -1,4 +1,4 @@
-import { lineCue, typeCue } from '../audio'
+import { pageCue, typeCue } from '../audio'
 import type { Run } from '../game/run'
 import type { Ending } from '../stages/types'
 import { characters, pauses, script, stageName, type Chapter, type Line } from '../story'
@@ -93,7 +93,7 @@ export function advance() {
     return
   }
   if (index < lines.length - 1) {
-    lineCue()
+    pageCue()
     play(index + 1)
     return
   }
@@ -109,7 +109,7 @@ export function drawCurtain() {
   index = lines.length - 1
   el('story').classList.add('ready', 'finished', 'closing')
   setAction('查看战绩')
-  lineCue()
+  pageCue()
   return true
 }
 

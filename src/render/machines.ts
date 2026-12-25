@@ -307,9 +307,9 @@ export function drawCannon(
   drawGunDamage(c, s.gun, s.time, [x, y], [x, y])
 }
 
-export function drawFort(c: Pen, x: number, y: number, state: { cannonFlash: number; finale: number; flash: number; bossWait: number; volley: number; guns?: BossGun[]; phase?: number; time?: number; firedPorts?: number[] }) {
+export function drawFort(c: Pen, x: number, y: number, state: { cannonFlash: number; finale: number; sinkDuration?: number; flash: number; bossWait: number; volley: number; guns?: BossGun[]; phase?: number; time?: number; firedPorts?: number[] }) {
   // 先让连环爆炸覆盖完整堡垒，再让塔身逐渐下沉，地面以下的部分裁掉。
-  const progress = fortSink(state.finale)
+  const progress = fortSink(state.finale, state.sinkDuration)
   const guns = state.guns ?? []
   const body = fort.bodies[wreckIndex(guns)]
   if (progress > 0) {

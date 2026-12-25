@@ -1,5 +1,4 @@
 import { W, leadX } from '../../game/constants'
-import { revealAt } from '../../game/geometry'
 import { toPlatforms } from '../../game/layout'
 import type { StageDef } from '../types'
 import {
@@ -43,7 +42,7 @@ export const jungle: StageDef<JungleRun> = {
       wind: river ? 0.115 : 0.067,
       pitch: 54,
       hum: 0,
-      detail: g.finale >= revealAt ? 'gust' : 'insects',
+      detail: g.finale >= g.revealAt ? 'gust' : 'insects',
     }
   },
   debrief: {

@@ -102,17 +102,22 @@ export const impact = (metal: boolean) =>
   })
 // TODO: 补录打中堡垒核心弱点的提示音 hit-core.mp3。
 export const coreHit = () => cue('hit-core', () => tone(1580, 2100, 0.08, 0.026, 'sine'))
-// TODO: 补录界面按钮音 click.mp3。
-export const pageCue = () => cue('click', () => tone(660, 990, 0.12))
-// 剧情页换句时的短提示音。
-export const lineCue = () => cue('line', () => notes([880, 1320], 0.03), Slot.ui)
-export const startCue = () => cue('start', () => notes([523, 784, 1047, 1568], 0.064), Slot.ui)
 
 // 以下事件已有录音，合成音只在录音未就绪时使用。
+// 界面按钮的统一点击声。切换单双人、选关用 selectCue，暂停与继续用 chime，其余按钮都用它。
+export const pageCue = () => cue('click', () => tone(660, 990, 0.12), Slot.ui)
 export const selectCue = (duo: boolean) =>
   cue('select', () => notes(duo ? [988, 1480] : [1175, 1568], 0.038), Slot.ui)
 // 落地。落水按用户要求不出声。
 export const land = () => cue('land', () => tone(320, 90, 0.09, 0.09, 'noise'))
+// 跑步的一次落脚，借用落地录音，放轻并随机变调，左右脚听起来不一样。
+export const footstep = () => {
+  if (!ctx || !enabled) return
+  const v = play('land')
+  if (!v) return tone(260, 90, 0.06, 0.05, 'noise')
+  v.env.gain.value *= 0.8
+  v.src.playbackRate.value = 1.1 + Math.random() * 0.25
+}
 // 台词逐字打出时的打字机敲键声，每出一个字调用一次，出字太快时隔几个字敲一下。
 let lastKey = -1
 export const typeCue = () => {
@@ -129,6 +134,20 @@ export const explosion = () => {
     tone(112, 24, 0.36, 0.2, 'triangle')
     tone(1900, 70, 0.42, 0.38, 'noise')
   })
+}
+// 第七关通关时巢穴崩塌的爆炸，power 从 0 到 1，越大越响、越低沉，叠一层低频轰鸣。
+export const caveIn = (power: number) => {
+  if (!ctx || !enabled) return
+  const v = play('explosion')
+  if (v) {
+    v.env.gain.value *= 0.45 + power * 0.75
+    v.src.playbackRate.value = 1.02 - power * 0.42 + Math.random() * 0.1
+  } else tone(1900, 70, 0.42, 0.15 + power * 0.25, 'noise')
+  tone(74, 26, 0.5 + power * 0.9, 0.05 + power * 0.13, 'sine')
+  if (power < 1) return
+  // 最后一下：碎石倾泻的余响。
+  tone(420, 60, 1, 0.24, 'noise')
+  tone(46, 22, 2, 0.16, 'triangle')
 }
 // 喷火：第二关喷火兵和炉渣、第六关的火焰机关。
 export const blaze = () =>
@@ -162,6 +181,11 @@ export function press() {
   tone(100, 28, 0.35, 0.19, 'sine')
   tone(1850, 155, 0.23, 0.26, 'noise')
   tone(360, 210, 0.29, 0.045, 'triangle')
+}
+// 第五关：闸门向两侧滑开。
+export function gateSlide() {
+  tone(62, 48, 1.1, 0.16, 'triangle')
+  tone(420, 260, 1.1, 0.1, 'noise')
 }
 // 第一关：草丛抖动。
 export function rustle() {

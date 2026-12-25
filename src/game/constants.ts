@@ -34,6 +34,11 @@ export const epsilon = 1e-8
 export const maxLives = 30
 export const spawnProtection = 2
 export const respawnDelay = 0.35
+// 重生点离画面左缘的距离，双人时 2P 再往右错开一些。
+export const respawnInset = 48
+export const respawnStagger = 28
+// 通关后玩家走出画面右缘的距离，自动离场的关卡把地面多铺出这一段，免得在画外踩空。
+export const exitRun = 40
 export const pickupPoints = 100
 
 // 横版关卡掉到水面；攀爬关没有水面。

@@ -1,7 +1,7 @@
 import * as sfx from '../../audio'
 import { H, W, duoLeadX, groundY, leadX, maxScroll, noWater } from '../../game/constants'
 import { crawl, footing, lunge, newLarva, prowl, type Larva } from '../../game/crawlers'
-import { bunkerDepth, sunkAt } from '../../game/geometry'
+import { bunkerDepth } from '../../game/geometry'
 import { SOLID, STEEL, type Platform } from '../../game/layout'
 import type { Player } from '../../game/player'
 import { tetheredEnd } from '../../game/route'
@@ -14,6 +14,7 @@ import {
   nerveTime, newCage, regrow, roofHigh, roofLow, shiftTime, spasmEvery, spurLength, spurTime, toothAt, wallRecoil, wallRest, wallStep,
   type Cage, type Eye,
 } from './cage'
+import { blasts, climax, deckFalls, surgeAt, tremorAt } from './fall'
 import {
   cageMid, cageX, climbPads, collapseDelay, collapseFrom, collapseRecede, collapseSpeed, drops, exitCamY, exitDeck, exitY, flows,
   gulpers, hints, husks, infectedSpots, larvae, membraneLife, membranes, pace, phages, pits, ropeEnd, ropeX, routeEnd, spines, springs, swells,
@@ -30,7 +31,7 @@ const headroom = 78
 const climbScroll = 520
 const debrisShake = 0.75
 const escapeLives = 5
-export const ropeLift = 190
+export const ropeLift = 245
 
 // 第七关：机关随心跳动作的体内通道，四壁合拢的首领「伊芙」，最后向上逃生。
 export class CoreRun extends Run {
@@ -221,24 +222,34 @@ export class CoreRun extends Run {
       if (buried) this.collapseY += collapseRecede
     }
   }
+  // 取画面靠左的落脚点。逃生时以高度相近为主，免得凭空跳过或倒退几层。
   protected redeploy(player: Player) {
+    const goal = this.respawnX(player)
     const left = this.leftEdge + 8
     const right = Math.min(this.cam + W - 16, this.rightEdge - 8)
     const bottom = Math.min(this.camY + H - 14, this.leg === 'escape' ? this.collapseY - 44 : Infinity)
     const spots = this.platforms
-      .filter(p => p.y >= this.camY + 66 && p.y <= bottom && p.x < right && p.x + p.w > left)
+      .filter(p => p.y >= this.camY + 66 && p.y <= bottom && p.x < right && p.x + p.w > left + 24)
       .map(p => {
         const inset = Math.min(20, p.w / 2)
         const from = Math.max(left, p.x + inset)
         const to = Math.min(right, p.x + p.w - inset)
-        let x = Math.max(from, Math.min(to, player.x))
+        let x = Math.max(from, Math.min(to, goal))
         // 不落在骨刺上。
         const spine = this.leg === 'route' && p.y === groundY && spines.find(([at, w]) => x > at - 14 && x < at + w + 14)
         if (spine) x = spine[0] - 22 >= from ? spine[0] - 22 : spine[0] + spine[1] + 22
         // 离坑边远一些，落地前按着方向键也不会再掉进去。
         const pit = this.leg === 'route' && pits.find(([at, w]) => x > at - 56 && x < at + w + 20)
         if (pit) x = Math.max(from, pit[0] - 56)
-        return { x, y: p.y, cost: Math.abs(x - player.x) * 2 + Math.abs(p.y - player.y) }
+        // 被敌人占着时在附近另找空位，仍避开骨刺和坑边。
+        const risky = (at: number) =>
+          this.leg === 'route' &&
+          ((p.y === groundY && spines.some(([s, w]) => at > s - 14 && at < s + w + 14)) || pits.some(([s, w]) => at > s - 56 && at < s + w + 20))
+        const free = this.occupied(x, p.y) ? this.vacant(x, p.y, from, to, risky) : x
+        x = free ?? x
+        // 岸边剩下的地方不够宽或没有空位时，排到最后。
+        const brink = free === undefined || (pit && x > pit[0] - 56 && x < pit[0])
+        return { x, y: p.y, cost: (brink ? W * 2 : 0) + Math.abs(x - goal) * (this.leg === 'escape' ? 0.4 : 2) + Math.abs(p.y - player.y) }
       })
     if (spots.length) {
       const spot = spots.reduce((a, b) => (b.cost < a.cost ? b : a))
@@ -725,6 +736,8 @@ export class CoreRun extends Run {
     this.bullets = []
     this.rubble = []
     this.notice = 0
+    // 骨台改由崩塌的画面接手。
+    this.platforms = this.platforms.filter(p => p.y !== exitY)
     const hangers = this.players.filter(p => p.lives > 0)
     hangers.forEach((p, i) => {
       p.respawn = p.protection = 0
@@ -741,7 +754,7 @@ export class CoreRun extends Run {
   }
   // 抓住吊索后随鹈鹕升空。
   get lift() {
-    const t = Math.min(1, this.finale / sunkAt)
+    const t = Math.min(1, this.finale / this.sunkAt)
     return ropeLift * t * t
   }
   private hoist() {
@@ -774,8 +787,21 @@ export class CoreRun extends Run {
       return false
     })
   }
-  protected explode(sound: () => void) {
-    this.burst(cageX + 40 + Math.random() * (W - 80), this.camY + 190 + Math.random() * 70, 44, sound)
+  // 爆炸按 fall.ts 的时间线来，不用公共的随机爆炸。
+  protected explode() {}
+  get tremor() {
+    return tremorAt(this.finale)
+  }
+  protected updateExit(dt: number) {
+    const t = this.finale
+    const reached = (at: number) => t <= at && t + dt > at
+    const surge = exitCamY + surgeAt(t)
+    this.collapseY = t < climax ? Math.min(this.collapseY, surge) : surge
+    for (const [at, x, y, size, power] of blasts)
+      // 不埋进坍塌线以下。
+      if (reached(at)) this.burst(cageX + x, Math.min(exitCamY + y, this.collapseY - 24), size, () => power && sfx.caveIn(power))
+    if (reached(deckFalls[1] - 0.3)) sfx.crack()
+    if (t < climax && Math.floor(t * 2) !== Math.floor((t - dt) * 2)) sfx.rumble()
   }
 
   // ───── 接触与命中 ─────

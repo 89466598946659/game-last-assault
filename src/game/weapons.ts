@@ -14,8 +14,8 @@ export const weapons: Record<Gun, { name: string; damage: number; interval: numb
 export const baseBulletSpeed = 300
 export const boostedBulletSpeed = 360
 export const diagonalAngle = (40 * Math.PI) / 180
-// 弹芯半径，战场和图谱共用。L 是光束，没有弹芯。
-export const bulletRadius = { B: 1.7, S: 2.4, M: 3.1 }
+// 子弹画出的半径，战场和图谱共用。M、S 是空心泡泡，比实心弹大一些才看得清。L 是光束，不在此列。
+export const bulletRadius = { B: 1.7, S: 3.3, M: 4 }
 
 // 首轮覆盖两翼，持续射击收束到中央。角度相对当前瞄准方向，单位为弧度。
 export const spread = [-0.3, -0.15, -0.04, 0.04, 0.15, 0.3]

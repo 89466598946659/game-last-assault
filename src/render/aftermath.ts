@@ -1,5 +1,5 @@
 import { H, W } from '../game/constants'
-import { revealAt, sceneLength } from '../game/geometry'
+import { sceneLength } from '../game/geometry'
 import type { Run } from '../game/run'
 import type { Debrief } from '../stages/types'
 import { pauses, stageNumber } from '../story'
@@ -26,7 +26,7 @@ export function typedLength(line: string, t: number) {
 }
 
 export function drawAftermath(c: Pen, g: Run, { place, speaker, line, sheetY, paint }: Debrief) {
-  const t = g.finale - revealAt
+  const t = g.finale - g.revealAt
   const motion = reduced.matches ? 2.7 : t
   c.save()
   c.globalAlpha = Math.min(1, t * 3)

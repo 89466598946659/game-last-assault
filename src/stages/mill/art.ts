@@ -1,8 +1,8 @@
-import { H, W, clamp01, groundY } from '../../game/constants'
+import { H, W, clamp01, groundY, scale, smooth } from '../../game/constants'
 import { armPose, coreHeight, coreRadius, coreX, fortPortHeights, fortSink } from '../../game/geometry'
 import { SOLID, type Platform } from '../../game/layout'
-import { flamerSpec, hitFlash, muzzleWarning } from '../../game/units'
-import { box, brighten, cliffs, cut, fallShadow, load, oval, pave, picture, poseSheet, seamless, texture, type Pen } from '../../render/art'
+import { flamerSpec, hitFlash, muzzleWarning, spikeWallSpec } from '../../game/units'
+import { aftermath, box, brighten, cliffs, cut, fallShadow, load, oval, pave, picture, poseSheet, seamless, texture, type Pen } from '../../render/art'
 import { coreFlash, drawCannon } from '../../render/machines'
 import { flameJet, flames, heatGlow } from '../../render/grains'
 import { drawPlatform } from '../../render/props'
@@ -31,8 +31,11 @@ import {
   slagHalf,
   slagMouth,
   slingY,
+  spikeCore,
+  spikeHalf,
+  spikeRow,
 } from './layout'
-import { flameLength, nozzle, type Flamer, type MillRun, type Slag } from './run'
+import { flameLength, nozzle, type Flamer, type MillRun, type Slag, type SpikeWall } from './run'
 
 const foundry = picture(new URL('../../../assets/scenery/factory.webp', import.meta.url))
 const smelter = picture(new URL('../../../assets/scenery/smelter.webp', import.meta.url), 1254)
@@ -108,9 +111,23 @@ export function millBackground(c: Pen, { cam, camEnd, time }: MillRun) {
 }
 // 同一张图集的四个区域分别是机座、油缸、巡检机和检修地板。
 const atlas = picture(new URL('../../../assets/actors/foundry.webp', import.meta.url))
-let props: HTMLCanvasElement, floor: HTMLCanvasElement, lump: HTMLCanvasElement, puddle: HTMLCanvasElement, roller: HTMLCanvasElement, links: HTMLCanvasElement, crawler: HTMLCanvasElement
+let props: HTMLCanvasElement, vault: HTMLCanvasElement, jamb: HTMLCanvasElement, floor: HTMLCanvasElement, lump: HTMLCanvasElement, puddle: HTMLCanvasElement, roller: HTMLCanvasElement, links: HTMLCanvasElement, crawler: HTMLCanvasElement
+// 冷库防火门的门洞尺寸和左侧门框的宽度。
+const doorTop = 17
+const doorW = 108
+const doorH = groundY - doorTop
+const jambW = 13
 export async function prepareMill() {
-  ;[props] = await Promise.all([shadeSites('rgba(18,28,42,0.36)'), load(foundry, atlas, smelter)])
+  ;[props] = await Promise.all([shadeSites('rgba(18,28,42,0.36)'), load(foundry, atlas, smelter, aftermath)])
+  // 防火门后的地下冷库和门框，取自本关战后演出的那一格。
+  vault = texture(doorW, doorH, c => {
+    c.imageSmoothingQuality = 'high'
+    c.drawImage(aftermath, 408, 428, 208, 382, 0, 0, doorW, doorH)
+  })
+  jamb = texture(jambW, doorH, c => {
+    c.imageSmoothingQuality = 'high'
+    c.drawImage(aftermath, 146, 420, 27, 410, 0, 0, jambW, doorH)
+  })
   pose = await poseSheet(trooper, stances, 0.092, 1.35)
   melt = seamless(meltTile, H - meltTop, 40, c => {
     c.imageSmoothingQuality = 'high'
@@ -230,6 +247,126 @@ export function drawCrawler(c: Pen, x: number, y: number, wait: number, hit: num
   c.restore()
 }
 
+// ───── 尖刺墙 ─────
+// TODO: 目前是程序绘制，墙身借用冲压机的铆接钢块。等 codex 额度恢复后换成正式素材
+// （完好、开裂、将碎三档和碎块），尺寸按 spikeHalf × 2 宽、每段 spikeRow 高。
+const spikeTiles = new Map<string, HTMLCanvasElement>()
+const spikeCap = 9
+const spikePad = 2
+const spikeWidth = (spikeHalf + spikePad) * 2
+// 一根锥形钢刺，从 (x, y) 朝 angle 方向伸出。
+function spike(c: Pen, x: number, y: number, angle: number, length: number, half: number) {
+  c.save()
+  c.translate(x, y)
+  c.rotate(angle)
+  const steel = c.createLinearGradient(0, -half, 0, half)
+  steel.addColorStop(0, '#8d9296')
+  steel.addColorStop(0.3, '#eef1ee')
+  steel.addColorStop(0.55, '#8b8780')
+  steel.addColorStop(1, '#2c2726')
+  c.fillStyle = steel
+  c.strokeStyle = '#120f10'
+  c.lineWidth = 0.5
+  c.beginPath()
+  c.moveTo(-1, -half)
+  c.lineTo(length, 0)
+  c.lineTo(-1, half)
+  c.closePath()
+  c.fill()
+  c.stroke()
+  // 根部锈迹和刺尖的暗红。
+  const rust = c.createLinearGradient(0, 0, length, 0)
+  rust.addColorStop(0, '#6b3317c0')
+  rust.addColorStop(0.42, '#6b331700')
+  rust.addColorStop(0.72, '#7a141000')
+  rust.addColorStop(1, '#8c1a14c8')
+  c.fillStyle = rust
+  c.fill()
+  c.restore()
+}
+// wear 为破损程度：0 完好，1 开裂，2 将碎。
+function spikeTile(rows: number, wear: number) {
+  const key = `${rows}-${wear}`
+  let tile = spikeTiles.get(key)
+  if (tile) return tile
+  const tall = rows * spikeRow
+  tile = texture(spikeWidth, tall + spikeCap, c => {
+    c.imageSmoothingQuality = 'high'
+    const mid = spikeWidth / 2
+    // 破损后断掉几根刺，留下短茬。
+    const length = (i: number) => ((i * 5 + 3) % 7 < wear * 1.5 ? 2.6 : spikeHalf - spikeCore + 1.5)
+    for (let i = 0; i < rows * 2; i++)
+      for (const side of [-1, 1]) {
+        const at = i * 2 + (side > 0 ? 1 : 0)
+        spike(c, mid + side * (spikeCore - 1.5), spikeCap + (i + 0.5) * (spikeRow / 2), side < 0 ? Math.PI : 0, length(at), 4)
+      }
+    for (const dx of [-4, 0, 4]) spike(c, mid + dx, spikeCap + 1, -Math.PI / 2, dx && wear === 2 ? 3 : spikeCap - 1, 2.3)
+    for (let i = 0; i < rows; i++) c.drawImage(atlas, 818, 432, 72, 119, mid - spikeCore, spikeCap + i * spikeRow, spikeCore * 2, spikeRow)
+    box(c, mid - spikeCore, spikeCap, spikeCore * 2, tall, '#120e1259')
+    // 两侧压暗，墙身显出厚度。
+    const round = c.createLinearGradient(mid - spikeCore, 0, mid + spikeCore, 0)
+    round.addColorStop(0, '#080a10a0')
+    round.addColorStop(0.3, '#fff0d018')
+    round.addColorStop(1, '#080a10b8')
+    c.fillStyle = round
+    c.fillRect(mid - spikeCore, spikeCap, spikeCore * 2, tall)
+    // 裂缝：暗缝旁压一道亮边。
+    for (let k = 0; k < wear * rows; k++) {
+      const y = spikeCap + ((k * 37 + 11) % tall)
+      // 从边缘向里裂开，越往里越细。
+      const side = k % 2 ? 1 : -1
+      const reach = spikeCore * (1.1 + ((k * 13) % 7) / 9)
+      const at = (i: number, thick: number) => [mid + side * (spikeCore - (i / 4) * reach), y + Math.sin(k * 3.1 + i * 2.6) * 1.9 + i * 0.9 + thick * (1 - i / 4)] as const
+      for (const [shift, color] of [[0.5, '#e0bd9080'], [0, '#08070b']] as const) {
+        c.fillStyle = color
+        c.beginPath()
+        for (let i = 0; i <= 4; i++) c.lineTo(at(i, 0)[0], at(i, 0)[1] + shift)
+        for (let i = 4; i >= 0; i--) c.lineTo(at(i, 1.5)[0], at(i, 1.5)[1] + shift)
+        c.fill()
+      }
+    }
+  })
+  spikeTiles.set(key, tile)
+  return tile
+}
+const rubbleTime = 0.9
+export function drawSpikeWall(c: Pen, w: Pick<SpikeWall, 'x' | 'y' | 'rows' | 'life' | 'hit' | 'fallen'>) {
+  const tall = w.rows * spikeRow
+  if (w.life <= 0) {
+    // 逐段炸开，翻滚着落地后淡出，只留一截断茬。
+    const tile = spikeTile(w.rows, 2)
+    const t = w.fallen
+    c.drawImage(tile, 0, (spikeCap + tall - 4) * scale, tile.width, 4 * scale, w.x - spikeWidth / 2, w.y - 4, spikeWidth, 4)
+    if (t > rubbleTime) return
+    for (let i = 0; i < w.rows * 2; i++) {
+      const row = i >> 1
+      const side = i % 2 ? 1 : -1
+      const h = spikeRow / 2
+      const from = w.y - tall + row * spikeRow + (i % 2) * h + h / 2
+      const y = Math.min(w.y - 3, from - (40 + ((i * 29) % 50)) * t + 330 * t * t)
+      c.save()
+      c.globalAlpha = Math.min(1, (rubbleTime - t) * 3)
+      c.translate(w.x + side * (24 + ((i * 41) % 60)) * t, y)
+      c.rotate(side * t * (3 + (i % 4)))
+      c.drawImage(tile, 0, (spikeCap + row * spikeRow + (i % 2) * h) * scale, tile.width, h * scale, -spikeWidth / 2, -h / 2, spikeWidth, h)
+      c.restore()
+    }
+    return
+  }
+  const wear = w.life > (spikeWallSpec.life * 2) / 3 ? 0 : w.life > spikeWallSpec.life / 3 ? 1 : 2
+  const tile = spikeTile(w.rows, wear)
+  const jolt = w.hit > 0 ? Math.sin(w.hit * 210) * 0.7 : 0
+  c.save()
+  c.translate(w.x + jolt - spikeWidth / 2, w.y - tall - spikeCap)
+  c.drawImage(tile, 0, 0, spikeWidth, tall + spikeCap)
+  if (w.hit > 0) {
+    c.globalCompositeOperation = 'lighter'
+    c.globalAlpha = Math.min(1, w.hit / hitFlash) * 0.7
+    c.drawImage(tile, 0, 0, spikeWidth, tall + spikeCap)
+  }
+  c.restore()
+}
+
 function conveyor(c: Pen, x: number, w: number, travel: number, cam: number, dir: number) {
   c.save()
   c.beginPath()
@@ -306,9 +443,11 @@ function drawRailLamps(c: Pen, from: number, sweep: number, age: number) {
 }
 
 // 缸座固定，锤头和活塞杆共用碰撞计算的下沿。只拉长镀铬杆的直线部分。
-function piston(c: Pen, x: number, age: number, r: number, target = x, fall = 0, broken = false, impactAge = age) {
+function piston(c: Pen, x: number, age: number, r: number, target = x, fall = 0, broken = false, impactAge = age, lift = 0) {
   const { warning, bottom } = ram(age)
-  const y = bottom + (groundY - bottom) * fall
+  // 断电砸到地面，随后按 lift 升回原位。
+  const slumped = bottom + (groundY - bottom) * fall
+  const y = slumped + (ramTop - slumped) * lift
   const top = r === armHalf ? 13 : 0
   const head = r === armHalf ? 32 : 25
   // 机械臂用机头警示灯照出落点。
@@ -412,7 +551,7 @@ function craneTile(name: keyof typeof crane) {
   return tile
 }
 
-export function drawFlamer(c: Pen, f: Pick<Flamer, 'x' | 'y' | 'face' | 'state' | 'wait' | 'hit' | 'travel'>, time: number) {
+export function drawFlamer(c: Pen, f: Pick<Flamer, 'x' | 'y' | 'face' | 'state' | 'wait' | 'hit' | 'travel'>, time: number, length = flameLength(f)) {
   const firing = f.state === 'light' || f.state === 'burn'
   const step = Math.floor(f.travel * 0.12) % 4
   c.save()
@@ -423,7 +562,6 @@ export function drawFlamer(c: Pen, f: Pick<Flamer, 'x' | 'y' | 'face' | 'state' 
   c.translate(nozzle.x, -nozzle.y)
   // 点火时喷口的火苗越来越旺。
   if (f.state === 'light') flames(c, time, 2.5 + 3.5 * (1 - f.wait / flamerSpec.light))
-  const length = flameLength(f)
   if (length) flameJet(c, time, length)
   c.restore()
 }
@@ -451,7 +589,8 @@ export function millLine(c: Pen, g: MillRun) {
   })
   for (const b of g.crawlers)
     if (b.life > 0 && b.x >= g.cam - 20 && b.x <= g.cam + 500) drawCrawler(c, b.x, b.y, b.wait, b.hit)
-  for (const f of g.flamers) if (f.life > 0 && f.x >= g.cam - 120 && f.x <= g.cam + W + 120) drawFlamer(c, f, g.time)
+  for (const f of g.flamers) if (f.life > 0 && f.x >= g.cam - 120 && f.x <= g.cam + W + 120) drawFlamer(c, f, g.time, g.flameReach(f))
+  for (const w of g.spikeWalls) if (w.x > g.cam - 60 && w.x < g.cam + W + 60) drawSpikeWall(c, w)
 }
 
 export function millBoss(c: Pen, g: MillRun) {
@@ -508,25 +647,34 @@ export function grinder(
   }
   const collapse = fortSink(g.finale)
   const fall = Math.min(1, Math.max(0, (g.finale - 0.55) / 0.42)) ** 2
-  // 冷库防火门在设备后方，断电后上卷。
+  const lift = smooth(clamp01((g.finale - 1.9) / 1.6))
+  // 冷库防火门在设备后方，断电后上卷，露出里面的冷库。
   box(c, 12, 17, 108, 198, '#09131e')
   const open = Math.max(0, collapse * 2 - 1)
+  if (open) c.drawImage(vault, 12, doorTop, doorW, doorH)
   for (let i = 0; i < 12; i++) {
     const y = 17 + i * 16 - open * 165
     if (y > 0) c.drawImage(atlas, 615, 926, 625, 48, 12, y, 108, 16)
   }
-  box(c, 12, 17, 108, 198, '#07172477')
+  // 门板压暗，衬出前面的机身。
+  if (open < 1) box(c, 12, doorTop, doorW, doorH - open * 165, '#07172477')
+  c.drawImage(jamb, 12 - jambW + 2, doorTop, jambW, doorH)
   if (open) {
     const fog = c.createLinearGradient(0, groundY, 0, groundY - open * 85)
-    fog.addColorStop(0, '#c2efffbc')
+    fog.addColorStop(0, '#c2efff60')
     fog.addColorStop(1, '#6dbdff00')
     c.fillStyle = fog
     c.fillRect(12, groundY - open * 85, 108, open * 85)
+    // 冷气贴着地面往外涌。
+    c.save()
+    c.globalAlpha = open * 0.5
+    for (const x of [22, 58, 94]) plume(c, x, groundY - 3, (g.time ?? 0) + x, 17, true)
+    c.restore()
   }
   for (let i = -360; i < 120; i += 120) c.drawImage(atlas, 611, 924, 633, 75, i, 0, 120, 17)
   c.drawImage(atlas, 745, 91, 440, 68, hand - 32, 3, 64, 12)
   for (const dx of [-23, 23]) wheel(c, hand + dx, 9, 5, hand)
-  piston(c, hand, pose.age, armHalf, g.armX - bossX, fall, g.finale > 0, g.armAge)
+  piston(c, hand, pose.age, armHalf, g.armX - bossX, fall, g.finale > 0, g.armAge, lift)
   // 核心在图集 (252,485)，下半部按受击圆心和地面锚点定标。
   const cx = coreX,
     cy = groundY - coreHeight
@@ -534,12 +682,13 @@ export function grinder(
   const scale = 120 / 675
   const seam = cy - (485 - 350) * scale
   const base = cy + (709 - 485) * scale
-  c.drawImage(atlas, 611, 925, 632, 73, 0, base - 1, 120, groundY - base + 1)
   c.save()
   c.beginPath()
   // 左侧留出炮管伸出的宽度。
   c.rect(-40, 0, 162, groundY)
   c.clip()
+  // 机座底板随机体一起沉下去，不留一层台阶。
+  c.drawImage(atlas, 611, 925, 632, 73, 0, base - 1 + collapse * (groundY - base + 1), 120, groundY - base + 1)
   const cannon = (i: number) => {
     const gun = g.guns?.[i]
     if (!gun) return
@@ -553,22 +702,23 @@ export function grinder(
     })
   }
   // 管路与反应炉分开破裂，一起沉入地面。
-  c.save()
-  c.translate(0, collapse * 126)
-  c.translate(60, seam)
-  c.rotate(-collapse * 0.48)
-  c.globalAlpha = 1 - collapse * 0.8
-  c.drawImage(atlas, 15, 0, 675, 350, left - 60, 35 - seam, 120, seam - 35 + 0.2)
-  c.translate(-60, -seam)
-  cannon(0)
-  c.restore()
-  c.save()
-  c.translate(60, base + collapse * 100)
-  c.rotate(collapse * 0.24)
-  c.drawImage(atlas, 15, 350, 675, 359, left - 60, seam - base, 120, base - seam)
-  c.translate(-60, -base)
-  cannon(1)
-  c.restore()
+  if (collapse < 1) {
+    c.save()
+    c.translate(0, collapse * 200)
+    c.translate(60, seam)
+    c.rotate(-collapse * 0.48)
+    c.drawImage(atlas, 15, 0, 675, 350, left - 60, 35 - seam, 120, seam - 35 + 0.2)
+    c.translate(-60, -seam)
+    cannon(0)
+    c.restore()
+    c.save()
+    c.translate(60, base + collapse * 150)
+    c.rotate(collapse * 0.24)
+    c.drawImage(atlas, 15, 350, 675, 359, left - 60, seam - base, 120, base - seam)
+    c.translate(-60, -base)
+    cannon(1)
+    c.restore()
+  }
   if (!g.finale) {
     glow(c, cx, cy, coreRadius * (1.3 + 0.12 * Math.sin(g.armAge * 9)), '#ff2600')
     // 喷炉渣前炉顶冒烟，越来越亮。

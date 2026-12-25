@@ -5,6 +5,8 @@ import { liftX, wellY } from './layout'
 export const floorY = wellY
 export const nestWidth = 171
 export const nestX = liftX + W - nestWidth
+// 母巢沉没后墙上的裂口，取自本关战后演出那一格：左上角、宽、高为原图坐标，size 为缩放，底边贴地。
+export const rift = { x: 846, y: 2106, w: 394, h: 278, size: 0.43 } as const
 // 站在地面、低架、高架平射的弹道，离地约 31、79、127，三枚卵囊各占一条。
 export const sacSpots = [
   { x: nestX + 2, y: floorY - 31 },

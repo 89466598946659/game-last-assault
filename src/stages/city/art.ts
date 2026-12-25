@@ -438,7 +438,6 @@ export function cityBoss(c: Pen, g: CityRun) {
   if (g.cam + W < g.layout.length - 200) return
   const b = g.giant
   const pose = colossusPose(b, g.time, g.finale)
-  if (b.move === 'throw' && b.age > 0.3 && b.age < moves.throw.hit && g.guns[1].life > 0) drawCar(c, pose.arms[1].hand.x, pose.arms[1].hand.y - 8, 0, 0)
   c.save()
   // 扑倒后整具沉入地面。
   if (g.finale) {
@@ -447,6 +446,8 @@ export function cityBoss(c: Pen, g: CityRun) {
     c.clip()
     c.translate(0, 95 * fortSink(g.finale))
   }
+  // 举车时被击倒，车随手落下并一同沉没。
+  if (b.move === 'throw' && b.age > 0.3 && b.age < moves.throw.hit && g.guns[1].life > 0) drawCar(c, pose.arms[1].hand.x, pose.arms[1].hand.y - 8, 0, 0)
   drawColossus(c, pose, g)
   c.restore()
   for (const car of g.cars) drawCar(c, car.x, car.y, car.age * 5 * Math.sign(car.vx || 1), car.hit)

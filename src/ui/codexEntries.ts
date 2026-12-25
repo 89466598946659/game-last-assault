@@ -21,6 +21,7 @@ import {
   maxReinforcements,
   phageSpec,
   sacLife,
+  spikeWallSpec,
   spitterSpec,
   splitterSpec,
   stalkerSpec,
@@ -39,9 +40,9 @@ import { isPlayable } from '../stages'
 import { drawEagle, drawOwl } from '../stages/canyon/art'
 import { drawStalker } from '../stages/jungle/art'
 import { jungleLayout, stalkers } from '../stages/jungle/layout'
-import { drawCrawler, drawFlamer, grinder } from '../stages/mill/art'
+import { drawCrawler, drawFlamer, drawSpikeWall, grinder } from '../stages/mill/art'
 import { eagleGates, outposts, patrols as canyonPatrols, turretPosts } from '../stages/canyon/layout'
-import { crawlerStarts, flamers, millLayout } from '../stages/mill/layout'
+import { crawlerStarts, flamers, millLayout, spikeWalls } from '../stages/mill/layout'
 import { drawClimber, drawColossus, drawSpitter } from '../stages/city/art'
 import { colossus, colossusPose } from '../stages/city/colossus'
 import { cityLayout, climbers, hordeLimit, hordes, spitters } from '../stages/city/layout'
@@ -51,7 +52,7 @@ import { cageX, gulpers, husks, phages } from '../stages/core/layout'
 import { Pulse } from '../stages/core/pulse'
 import { drawLarva, drawNest, drawSplitter, drawTentacle, drawWarden } from '../stages/lab/art'
 import { floorY, nestWidth, nestX, sacSpots } from '../stages/lab/brood'
-import { bunkers as labBunkers, splitters, turrets as labTurrets, vats, wardens } from '../stages/lab/layout'
+import { bunkers as labBunkers, drones as labDrones, waves as liftWaves, splitters, turrets as labTurrets, vats, wardens } from '../stages/lab/layout'
 import { drawBeast, drawMammoth } from '../stages/tundra/art'
 import { blizzard, mounds, tundraLayout } from '../stages/tundra/layout'
 import { mammoth } from '../stages/tundra/mammoth'
@@ -132,7 +133,7 @@ function firing(gun: Gun | typeof Supply.rapid) {
       if (gun === Gun.rifle) for (const d of [22, 50, 78, 106]) dot(shots.B, d)
       if (gun === Supply.rapid) for (const d of [22, 56, 90, 124]) dot(shots.B, d)
       if (gun === Gun.machine) for (const d of [20, 38, 56, 74, 92, 110]) dot(shots.M, d)
-      if (gun === Gun.spread) for (const a of spread) for (const d of [30, 62, 94]) dot(shots.S, d, a)
+      if (gun === Gun.spread) for (const a of spread) for (const d of [26, 50, 74]) dot(shots.S, d, a)
       if (gun === Gun.laser)
         for (const d of [64, 124]) c.drawImage(shots.L, m.x + d - 42, m.y - 5, 42, 10)
     })
@@ -299,7 +300,7 @@ export const sections: Section[] = [
         en: 'DRONE',
         tag: '黑蝎机械',
         art: () => scene(56, 34, c => drawDrone(c, { x: 28, y: 18, hit: 0, wait: 1 }, 0.1)),
-        stats: [['生命', String(droneSpec.life)], ['分值', String(droneSpec.points)], ['开火', every(droneSpec.reload)], ['第一关', `${jungleLayout.drones.length} 架`]],
+        stats: [['生命', String(droneSpec.life)], ['分值', String(droneSpec.points)], ['开火', every(droneSpec.reload)], ['第一关', `${jungleLayout.drones.length} 架`], ['第六关', `${labDrones.length + liftWaves.filter(([, kind]) => kind === 'drone').length} 架`]],
         text: '在空中画着 8 字巡航。开火前机腹亮起红灯，随后朝你所在的方向射出一发子弹。',
         tips: ['斜射或起跳射击都能打到。步枪 4 发、机枪 2 发击落，散射至少 2 枪，激光 1 枪。'],
       },
@@ -311,6 +312,15 @@ export const sections: Section[] = [
         stats: [['生命', String(crawlerSpec.life)], ['分值', String(crawlerSpec.points)], ['第二关', `${crawlerStarts.length} 台`]],
         text: '被改装成冲撞武器的低矮巡检机。红灯闪烁后沿生产线向左冲刺，撞上台阶就会报废。',
         tips: ['站射会越过机身。趴下用步枪打三发，或跳过它。'],
+      },
+      {
+        name: '尖刺墙',
+        en: 'SPIKE WALL',
+        tag: '第二关 · 工厂路障',
+        art: () => scene(74, 62, c => [20, 52].forEach(x => drawSpikeWall(c, { x, y: 60, rows: 2, life: spikeWallSpec.life, hit: 0, fallen: 0 }))),
+        stats: [['生命', String(spikeWallSpec.life)], ['分值', String(spikeWallSpec.points)], ['第二关', `${spikeWalls.length} 面`]],
+        text: '黑蝎用报废的冲压机钢块焊成的路障，四面都是钢刺，碰到就会丧命。有的单独立着，有的两三面连成一排。',
+        tips: ['跳不过去，站远一点开火打碎。步枪要打 10 发。', '附近有油桶时，一枪引爆能把墙一起炸碎。'],
       },
       {
         name: '固定炮台',
@@ -494,7 +504,7 @@ export const sections: Section[] = [
           fadeRight(c, 250, 60)
         }, 4),
         stats: [...vitality(bossHp.grinder), ['通关奖励', String(bossPoints)], ['弱点', '机座红色核心'], ['炮口', `2 门 · 各 ${bossGunLife.grinder.solo} / ${bossGunLife.grinder.duo} 点`]],
-        text: '北岭钢铁厂的装配机械臂。警示灯照亮落点后重砸，冲击波沿地面向两侧扩散。第二阶段会重新锁定再砸一次。最后阶段，第一锤会沿地面横推。机座左侧上下两门炮与重锤交替进攻，炮口亮红灯后开火；第二阶段上炮改打扇面、下炮改为三连射，最后阶段每隔一轮双炮齐射。两门炮都可以击毁。炉顶冒烟发亮后会抛出炉渣，落地后烧成一滩火，阶段越靠后抛得越多。第二阶段起脚下的传送带启动，把人往炉子方向带。',
+        text: '北岭钢铁厂的装配机械臂。警示灯照亮落点后重砸，冲击波沿地面向两侧扩散。第二阶段会重新锁定再砸一次。最后阶段，第一锤会沿地面横推。机座左侧上下两门炮与重锤交替进攻，炮口亮红灯后开火；第二阶段上炮改打扇面、下炮改为三连射，最后阶段每隔一轮双炮齐射。两门炮都可以击毁。炉顶冒烟发亮后会抛出炉渣，落地后烧成一滩火，阶段越靠后抛得越多。脚下的传送带一直把人往炉子方向带，越往后越快。',
         tips: ['灯光照亮的地面就是落点，地面导轨灯依次亮起的方向就是横推方向。往反方向撤，再跳过冲击波。', '先打掉双炮再专心打核心会轻松很多，但双炮全毁后重锤会加快。'],
       },
       {
@@ -518,7 +528,7 @@ export const sections: Section[] = [
           }, 5),
         stats: [...vitality(bossHp.colossus), ['通关奖励', String(bossPoints)], ['双臂', `2 条 · 各 ${bossGunLife.colossus.solo} / ${bossGunLife.colossus.duo} 点`], ['弱点', '胸口红色核心']],
         text: '堵在新塔城医院门口的变异巨人，残破的身躯上还挂着军服碎片。它在整条街上来回走动，踩踏、投掷汽车、砸地。第二阶段加入横扫，还会锁定你的位置跃起重砸。末阶段动作更快，并引来零星感染者。身体能挡下所有子弹，只有命中胸口核心才会扣血。',
-        tips: ['身体可以穿过，只有落脚、挥臂和砸地会伤人。招式没有红区提示，看动作判断：举起双臂是砸地，下蹲是跃砸，单手抬起是投车。', '横扫时趴下，砸地后跳过冲击波。', '打残手臂后，对应的投掷或横扫就不再出现。站在较高的钢架上平射，正好打中核心，但砸地、跃砸和投来的汽车也打得到这里，看到它起手就跳下去。'],
+        tips: ['碰到身体就会受伤，保持距离。被逼到墙边时它会跃起重砸，趁它腾空从脚下冲过去。招式没有红区提示，看动作判断：举起双臂是砸地，下蹲是跃砸，单手抬起是投车。', '横扫时趴下，砸地后跳过冲击波。', '打残手臂后，对应的投掷或横扫就不再出现。站在较高的钢架上平射，正好打中核心，但砸地、跃砸和投来的汽车也打得到这里，看到它起手就跳下去。'],
       },
       {
         name: '猛犸',
@@ -531,7 +541,7 @@ export const sections: Section[] = [
           }, 4),
         stats: [...vitality(bossHp.mammoth), ['通关奖励', String(bossPoints)], ['主炮、机枪', `各 ${bossGunLife.mammoth.solo} / ${bossGunLife.mammoth.duo} 点`], ['弱点', '车首红色核心']],
         text: '守在永冬基地闸门前的重型战车。第一阶段用主炮锁定落点，用机枪贴地扫射。第二阶段加入冲撞，停下时会震落冰锥，随后熄火约 2 秒。末阶段连撞两次，三发迫击炮弹先悬在高处，约 2 秒后落下，其间还会刮起暴雪。平时护盖遮住核心，只在开火和熄火时打开，打开后才会受伤。',
-        tips: ['站在左侧钢架上平射，正好对准核心。冲撞也到不了这里，但主炮、机枪和迫击炮打得到。', '机枪扫射时趴下。主炮瞄准没有提示，炮管一转过来就换位置，冰面上要提前刹车。', '看到炮弹悬在头顶，先离开它的正下方。', '主炮和机枪可以单独击毁，毁掉后不再使用。冲撞后熄火是最好的输出机会。'],
+        tips: ['站在左侧钢架上平射，正好对准核心。冲撞也到不了这里，但主炮、机枪和迫击炮打得到。', '机枪扫射时趴下。主炮瞄准没有提示，炮管一转过来就换位置，来不及就在炮弹快到脚下时跳起。冰面上要提前刹车。', '看到炮弹悬在头顶，先离开它的正下方。', '主炮和机枪可以单独击毁，毁掉后不再使用。冲撞后熄火是最好的输出机会。'],
       },
       {
         name: '寄生母体',

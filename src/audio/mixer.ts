@@ -45,6 +45,7 @@ const levels: Record<string, number> = {
   explosion: 0.11,
   land: 0.05,
   select: 0.07,
+  click: 0.11,
   blaze: 0.08,
   beam: 0.09,
   whoosh: 0.07,

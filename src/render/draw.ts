@@ -1,5 +1,5 @@
 import { H, W, collapseDelay } from '../game/constants'
-import { barrelWidth, revealAt } from '../game/geometry'
+import { barrelWidth } from '../game/geometry'
 import { RouteRun } from '../game/route'
 import type { Run } from '../game/run'
 import { GuardKind } from '../game/units'
@@ -9,7 +9,7 @@ import type { StageDef } from '../stages/types'
 import { soldier } from './actors'
 import { drawAftermath } from './aftermath'
 import { box, cover, type Pen } from './art'
-import { drawBlast, laserBeam, projectile } from './effects'
+import { bubble, drawBlast, laserBeam, projectile } from './effects'
 import { grain, iceChips, puff, snowflakes } from './grains'
 import { drawHud, drawIncoming, drawTag } from './hud'
 import { drawBunker, drawDrone, drawTurret } from './machines'
@@ -20,8 +20,8 @@ import { danger, teamColors } from './theme'
 const enemyShot = projectile(teamColors.enemy.shot, enemyBulletRadius, true)
 export const playerShots = (color: string) => ({
   B: projectile(color, bulletRadius.B),
-  M: projectile(color, bulletRadius.M),
-  S: projectile(color, bulletRadius.S),
+  M: bubble(color, bulletRadius.M),
+  S: bubble(color, bulletRadius.S),
   L: laserBeam(color),
 })
 const blue = playerShots(teamColors.hero.shot)
@@ -44,7 +44,7 @@ export function drawTitle(c: Pen, g: Run) {
 // frozen 是暂停与结算的定格画面，不画 HUD（由菜单面板展示数据）。
 export function drawFrame(c: Pen, g: Run, view: 'play' | 'frozen') {
   const stage = stageAt(g.stage)
-  if (g.finale < revealAt + revealFade) {
+  if (g.finale < g.revealAt + revealFade) {
     stage.background(c, g)
     drawBattle(c, g, stage)
     if (view === 'play' && !g.finale) {
@@ -52,13 +52,13 @@ export function drawFrame(c: Pen, g: Run, view: 'play' | 'frozen') {
       drawHud(c, g, stage.hud)
     }
   }
-  if (g.finale >= revealAt) drawAftermath(c, g, stage.debrief)
+  if (g.finale >= g.revealAt) drawAftermath(c, g, stage.debrief)
 }
 
 function drawBattle(c: Pen, g: Run, stage: StageDef) {
   const cam = g.cam
   c.save()
-  const shake = g.shake > 0 && g.finale === 0 ? Math.ceil(g.shake * 9) : 0
+  const shake = g.finale ? g.tremor : g.shake > 0 ? Math.ceil(g.shake * 9) : 0
   c.translate(-cam + Math.round(Math.sin(g.time * 109) * shake), -g.camY + Math.round(Math.sin(g.time * 83) * shake))
   stage.scenery(c, g)
   drawPlatforms(c, g, stage)
@@ -153,13 +153,22 @@ function drawGuards(c: Pen, g: Run) {
 function drawPlayers(c: Pen, g: Run) {
   const coop = g.players.length === 2
   g.players.forEach(p => {
-    if (!p.active) return
+    if (!p.active || p.entered === 1) return
     c.save()
+    if (g.doorway && p.entered) {
+      // 朝门内的消失点缩小，后半程没入暗处。
+      const { x, y } = g.doorway
+      const size = 1 - 0.55 * p.entered
+      c.translate(x, y)
+      c.scale(size, size)
+      c.translate(-x, -y)
+      c.globalAlpha = Math.min(1, (1 - p.entered) * 2)
+    }
     if (p.faded(g.time)) c.globalAlpha = 0.15
     // 姿势与枪口、受击判定共用 Player.pose，避免画的和算的不是同一帧。
     soldier(c, p.x, p.y, p.dir, p.angle, p.pose(g.time))
     c.restore()
-    if (coop) drawTag(c, p.x, p.y - (p.low ? 20 : 42), p.partner)
+    if (coop && !p.entered) drawTag(c, p.x, p.y - (p.low ? 20 : 42), p.partner)
   })
 }
 function drawBlasts(c: Pen, g: Run) {

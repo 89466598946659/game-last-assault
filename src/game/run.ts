@@ -1,6 +1,6 @@
 import * as sfx from '../audio'
 import { idle, read, type Input } from '../input'
-import { muzzle, touches } from '../render/actors'
+import { muzzle, playerCadence, touches } from '../render/actors'
 import {
   W,
   collapseDelay,
@@ -12,6 +12,8 @@ import {
   maxLives,
   pickupPoints,
   respawnDelay,
+  respawnInset,
+  respawnStagger,
   spawnProtection,
   wadeSpeed,
   walkSpeed,
@@ -19,7 +21,7 @@ import {
   waterY,
 } from './constants'
 import {
-  bunkerDepth, bunkerReach, sinkStart, turretCap, turretPivot, turretReach, turretSide, turretTop,
+  bunkerDepth, bunkerReach, clearLength, sinkDuration, sinkStart, turretCap, turretPivot, turretReach, turretSide, turretTop,
 } from './geometry'
 import { SOLID, STEEL, BRIDGE, type Platform } from './layout'
 import { Player } from './player'
@@ -63,6 +65,10 @@ const raiderSpeed = 105
 export const leapSpeed = 170
 
 // 先炸后沉，下沉开始不久爆炸就停。
+// 跑步动画一轮六帧，左右脚各落地一次。
+// 门洞：消失点、门口的横坐标，以及首领沉没后起跑前的停顿和跑进去的时长（秒）。
+export type Doorway = { x: number; y: number; sill: number; wait: number; enter: number }
+const footfalls = (p: Player) => Math.floor((p.stride * playerCadence) / 3)
 const blastEnd = sinkStart + 0.45
 const pickupText = (gun: Supply, healed: boolean) =>
   ({
@@ -109,6 +115,17 @@ export abstract class Run {
   finale = 0
   // 首领倒下后时钟照走，水面和待机动作不会定住，这段时间不计入战斗用时。
   private epilogue = 0
+  // 首领下沉的时长（秒），各关可单独放慢。
+  readonly sinkDuration: number = sinkDuration
+  // 首领沉没后，玩家是否自动离场，默认向右走出画面。
+  readonly walksOff: boolean = false
+  // 首领完全沉没，以及切入战后演出的时刻，以 finale 计。
+  get sunkAt() {
+    return sinkStart + this.sinkDuration
+  }
+  get revealAt() {
+    return this.sunkAt + clearLength
+  }
   get combatTime() {
     return this.time - this.epilogue
   }
@@ -190,6 +207,10 @@ export abstract class Run {
   protected announce(_player: Player, _previousX: number) {}
   // 除守卫外会造成接触伤害的单位。
   protected touchesHazard(_player: Player) {
+    return false
+  }
+  // 挡下敌我双方子弹的障碍物，先于其他目标判定，返回 true 表示子弹已消耗。
+  protected obstructs(_b: Bullet, _dt: number) {
     return false
   }
   // 玩家子弹按顺序逐类判定，返回 true 表示子弹已消耗。各关在此加入自己的目标。
@@ -290,8 +311,25 @@ export abstract class Run {
     })
     this.notice = 0
   }
+  // 与魂斗罗一致，重生在画面靠左处，不在阵亡的位置。各关据此挑选附近安全的落脚点。
+  protected respawnX(player: Player) {
+    return Math.max(this.cam, this.leftEdge - 10) + respawnInset + (player.partner ? respawnStagger : 0)
+  }
+  // 高度 y 的落脚处被炮台或敌人占着，不能落在它们身上。各关补充自己的单位。
+  protected occupied(x: number, y: number) {
+    return (
+      this.turrets.some(t => t.life > 0 && Math.abs(t.x - x) < turretSide + 6 && Math.abs(t.y - y) < turretTop + 8) ||
+      this.enemies.some(e => e.life > 0 && Math.abs(e.x - x) < 36 && Math.abs(e.y - y) < 40)
+    )
+  }
+  // 从 x 往左右两边找最近的空位，范围为 from 到 to。整段都被占着时返回 undefined。
+  protected vacant(x: number, y: number, from: number, to: number, unsafe: (x: number) => boolean = () => false) {
+    for (let d = 0; d <= Math.max(x - from, to - x); d += 4)
+      for (const at of [x - d, x + d]) if (at >= from && at <= to && !unsafe(at) && !this.occupied(at, y)) return at
+  }
   protected redeploy(player: Player) {
-    // 从当前位置上方落回战场。清除上一条命的动作和射击状态。
+    // 从选好的落脚点上方落回战场，面朝右。清除上一条命的动作和射击状态。
+    player.dir = 1
     player.y = Math.max(this.camY + 48, player.y - 42)
     player.vy = player.floor = player.grace = player.buffer = 0
     player.cooldown = player.kick = player.landing = player.stride = 0
@@ -341,11 +379,47 @@ export abstract class Run {
     if (!this.boss) this.bullets = []
     this.updateSparks(dt)
   }
+  // 首领倒下后的震屏幅度（像素），默认不震。
+  get tremor() {
+    return 0
+  }
+  // 首领已沉没，玩家正自动离场。
+  protected get leaving() {
+    return this.walksOff && this.finale >= this.sunkAt
+  }
+  // 离场时跑进去的门洞，没有门洞的关卡留空，玩家向右走出画面。
+  readonly doorway?: Doorway
+  // 离场时每名玩家的操作。
+  private exitInput(p: Player): Input {
+    if (!this.doorway) return { ...idle, x: 1 }
+    if (this.finale < this.sunkAt + this.doorway.wait) return idle
+    return { ...idle, x: p.entered ? p.dir : Math.sign(this.threshold(p) - p.x) || p.dir }
+  }
+  // 双人在门口各偏一点，不叠在一起。
+  private threshold(p: Player) {
+    return this.doorway!.sill + (this.players.length < 2 ? 0 : p.partner ? -12 : 12)
+  }
+  // 离场途中的演出，在玩家移动之后执行。
+  protected updateExit(dt: number) {
+    if (!this.doorway || !this.leaving || this.finale < this.sunkAt + this.doorway.wait) return
+    for (const p of this.players) {
+      const x = this.threshold(p)
+      if (!p.active || !p.floor || (!p.entered && Math.abs(p.x - x) > 5)) continue
+      p.x = x
+      p.entered = Math.min(1, p.entered + dt / this.doorway.enter)
+    }
+  }
   private collapse(dt: number) {
     this.time += dt
     this.epilogue += dt
     // 不再听操作，腾空的人照常落地，阵亡的人照常复活。
-    this.updatePlayers(dt, true)
+    const steps = this.players.map(footfalls)
+    this.updatePlayers(dt, p => (this.leaving ? this.exitInput(p) : idle))
+    this.updateExit(dt)
+    if (this.leaving)
+      this.players.forEach((p, i) => {
+        if (p.moving && p.floor && p.entered < 1 && p.x < this.cam + W && footfalls(p) !== steps[i]) sfx.footstep()
+      })
     for (const p of this.players) p.protection = 0
     for (const e of this.enemies) e.moving = false
     this.flash = 0
@@ -362,7 +436,7 @@ export abstract class Run {
       if (p.timer >= collapseDelay && p.timer - dt < collapseDelay) this.breakDeck(p)
     }
   }
-  private updatePlayers(dt: number, resting = false) {
+  private updatePlayers(dt: number, scripted?: (p: Player) => Input) {
     this.players.forEach((p, i) => {
       if (!p.lives || p.hang) return
       if (p.respawn > 0) {
@@ -375,7 +449,7 @@ export abstract class Run {
         p.respawn = 0
         this.redeploy(p)
       }
-      this.move(p, resting ? idle : this.readInput(i), dt)
+      this.move(p, scripted?.(p) ?? this.readInput(i), dt)
     })
   }
   private readInput(index: number) {
@@ -518,6 +592,7 @@ export abstract class Run {
       b.x += b.vx * dt
       b.y += b.vy * dt
       if (b.x < this.cam || b.x > this.cam + W || b.y < this.camY || b.y > this.camY + this.bulletFloor) return false
+      if (this.obstructs(b, dt)) return false
       return b.enemy ? !this.hitPlayer(b) : !this.hits(b, dt)
     })
   }
@@ -548,7 +623,7 @@ export abstract class Run {
     return true
   }
   // 首领炮口、核心与固定炮台的命中声相同。
-  private bossHitSound() {
+  protected bossHitSound() {
     sfx.bossHit()
     sfx.coreHit()
   }
@@ -689,7 +764,7 @@ export abstract class Run {
     player.moving = player.x !== from && input.x !== 0
   }
   // 完好的炮台挡路：从外侧走来时停在旁边，从下层跳进来或顶上滑落时被缓缓推出去。
-  private shoulder(player: Player, from: number, dt: number) {
+  protected shoulder(player: Player, from: number, dt: number) {
     for (const t of this.turrets) {
       if (t.life <= 0 || player.y <= t.y - turretTop || player.y > t.y || Math.abs(player.x - t.x) >= turretSide) continue
       const side = Math.sign(from - t.x) || -player.dir
@@ -778,7 +853,7 @@ export abstract class Run {
   }
   private updateSparks(dt: number) {
     this.blasts = this.blasts.filter(b => {
-      b.progress += dt / (b.size < 40 ? 0.36 : 0.6)
+      b.progress += dt / (b.size < 40 ? 0.36 : b.size < 100 ? 0.6 : 1)
       return b.progress < 1
     })
     this.sparks = this.sparks.filter(p => {

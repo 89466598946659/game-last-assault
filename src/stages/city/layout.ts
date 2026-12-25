@@ -1,3 +1,4 @@
+import { exitRun } from '../../game/constants'
 import { BRIDGE, SOLID, STEEL, type RouteLayout } from '../../game/layout'
 
 // 第四关「感染都市」的关卡数据，坐标约定与第一关相同。
@@ -43,7 +44,7 @@ export const cityLayout: RouteLayout = {
     [4060, 114, 110, STEEL],
     // 医院街区
     [4230, 182, 150, SOLID],
-    [4380, 215, length - 4380, SOLID],
+    [4380, 215, length - 4380 + exitRun, SOLID],
     [4730, 114, 120, STEEL],
     [5000, 116, 120, STEEL],
     // 医院门口：站在较高的钢架上平射，正好对准巨像胸口的核心（y = 119）。
@@ -123,7 +124,7 @@ export const cityLayout: RouteLayout = {
     { at: 2520, text: '喷吐者 · 酸液可以打碎' },
     { at: 2990, text: '黑蝎封锁线 · 射击红桶' },
     { at: 4250, text: '医院街区 · 尸潮正在聚集' },
-    { at: length - 700, text: '巨像 · 只有胸口核心会受伤', seconds: 2 },
+    { at: length - 700, text: '巨像 · 别贴身，逼到墙边时趁它跃起从脚下冲过去', seconds: 2.6 },
   ],
 }
 

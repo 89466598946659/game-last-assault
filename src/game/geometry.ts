@@ -20,13 +20,11 @@ export const barrelHeight = 35
 // 爆炸位置、塔身和结算共用同一条下沉时间线（秒）。
 export const sinkStart = 1.45
 export const sinkDuration = 2.2
-// 首领沉没后留在战场上放完通关声，再切入战后演出。clearLength 略长于录音 stage-clear。
-export const sunkAt = sinkStart + sinkDuration
-const clearLength = 4
-export const revealAt = sunkAt + clearLength
+// 首领沉没后留在战场上放完通关声，再切入战后演出。略长于录音 stage-clear。
+export const clearLength = 4
 export const sceneLength = 5.8
-export function fortSink(time: number) {
-  return smooth(clamp01((time - sinkStart) / sinkDuration))
+export function fortSink(time: number, duration = sinkDuration) {
+  return smooth(clamp01((time - sinkStart) / duration))
 }
 
 // 两门炮的高度，顺序与 Run.guns 一致。

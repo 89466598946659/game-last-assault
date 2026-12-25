@@ -49,6 +49,10 @@ export const leapHalf = 42
 export const stompHalf = 17
 // 砸地、车落地和跃砸的伤害上沿（画面纵坐标），站在医院门口的高台上同样会被砸中。
 export const slamTop = 150
+// 身体各部分的接触半径，比画面略小，擦边不算。跃起时靴子离地，可以从脚下穿过。
+export const touch = { leg: 6, belly: 9, chest: 13 }
+// 玩家离墙不到 room、离巨像不到 reach 时算被逼到墙边，此时改用跃砸，留出从脚下冲过去的机会。
+export const corner = { room: 80, reach: 125 }
 export const leapTop = 100
 // 各阶段的动作快慢。
 export const tempo = [1, 1.1, 1.18] as const

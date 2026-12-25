@@ -8,7 +8,7 @@ import { grain, heatGlow, iceChips, snowflakes } from '../../render/grains'
 import { coreFlash } from '../../render/machines'
 import { drawPlatform } from '../../render/props'
 import { drawGlare, drawGunDamage, hitGlow, plume } from '../../render/sites'
-import { blizzard, cave, ice, icicleShake, lakes, tundraLayout } from './layout'
+import { blizzard, cave, gate, ice, icicleShake, lakes, tundraLayout } from './layout'
 import {
   armor,
   barrelAngle,
@@ -34,6 +34,7 @@ const cavernSheet = picture(new URL('../../../assets/scenery/cavern.webp', impor
 const snowscape = picture(new URL('../../../assets/scenery/tundra.webp', import.meta.url))
 const outpost = picture(new URL('../../../assets/scenery/outpost.webp', import.meta.url), 1254)
 const armour = picture(new URL('../../../assets/actors/mammoth.webp', import.meta.url), 1536)
+const shaft = picture(new URL('../../../assets/scenery/shaft.webp', import.meta.url), 1024)
 const pack = picture(new URL('../../../assets/actors/beast.webp', import.meta.url), 1536)
 
 // 雪原摆件：原图裁切框、显示宽度和明暗。
@@ -90,6 +91,109 @@ const scene: readonly (readonly [Prop, x: number, bottom: number])[] = [
   ['gate', 5420, 215],
 ]
 
+// 闸门门洞的轮廓，坐标以 gate 裁切框左上角为原点。
+const opening = [[105.5, 287.5], [105.5, 107.5], [136, 76.5], [313.5, 76.5], [345.5, 108.5], [345.5, 287.5]] as const
+const seam = 225.7
+const gateScale = props.gate[4] / props.gate[2]
+const traceOpening = (c: Pen) => {
+  c.beginPath()
+  for (const [x, y] of opening) c.lineTo(x * gateScale, y * gateScale)
+  c.closePath()
+}
+// 门框、左右门板和门后的通道，同为 gate 的显示尺寸。
+let gateFrame: HTMLCanvasElement
+let gateLeaves: HTMLCanvasElement[]
+let passage: HTMLCanvasElement
+function prepareGate() {
+  const width = props.gate[4]
+  const height = heightOf('gate')
+  gateFrame = texture(width, height, c => {
+    c.drawImage(tiles.gate, 0, 0, width, height)
+    c.globalCompositeOperation = 'destination-out'
+    traceOpening(c)
+    c.fill()
+  })
+  gateLeaves = [0, 1].map(side =>
+    texture(width, height, c => {
+      c.beginPath()
+      c.rect(side ? seam * gateScale : 0, 0, side ? width : seam * gateScale, height)
+      c.clip()
+      traceOpening(c)
+      c.clip()
+      c.drawImage(tiles.gate, 0, 0, width, height)
+    }),
+  )
+  // 升降井的井壁朝消失点逐层缩小，叠出纵深，越往里越暗。
+  passage = texture(width, height, c => {
+    c.imageSmoothingQuality = 'high'
+    const x = seam * gateScale
+    const y = gate.y - (groundY + 2 - height)
+    for (let i = 0; i < 14; i++) {
+      const size = 0.87 ** i
+      c.save()
+      c.translate(x, y)
+      c.scale(size, size)
+      c.translate(-x, -y)
+      traceOpening(c)
+      c.clip()
+      cut(c, shaft, 40, 60 + (i % 3) * 290, 940, 830, 45, 32, 108, 95)
+      box(c, 0, 0, width, height, `rgba(4,12,18,${Math.min(0.9, 0.12 + i * 0.075)})`)
+      c.restore()
+    }
+    // 地面是一整块收向消失点的钢板，盖住各层井壁参差的底边。
+    const sill = opening[0][1] * gateScale
+    const [left, right] = [opening[0][0] * gateScale, opening[5][0] * gateScale]
+    const lift = 9
+    c.save()
+    c.beginPath()
+    c.moveTo(left, sill)
+    c.lineTo(left, sill - lift)
+    c.lineTo(x, y)
+    c.lineTo(right, sill - lift)
+    c.lineTo(right, sill)
+    c.clip()
+    const plate = c.createLinearGradient(0, y, 0, sill)
+    plate.addColorStop(0, '#0b1a1f')
+    plate.addColorStop(0.5, '#16252b')
+    plate.addColorStop(1, '#2c3b41')
+    c.fillStyle = plate
+    c.fillRect(0, y, width, sill - y)
+    for (let i = 1; i < 9; i++) {
+      const size = 0.78 ** i
+      box(c, 0, y + (sill - y) * size, width, 0.6 * size, `rgba(130,170,176,${0.4 * size})`)
+    }
+    c.strokeStyle = '#05090c90'
+    c.lineWidth = 0.5
+    for (const dx of [-30, -10, 10, 30]) {
+      c.beginPath()
+      c.moveTo(x, y)
+      c.lineTo(x + dx, sill)
+      c.stroke()
+    }
+    c.restore()
+    const glow = c.createRadialGradient(x, y, 0, x, y, 34)
+    glow.addColorStop(0, '#5fe0d058')
+    glow.addColorStop(1, '#5fe0d000')
+    c.fillStyle = glow
+    c.fillRect(x - 34, y - 34, 68, 68)
+  })
+}
+function drawGate(c: Pen, x: number, y: number, open: number) {
+  const width = props.gate[4]
+  const height = heightOf('gate')
+  c.save()
+  c.translate(x, y)
+  c.save()
+  traceOpening(c)
+  c.clip()
+  c.drawImage(passage, 0, 0, width, height)
+  // 门板滑进两侧墙里，留一道边。
+  for (const side of [0, 1]) c.drawImage(gateLeaves[side], (side ? 1 : -1) * open * 48, 0, width, height)
+  c.restore()
+  c.drawImage(gateFrame, 0, 0, width, height)
+  c.restore()
+}
+
 let snowfield: HTMLCanvasElement
 let cavern: HTMLCanvasElement
 let snowcap: HTMLCanvasElement
@@ -115,7 +219,7 @@ const mouthWidth = 90
 // 洞口贴图靠里一侧的渐隐宽度，与洞壁叠接。
 const mouthFade = 30
 export async function prepareTundra() {
-  await load(frost, cavernSheet, pack, snowscape, outpost, armour)
+  await load(shaft, frost, cavernSheet, pack, snowscape, outpost, armour)
   for (const name of Object.keys(frames) as Frame[]) {
     const [x, y, w, h] = frames[name]
     const paint = (hit: boolean) =>
@@ -134,6 +238,7 @@ export async function prepareTundra() {
       if (light < 1) tint(c, width, heightOf(name), `rgba(12,26,46,${1 - light})`)
     })
   }
+  prepareGate()
   struckIcicle = texture(props.icicle[4], heightOf('icicle'), c => {
     c.drawImage(tiles.icicle, 0, 0, props.icicle[4], heightOf('icicle'))
     tint(c, props.icicle[4], heightOf('icicle'), struck)
@@ -265,7 +370,8 @@ export function tundraScenery(c: Pen, g: TundraRun) {
   for (const [name, x, bottom] of scene) {
     const width = props[name][4]
     if (x + width < g.cam || x > g.cam + W) continue
-    c.drawImage(tiles[name], x, bottom - heightOf(name) + 2, width, heightOf(name))
+    if (name === 'gate' && g.gateOpen) drawGate(c, x, bottom - heightOf(name) + 2, g.gateOpen)
+    else c.drawImage(tiles[name], x, bottom - heightOf(name) + 2, width, heightOf(name))
     // 天线顶端的警示灯。
     if (name === 'mast' && Math.sin(g.time * 3 + x) > 0) oval(c, x + 28, bottom - heightOf(name) + 9, 3.4, 3.4, '#ff8a3aa0')
   }

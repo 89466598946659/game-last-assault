@@ -142,6 +142,42 @@ export function projectile(color: string, radius: number, enemy = false) {
   })
 }
 
+// M、S 的泡泡弹：队伍色的亮环包着半透明的内里，左上高光、右下反光，同样不拖尾。
+export function bubble(color: string, radius: number) {
+  return texture(16, 16, c => {
+    const disc = (r: number, fill: string | CanvasGradient) => {
+      c.fillStyle = fill
+      c.beginPath()
+      c.arc(8, 8, r, 0, Math.PI * 2)
+      c.fill()
+    }
+    const glow = c.createRadialGradient(8, 8, radius, 8, 8, radius + 2.4)
+    glow.addColorStop(0, color + '70')
+    glow.addColorStop(1, color + '00')
+    disc(radius + 2.4, glow)
+    // 挖空光晕中央，内里透出背景。
+    c.globalCompositeOperation = 'destination-out'
+    disc(radius, '#000')
+    c.globalCompositeOperation = 'source-over'
+    const film = c.createRadialGradient(8, 8, 0, 8, 8, radius)
+    film.addColorStop(0, color + '1c')
+    film.addColorStop(0.55, color + '48')
+    film.addColorStop(0.78, color + 'd0')
+    film.addColorStop(1, color)
+    disc(radius, film)
+    c.lineCap = 'round'
+    c.strokeStyle = '#ffffffb0'
+    c.lineWidth = radius * 0.13
+    c.beginPath()
+    c.arc(8, 8, radius * 0.72, 0.15, 1.35)
+    c.stroke()
+    c.fillStyle = '#ffffff'
+    c.beginPath()
+    c.ellipse(8 - radius * 0.36, 8 - radius * 0.4, radius * 0.3, radius * 0.19, -0.75, 0, Math.PI * 2)
+    c.fill()
+  })
+}
+
 export const ember = texture(8, 8, c => {
   const glow = c.createRadialGradient(4, 4, 0, 4, 4, 4)
   glow.addColorStop(0, '#fff8bd')

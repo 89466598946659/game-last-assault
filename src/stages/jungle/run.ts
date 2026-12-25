@@ -22,6 +22,8 @@ export type Stalker = ReturnType<typeof newStalker>
 
 // 第一关：危桥、空投、高草、潜伏兵和装甲堡垒。
 export class JungleRun extends RouteRun {
+  readonly sinkDuration = 3
+  readonly walksOff = true
   firedPorts: number[] = []
   stalkers = stalkers.map(([x, y, behind]) => newStalker(x, y, behind))
   private readonly heard = new Map<Player, number>()

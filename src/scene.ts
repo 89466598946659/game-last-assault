@@ -7,7 +7,6 @@ import {
   selectCue,
   soundtrack,
   stageClear,
-  startCue,
   tick,
   titleMusic,
   toggleMusic,
@@ -16,7 +15,7 @@ import {
   unlock,
 } from './audio'
 import { maxLives, scale } from './game/constants'
-import { revealAt, sceneLength, sunkAt } from './game/geometry'
+import { sceneLength } from './game/geometry'
 import { bossPoints } from './game/units'
 import { Key, bind, reset, type Command } from './input'
 import { typedLength } from './render/aftermath'
@@ -143,7 +142,7 @@ export class Assault extends Phaser.Scene {
     el('home').onclick = () => this.leave()
     el('skip-scene').onclick = () => this.skipScene()
     el('archive').onclick = () => this.codex()
-    el('codex-close').onclick = el('story-back').onclick = () => this.home()
+    el('codex-close').onclick = el('story-back').onclick = () => this.back()
     el('story-go').onclick = () => (this.mode === Mode.ending ? this.settle() : this.launch())
     el('story-line').onclick = () => advance()
     el('story').querySelector<HTMLElement>('.scene')!.onclick = () => advance()
@@ -153,11 +152,13 @@ export class Assault extends Phaser.Scene {
     }
     el('music').onclick = () => {
       toggleMusic()
+      pageCue()
       setToggle('music', '音乐', musicOn)
     }
     mountBossRush(stage => this.storm(stage))
     show(document.fullscreenEnabled, 'full')
     el('full').onclick = async () => {
+      pageCue()
       if (document.fullscreenElement) await document.exitFullscreen()
       else await document.documentElement.requestFullscreen()
     }
@@ -180,15 +181,15 @@ export class Assault extends Phaser.Scene {
       case Mode.story:
         if (code === Key.space) advance()
         else if (code === Key.enter) this.launch()
-        else this.home()
+        else this.back()
         return
       case Mode.ending:
         if (code === Key.space) advance()
         else if (code === Key.enter) this.settle()
-        else this.home()
+        else this.back()
         return
       case Mode.codex:
-        if (code === Key.escape) this.home()
+        if (code === Key.escape) this.back()
         return
       case Mode.play:
         if (this.revealing && code !== Key.escape) this.skipScene()
@@ -229,8 +230,14 @@ export class Assault extends Phaser.Scene {
     this.select(this.duo)
     titleMusic(true)
   }
+  // 按「返回」或 Esc 回首页。
+  private back() {
+    pageCue()
+    this.home()
+  }
   private leave() {
-    if (this.mode !== Mode.pause || this.leaving) return this.home()
+    if (this.mode !== Mode.pause || this.leaving) return this.back()
+    pageCue()
     this.leaving = true
     setConfirm(true)
   }
@@ -251,8 +258,8 @@ export class Assault extends Phaser.Scene {
     if (this.mode === Mode.play) return this.panel(Mode.pause)
     if (this.mode === Mode.lost && this.rush) return this.storm(this.stage)
     if (this.mode !== Mode.pause) return this.story()
-    // 首领沉没后配乐已经结束，继续后不再重启。
-    if (!this.sunk) soundtrack(true)
+    // 首领倒下后配乐已经结束，继续后不再重启。
+    if (this.run.boss) soundtrack(true)
     this.resume()
     chime()
   }
@@ -314,7 +321,7 @@ export class Assault extends Phaser.Scene {
     titleMusic(false)
     soundtrack(true, this.stage)
     this.resume()
-    startCue()
+    pageCue()
   }
   // 隐藏入口：跳过剧情页和沿途，直接开打这一关的首领。
   private storm(stage: number) {
@@ -331,6 +338,7 @@ export class Assault extends Phaser.Scene {
   private wait(stage: number, label: (text: string) => void, start: () => void) {
     const token = (this.waiting = {})
     label('载入中…')
+    pageCue()
     prepareStage(stage).then(
       () => {
         if (this.waiting !== token) return
@@ -376,6 +384,7 @@ export class Assault extends Phaser.Scene {
   // 尾声页的主按钮：先放最后一幕，再按一次查看战绩。
   private settle() {
     if (this.mode !== Mode.ending || drawCurtain()) return
+    pageCue()
     closeBriefing()
     this.panel(Mode.win)
   }
@@ -394,18 +403,20 @@ export class Assault extends Phaser.Scene {
   // ───── 帧循环 ─────
   // 首领已沉没，先放通关声。
   private get sunk() {
-    return this.run.finale >= sunkAt
+    return this.run.finale >= this.run.sunkAt
   }
   // 通关声放完，正在播放战后演出。
   private get revealing() {
-    return this.run.finale >= revealAt
+    return this.run.finale >= this.run.revealAt
   }
   // 战后演出的台词已打出几个字。
   private get typed() {
-    return typedLength(stageAt(this.run.stage).debrief.line, this.run.finale - revealAt)
+    return typedLength(stageAt(this.run.stage).debrief.line, this.run.finale - this.run.revealAt)
   }
   private skipScene() {
-    if (this.mode === Mode.play && this.revealing) this.run.finale = revealAt + sceneLength
+    if (this.mode !== Mode.play || !this.revealing) return
+    pageCue()
+    this.run.finale = this.run.revealAt + sceneLength
   }
   update(_: number, delta: number) {
     const g = this.run
@@ -415,21 +426,23 @@ export class Assault extends Phaser.Scene {
     this.elapsed += Math.min(maxCatchUp, delta / 1000)
     while (this.elapsed >= timestep) {
       const { sunk } = this
+      const fighting = g.boss > 0
       const typed = this.typed
       g.step(timestep)
       this.elapsed -= timestep
       if (!g.boss) {
         show(false, 'pad')
+        // 首领倒下的瞬间停掉战斗配乐，只留爆炸声。
+        if (fighting) soundtrack(false)
         if (this.revealing) show(true, 'skip-scene')
         if (this.sunk && !sunk) {
-          // 首领刚消失：停掉战斗配乐，播放通关声。
-          soundtrack(false)
+          // 首领刚消失，播放通关声。
           stageClear()
-          // 关掉音效时没有通关声可等，直接切入演出。
-          if (!enabled) g.finale = revealAt
+          // 关掉音效时没有通关声可等，直接切入演出。玩家要走出画面的关卡照常等人走完。
+          if (!enabled && !g.walksOff) g.finale = g.revealAt
         }
       }
-      if (g.finale >= revealAt + sceneLength) {
+      if (g.finale >= g.revealAt + sceneLength) {
         for (const p of g.players) p.score += bossPoints / g.players.length
         return this.conclude()
       }

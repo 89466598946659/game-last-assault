@@ -18,7 +18,7 @@ import {
   sporeTime, suction, sweepTime, sweepTip, sweeping, tentacle, type Act, type Move,
 } from './brood'
 import {
-  chargeTime, deckAt, deckGap, deckHints, drones, drops, duoSinkLine, fluidDelay, fluidLag, fluidRecede,
+  chargeTime, deckAt, deckGap, deckHints, droneHover, droneSink, drones, drops, duoSinkLine, fluidDelay, fluidLag, fluidRecede,
   fluidSpeed, gates, guards, hallEnd, hallHints, hallY, legs, liftCamY, liftX, lowBeam, muzzleReach, pools, raids, rideLength,
   bunkers, rideSpeed, rideTime, routeLength, shaftEnd, sinkLine, splitters, sweeperBase, sweepers, terrain, turrets, vatReach, vats, viewBottom,
   wardens, waves, wellX, wellY, type Arrival, type Gate,
@@ -63,6 +63,9 @@ export function jet({ x1, y1, x2, y2, reach }: Beam) {
 }
 // 第六关：升降井向下、走廊向右、排液井向上、货梯下降，最后是固定的巨型母巢。
 export class LabRun extends Run {
+  readonly walksOff = true
+  // 沿裂口里的地面跑向通道深处。
+  readonly doorway = { x: nestX + 129, y: floorY - 32, sill: nestX + 98, wait: 0, enter: 0.7 }
   leg: Leg = 'shaft'
   wardens = wardens.map(([x, y]) => newWarden(x, y))
   larvae: ReturnType<typeof newLarva>[] = []
@@ -124,6 +127,7 @@ export class LabRun extends Run {
   protected get rightEdge() {
     if (this.leg === 'shaft') return W - 10
     if (this.leg === 'hall' || this.leg === 'well') return wellX + W - 10
+    if (this.leaving) return liftX + W - 10
     if (this.leg === 'nest') return nestX - 4
     // 母巢升上来之前把人推离右侧。
     const left = rideTime - this.ride
@@ -237,7 +241,8 @@ export class LabRun extends Run {
   private lose() {
     for (const p of this.players) {
       if (!p.active) continue
-      const above = this.leg === 'shaft' && p.y < this.camY + 4
+      // 原地起跳时头脚会短暂越过画面顶部，落回来就没事。站在画面外的楼板上，或整个人远远落在上方，才算被甩下。
+      const above = this.leg === 'shaft' && p.y < this.camY + (p.floor ? 4 : -deckGap)
       const below = this.leg === 'well' && p.y > this.camY + H + 12
       const pool = this.leg === 'hall' && p.y > hallY + 26
       const drowned = this.leg === 'well' && p.y > this.fluidY + 6
@@ -247,20 +252,31 @@ export class LabRun extends Run {
       if (drowned || below) this.fluidY += fluidRecede
     }
   }
+  protected occupied(x: number, y: number) {
+    return (
+      super.occupied(x, y) ||
+      [...this.wardens, ...this.splitters, ...this.larvae].some(u => u.life > 0 && Math.abs(u.x - x) < 40 && Math.abs(u.y - y) < 40)
+    )
+  }
   protected redeploy(player: Player) {
-    // 优先原地下方的落脚点，否则取画面内最近的一处，并避开液面。
+    // 取画面靠左的落脚点，并避开液面。上下推进的路段以高度相近为主，免得凭空跳过或倒退几层。
+    const goal = this.respawnX(player)
+    const vertical = this.leg === 'shaft' || this.leg === 'well'
     const dry = Math.min(this.camY + H - 12, this.leg === 'well' ? this.fluidY - 40 : Infinity)
     const left = this.cam + 16
     const right = Math.min(this.cam + W - 16, this.rightEdge)
     const spots = this.platforms
-      .filter(p => p.y >= this.camY + 66 && p.y <= dry && p.x < right && p.x + p.w > left)
+      .filter(p => p.y >= this.camY + 66 && p.y <= dry && p.x < right && p.x + p.w > left + 24)
       .map(p => {
         const inset = Math.min(20, p.w / 2)
-        let x = Math.max(left, p.x + inset, Math.min(right, p.x + p.w - inset, player.x))
-        // 落点正对竖向火焰时让到左侧，左侧放不下就让到右侧。
-        const gate = gates.find(g => g.x1 === g.x2 && g.y1 < p.y && g.y2 > p.y - 46 && Math.abs(g.x1 - x) < 26)
-        if (gate) x = gate.x1 - 28 >= Math.max(left, p.x + 6) ? gate.x1 - 28 : gate.x1 + 28
-        return { x, y: p.y, cost: Math.abs(x - player.x) * 2 + Math.abs(p.y - player.y) + (p.y < player.y - 2 ? 30 : 0) }
+        const near = Math.max(left, p.x + inset, Math.min(right, p.x + p.w - inset, goal))
+        // 避开炮台、敌人和火焰，在同一层往左右挪到最近的空位。
+        const flaming = (at: number) => gates.some(g => g.y1 < p.y && g.y2 > p.y - 46 && at > g.x1 - 26 && at < g.x2 + 26)
+        const free = this.vacant(near, p.y, Math.max(left, p.x + 6), Math.min(right, p.x + p.w - 6), flaming)
+        const x = free ?? near
+        // 没有空位，或紧挨池子左岸的落点排到最后，落地前按着方向键会掉进去。
+        const brink = free === undefined || (this.leg === 'hall' && pools.some(([at, w]) => x > at - 56 && x < at + w))
+        return { x, y: p.y, cost: (brink ? W * 2 : 0) + Math.abs(x - goal) * (vertical ? 0.4 : 2) + Math.abs(p.y - player.y) + (p.y < player.y - 2 ? 30 : 0) }
       })
       // 实地台阶旁的地面会被台阶挡住，取最高的一层。
       .filter(s => !this.platforms.some(p => p.type === SOLID && p.y < s.y && s.x > p.x - 6 && s.x < p.x + p.w + 6))
@@ -461,7 +477,13 @@ export class LabRun extends Run {
       const [, kind, side] = waves[this.wave++]
       this.arrive(kind, side)
     }
+    for (const d of this.drones) if (d.base > liftX) d.alt = Math.min(this.camY + droneHover, d.alt + droneSink * dt)
     if (this.ride < rideTime) return
+    for (const d of this.drones) {
+      if (d.life <= 0 || d.base < liftX) continue
+      d.life = 0
+      this.burst(d.x, d.y)
+    }
     // 到底时清掉残敌，首领战只留幼体。
     for (const u of [...this.wardens, ...this.splitters]) if (u.x > liftX) u.life = 0
     this.shake = 0.3
@@ -476,6 +498,10 @@ export class LabRun extends Run {
       const e = kind === 'guard' ? { ...guard(x, y, 1.5, dir), look: 2 } : infected(x, y, dir, false, 2)
       e.vy = 60 / flight - (gravity * flight) / 2
       this.enemies.push(e)
+      return
+    }
+    if (kind === 'drone') {
+      this.drones.push(drone(liftX + W / 2 + side * 125, this.camY - 30))
       return
     }
     // 其余从上方的检修口落下。

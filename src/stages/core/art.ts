@@ -11,8 +11,9 @@ import { drawLarva, prepareSpecimens } from '../lab/art'
 import {
   bites, coreSpot, eyeSpot, faces, gumDepth, jawLeft, jawTip, spurLength, teethCount, toothWidth, type Cage,
 } from './cage'
+import { climax, deckCuts, deckFalls, noise, tumble, wallFall } from './fall'
 import {
-  cageX, exitCamY, exitY, flows, pits, routeEnd, ropeEnd, ropeX, spines, valveWidth, valves,
+  cageX, exitCamY, exitDeck, exitY, flows, pits, routeEnd, ropeEnd, ropeX, spines, valveWidth, valves,
 } from './layout'
 import { flowTime, spineHeight, spineReach, springStretch, valveOpen, type Pulse } from './pulse'
 import type { CoreRun, Gulper, Husk, Phage } from './run'
@@ -285,8 +286,100 @@ export function coreScenery(c: Pen, g: CoreRun) {
   for (const h of g.husks) if (h.x > g.cam - 40 && h.x < g.cam + W + 40) drawHusk(c, h, g.pulse)
 }
 
+// 通关后井壁裂成一块块，自下而上剥落，翻滚着掉进井里。
+const slabHeight = 58
+// 相邻两块共用的参差断口，没掉下来时严丝合缝。
+const crackAt = (k: number, i: number) => k * slabHeight + (noise(k * 31 + i * 7) - 0.5) * 16
+function drawCrumblingWalls(c: Pen, g: CoreRun) {
+  const step = wallHeight - 6
+  for (const side of [-1, 1])
+    for (let k = Math.floor((g.camY - 20) / slabHeight); k * slabHeight < g.camY + H + 20; k++) {
+      const seed = k * 2 + (side > 0 ? 1 : 0)
+      const middle = (k + 0.5) * slabHeight
+      const { x, y, angle } = tumble(g.finale, wallFall(middle - g.camY, H, seed), seed, 60 + noise(seed + 5) * 80)
+      if (middle + y > g.camY + H + 90) continue
+      c.save()
+      c.translate(side < 0 ? cageX + 16 : cageX + W - 16, 0)
+      c.scale(side, 1)
+      c.translate(40 - x, middle + y)
+      c.rotate(angle)
+      c.translate(-40, -middle)
+      c.beginPath()
+      for (let i = 0; i <= 8; i++) c.lineTo(-10 + i * 13, crackAt(k, i))
+      for (let i = 8; i >= 0; i--) c.lineTo(-10 + i * 13, crackAt(k + 1, i))
+      c.clip()
+      for (let i = Math.floor((middle - slabHeight) / step); i * step < middle + slabHeight; i++) c.drawImage(wall, -8, i * step, wallWidth, wallHeight)
+      c.restore()
+    }
+}
+// 井口的骨台断成几截坠落。
+function drawBrokenDeck(c: Pen, g: CoreRun) {
+  const [left, top, width] = exitDeck
+  const { image, w, h } = tiles.shelf
+  const tall = ((width + 6) * h) / w
+  deckFalls.forEach((at, i) => {
+    const [from, to] = [deckCuts[i] * width, deckCuts[i + 1] * width]
+    const middle = left + (from + to) / 2
+    const { x, y, angle } = tumble(g.finale, at, i + 3, (i - 1) * 26)
+    if (top + y > g.camY + H + 60) return
+    c.save()
+    c.translate(middle + x, top + 10 + y)
+    c.rotate(angle * 0.7)
+    c.translate(-middle, -top - 10)
+    c.beginPath()
+    const edge = (cut: number, n: number) => left + cut + (cut && cut < width ? (noise(cut + n) - 0.5) * 12 : cut ? 6 : -6)
+    for (let n = 0; n < 6; n++) c.lineTo(edge(from, n), top - 6 + n * 10)
+    for (let n = 5; n >= 0; n--) c.lineTo(edge(to, n), top - 6 + n * 10)
+    c.clip()
+    c.drawImage(image, left - 3, top - 3, width + 6, tall)
+    c.restore()
+  })
+}
+// 从井口砸下来的血肉碎块，越到后面越密越大。直升机离开前避开机身和吊索。
+function drawDownpour(c: Pen, g: CoreRun) {
+  for (let i = 0; i < 64; i++) {
+    const at = 0.3 + 3.7 * Math.sqrt(i / 64)
+    const fallen = g.finale - at
+    if (fallen < 0 || fallen > 1.5) continue
+    let x = noise(i + 40) * W
+    const clear = at < 1.6 ? 132 : 62
+    if (at < climax - 0.5 && Math.abs(x - W / 2) < clear) x += (x < W / 2 ? -1 : 1) * (clear + 18)
+    const y = g.camY - 40 + 60 * fallen + 230 * fallen * fallen
+    const size = 0.5 + noise(i + 90) * (0.6 + at * 0.35)
+    centered(c, i % 4 ? 'rubble' : i % 8 ? 'clot0' : 'clot1', cageX + x, y, { angle: i + fallen * (noise(i) - 0.5) * 9, sx: size, sy: size })
+  }
+}
+// 最后一下的闪光和漫起来的烟尘。
+function drawAsh(c: Pen, g: CoreRun) {
+  const since = g.finale - climax
+  const thick = smooth(clamp01((since + 0.2) / 0.9)) * (1 - 0.62 * smooth(clamp01((since - 0.8) / 3.4)))
+  if (thick) {
+    const veil = c.createLinearGradient(0, g.camY, 0, g.camY + H)
+    veil.addColorStop(0, `rgba(120,92,84,${0.22 * thick})`)
+    veil.addColorStop(1, `rgba(52,36,38,${0.5 * thick})`)
+    c.fillStyle = veil
+    c.fillRect(cageX - 12, g.camY - 12, W + 24, H + 24)
+    c.save()
+    c.globalAlpha = 0.75 * thick
+    for (let i = 0; i < 6; i++) plume(c, cageX + 20 + i * 88, g.collapseY + 14, g.time * 0.34 + i * 0.37, 62 + (i % 3) * 16)
+    c.restore()
+  }
+  if (since < 0 || since > 0.7) return
+  c.save()
+  c.globalCompositeOperation = 'lighter'
+  c.globalAlpha = (1 - since / 0.7) ** 2 * 0.75
+  const light = c.createRadialGradient(cageX + W / 2, g.camY + 180, 10, cageX + W / 2, g.camY + 180, 320)
+  light.addColorStop(0, '#ffd9a0')
+  light.addColorStop(0.45, '#ff8a3c90')
+  light.addColorStop(1, '#ff5a2000')
+  c.fillStyle = light
+  c.fillRect(cageX - 12, g.camY - 12, W + 24, H + 24)
+  c.restore()
+}
+
 // 逃生井两侧的肉壁，刚离开牢笼时渐显。
 function drawShaft(c: Pen, g: CoreRun) {
+  if (g.finale) return drawCrumblingWalls(c, g)
   c.save()
   c.globalAlpha = clamp01(-g.camY / 120)
   if (c.globalAlpha)
@@ -469,6 +562,10 @@ export function coreUnits(c: Pen, g: CoreRun) {
   for (const m of g.membranes) if (m.life > 0 && m.y > g.camY - 40 && m.y < g.camY + H + 40) drawMembrane(c, m.y, m.hit > 0, g.time)
   for (const r of g.rubble)
     centered(c, 'rubble', r.x + (r.wait > 0 ? Math.sin(g.time * 80) * 1.4 : 0), r.y, { angle: r.spin })
+  if (g.finale) {
+    drawBrokenDeck(c, g)
+    drawDownpour(c, g)
+  }
   if (g.camY < exitCamY + H) drawExit(c, g)
 }
 function drawMembrane(c: Pen, y: number, hit: boolean, time: number) {
@@ -508,8 +605,14 @@ function drawExit(c: Pen, g: CoreRun) {
   }
   c.drawImage(sling.image, -sling.w / 2, long - 1, sling.w, sling.h)
   c.restore()
-  drawTransport(c, ropeX, y, g.time)
+  // 以机腹的吊点为准放大，比空投时飞过的运输机近得多。再大原图就不够清晰。
+  c.save()
+  c.translate(ropeX, y - 20)
+  c.scale(rescueSize, rescueSize)
+  drawTransport(c, 0, 24, g.time)
+  c.restore()
 }
+const rescueSize = 2
 
 // ───── 伊芙 ─────
 type EyeLook = { open: number; blind?: boolean; hit?: boolean; size?: number; angle?: number }
@@ -709,7 +812,8 @@ export function coreForeground(c: Pen, g: CoreRun) {
   }
   if (g.leg !== 'escape') return
   drawCollapse(c, g)
-  if (!g.finale) drawCountdown(c, g)
+  if (g.finale) drawAsh(c, g)
+  else drawCountdown(c, g)
 }
 // 坍塌线：崩落的血肉整片向上翻涌，前后两层错开起伏。
 function drawCollapse(c: Pen, g: CoreRun) {
@@ -744,6 +848,17 @@ function drawCollapse(c: Pen, g: CoreRun) {
     const turn = Math.floor(g.time * (0.7 + (i % 3) * 0.16) + i * 0.37)
     const size = 0.5 + ((i * 7 + turn * 3) % 5) * 0.14
     centered(c, i % 3 ? 'rubble' : 'clot1', cageX + ((i * 97 + turn * 61) % W), y + 8 - Math.sin(Math.PI * t) * (24 + ((i * 11) % 20)), { angle: g.time * (i % 2 ? 2.3 : -1.7) + i, sx: size, sy: size })
+  }
+  if (g.finale) {
+    // 通关后坍塌线升得高，下面一层层堆满塌下来的血肉，越深越暗。
+    for (let i = 1; y - 30 + i * 46 < bottom + 12; i++) layer(g.time * (i % 2 ? -7 : 5) + i * 117, y - 30 + i * 46 + heave * (i % 2 ? 2 : -2), 1)
+    const shade = c.createLinearGradient(0, y + 10, 0, y + 170)
+    shade.addColorStop(0, '#0a020600')
+    shade.addColorStop(1, '#0a0206e8')
+    c.fillStyle = shade
+    c.fillRect(cageX - 12, y + 10, W + 24, bottom - y + 12)
+    c.restore()
+    return
   }
   const deep = c.createLinearGradient(0, y + 20, 0, y + 74)
   deep.addColorStop(0, '#0a020600')

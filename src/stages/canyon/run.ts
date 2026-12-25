@@ -1,5 +1,5 @@
 import * as sfx from '../../audio'
-import { H, W, clamp01, collapseDelay, gravity, groundY, maxScroll, noWater, smooth } from '../../game/constants'
+import { H, W, clamp01, collapseDelay, exitRun, gravity, groundY, maxScroll, noWater, smooth } from '../../game/constants'
 import { fortSink, owlGuns, owlSides } from '../../game/geometry'
 import { ferryPush, sail, type Ferry } from '../../game/ferry'
 import type { Platform } from '../../game/layout'
@@ -90,6 +90,7 @@ export type Eagle = {
 }
 // 第三关：向上攀爬，没有落水和油桶。往复平台、崩裂岩台、落石、崖鹰、机枪哨位、固定炮台和武装飞行器「夜枭」。
 export class CanyonRun extends Run {
+  readonly walksOff = true
   // 小队到达过的最高层。
   tier = 0
   // wait 大于 0 时悬在上方抖动，spin 为下落时的转角。
@@ -126,6 +127,8 @@ export class CanyonRun extends Run {
     this.camY = viewAt(0)
     // 从高到低排列，跑道底板先画，不盖住它下方的石阶。
     this.platforms = [...ledges, ...outposts, ...turretPosts].map(p => ({ ...p })).sort((a, b) => a.y - b.y)
+    // 跑道多铺出一段，通关后走出画面时不会踩空。
+    this.platforms.find(p => p.y === summit)!.w += exitRun
     this.movers = movers.map(({ layer, from, to }) => ({
       deck: this.platforms.find(p => p.y === heightAt(layer) && p.w === ledgeWidth.mover)!, from, to, period: moverPeriod, vx: 0,
     }))
@@ -147,7 +150,7 @@ export class CanyonRun extends Run {
     return this.tier === ledges.length - 1
   }
   protected get rightEdge() {
-    return W - 10
+    return this.leaving ? W + exitRun : W - 10
   }
   // 最上一层的敌人会被 HUD 挡住上半身，再降一层完整露出后才开火。
   protected engages(e: { y: number; runDir?: number }) {
@@ -257,16 +260,26 @@ export class CanyonRun extends Run {
         if (p.active && p.vy < 0) goal = Math.min(goal, Math.max(top, p.y - (this.mate(p) ? duoClimbLine : climbLine)))
     this.camY = Math.max(goal, this.camY - maxScroll * dt)
   }
-  // 原位置下方没有落脚点时，回到已到达的最高一层，避免复活后接着坠亡。
+  // 在已到达的几层主路里挑靠左的岩台，不高于最高层。往复平台会移开，没有别的选择时才用。
   protected redeploy(player: Player) {
-    const { x, y } = player
-    // 往复平台会移开，不算原地的落脚点，改为落回平台中央。
-    const footing = this.platforms.some(p => p.w !== ledgeWidth.mover && p.timer < collapseDelay && p.y >= y && p.y < this.camY + H && x >= p.x && x <= p.x + p.w)
-    if (!footing) {
-      const safe = this.footholdAt(this.tier)
-      player.x = safe.x + safe.w / 2
-      player.y = safe.y
-    }
+    const goal = this.respawnX(player)
+    const spots = [0, 1, 2]
+      .map(n => this.tier - n)
+      .filter(tier => tier >= 0)
+      .map(tier => {
+        const deck = this.footholdAt(tier)
+        const inset = Math.min(20, deck.w / 2)
+        const near = Math.max(deck.x + inset, Math.min(deck.x + deck.w - inset, goal))
+        const free = this.vacant(near, deck.y, deck.x + inset, deck.x + deck.w - inset)
+        const x = free ?? near
+        const mover = this.movers.some(m => m.deck === deck)
+        return { x: mover ? deck.x + deck.w / 2 : x, y: deck.y, cost: Math.abs(x - goal) + (mover ? W : 0) + (free === undefined ? W : 0) }
+      })
+      // 离画面底部太近的岩台，镜头稍一上移就会把人甩下。
+      .filter((s, i) => !i || s.y < this.camY + fallLine - rise)
+    const spot = spots.reduce((a, b) => (b.cost < a.cost ? b : a))
+    player.x = spot.x
+    player.y = spot.y
     // 落脚处的裂台先恢复完整，不会一复活就塌。
     for (const c of this.crumbles) if (c.deck.y >= player.y - 1 && c.deck.y < player.y + rise + 1) this.mend(c)
     super.redeploy(player)

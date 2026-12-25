@@ -36,6 +36,8 @@ export class Player {
   followUpThreshold = 0
   protection = spawnProtection
   respawn = 0
+  // 通关后跑进门里的进度，1 为完全消失在门内。
+  entered = 0
   lives = maxLives
   get active() {
     return this.lives > 0 && this.respawn === 0

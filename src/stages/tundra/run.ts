@@ -1,5 +1,5 @@
 import * as sfx from '../../audio'
-import { W, collapseDelay, gravity, groundY, waterSurface } from '../../game/constants'
+import { W, clamp01, collapseDelay, gravity, groundY, smooth, waterSurface } from '../../game/constants'
 import { fortSink } from '../../game/geometry'
 import { BRIDGE, STEEL, type Platform } from '../../game/layout'
 import type { Player } from '../../game/player'
@@ -11,6 +11,7 @@ import {
   blizzard,
   cave,
   ceiling,
+  gate,
   ice,
   icicleGravity,
   icicleHalf,
@@ -36,12 +37,14 @@ import {
   mainPivot,
   mammoth,
   mortarHalf,
+  mortarRise,
   mortarSpread,
   mortarTime,
   near,
   reverseSpeed,
   shutter,
   shellHalf,
+  shellRise,
   stalled,
   tankWidth,
   type Move,
@@ -64,6 +67,8 @@ export type Icicle = { x: number; lead: number; top: number; floor: number; age:
 
 // 第五关：冰面、薄冰、冰锥、暴雪、冰原兽和重型战车「猛犸」。
 export class TundraRun extends RouteRun {
+  readonly walksOff = true
+  readonly doorway = gate
   beasts = mounds.map(([x, behind]) => ({
     x, behind, y: this.roadY(x), vx: 0, vy: 0, travel: 0, face: -1, wait: 0, hit: 0,
     life: beastSpec.life, state: 'hide' as BeastState,
@@ -87,6 +92,7 @@ export class TundraRun extends RouteRun {
   }
   // 决战时车身挡路。
   protected get rightEdge() {
+    if (this.leaving) return this.layout.length - 12
     return this.inFort ? this.tank.x - 8 : this.layout.length - 200
   }
 
@@ -378,16 +384,16 @@ export class TundraRun extends RouteRun {
     if (m.charges && m.age >= stop + 0.5) this.start('idle')
     else if (stalled(m) && m.age >= stop + chargeTime.stall) this.start('idle')
   }
-  private blast(x: number, y: number, half: number) {
+  private blast(x: number, y: number, half: number, rise: number) {
     this.burst(x, y - 8, 30)
-    for (const p of this.players) if (Math.abs(p.x - x) < half && p.y > y - 60 && p.y < y + 12) this.damage(p)
+    for (const p of this.players) if (Math.abs(p.x - x) < half && p.y > y - rise && p.y < y + 12) this.damage(p)
   }
   private updateShells(dt: number) {
     this.shells = this.shells.filter(s => {
       s.x += s.vx * dt
       s.y += s.vy * dt
       if (s.y < s.target.y) return true
-      this.blast(s.target.x, s.target.y, shellHalf)
+      this.blast(s.target.x, s.target.y, shellHalf, shellRise)
       return false
     })
   }
@@ -396,7 +402,7 @@ export class TundraRun extends RouteRun {
       if (s.age < mortarTime.hover && s.age + dt >= mortarTime.hover) sfx.whoosh()
       s.age += dt
       if (s.age < mortarTime.hover + mortarTime.fall) return true
-      this.blast(s.x, s.y, mortarHalf)
+      this.blast(s.x, s.y, mortarHalf, mortarRise)
       return false
     })
   }
@@ -413,6 +419,18 @@ export class TundraRun extends RouteRun {
     this.shells = []
     this.mortars = []
     this.icicles = []
+  }
+
+  // ───── 通关离场 ─────
+  // 闸门打开的程度，0 合拢，1 全开。
+  get gateOpen() {
+    return smooth(clamp01((this.finale - this.sunkAt) / gate.open))
+  }
+  protected updateExit(dt: number) {
+    // 倒下时还在刮的暴雪照常吹完，不挡住闸门。
+    if (this.snow) this.storm += dt
+    if (this.leaving && this.finale - dt < this.sunkAt) sfx.gateSlide()
+    super.updateExit(dt)
   }
 
   // ───── 接触与命中 ─────

@@ -1,3 +1,4 @@
+import { pageCue } from '../audio'
 import { stages } from '../stages'
 import { stageName } from '../story'
 import { el } from './dom'
@@ -21,8 +22,11 @@ export function mountBossRush(start: (stage: number) => void) {
     const button = (event.target as Element).closest('button')
     if (!button && event.target !== dialog) return
     dialog.close()
+    // 开打的点击声由 start 播放。
     if (button?.value) start(Number(button.value))
+    else pageCue()
   }
+  dialog.oncancel = pageCue
   // 弹窗打开时，按键不传给首页。
   dialog.onkeydown = event => event.stopPropagation()
 
@@ -35,6 +39,7 @@ export function mountBossRush(start: (stage: number) => void) {
     tapped = again ? -Infinity : event.timeStamp
     if (!again) return
     dialog.showModal()
+    pageCue()
     // 默认会选中「关闭」，焦点放到弹窗本身，免得回车误关。
     dialog.focus()
   }

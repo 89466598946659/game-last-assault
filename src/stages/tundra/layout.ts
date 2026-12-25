@@ -144,6 +144,9 @@ export const tundraLayout: RouteLayout = {
   ],
 }
 
+// 基地闸门：open 为开门的时长（秒），其余见 Doorway。门开出一道缝后玩家才起跑。
+export const gate = { x: length - 241, sill: length - 241, y: 176, open: 1.1, wait: 0.6, enter: 0.75 }
+
 // 冰面的起点和宽度，只算实地。薄冰同样打滑。
 export const ice: readonly (readonly [x: number, w: number])[] = [
   [330, 180],

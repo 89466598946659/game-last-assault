@@ -40,10 +40,10 @@ export const tundra: StageDef<TundraRun> = {
   },
   debrief: {
     title: '猛犸击毁',
-    subtitle: '残骸之下 · 发现升降井',
+    subtitle: '闸门之后 · 发现升降井',
     place: '永冬基地    /    外围闸门',
     speaker: '灯塔',
-    line: '残骸下面有一道升降井，一直通到冰层深处。',
+    line: '闸门后面有一道升降井，一直通到冰层深处。',
     sheetY: 1667,
     paint: tundraDebrief,
   },
