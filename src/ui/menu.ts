@@ -64,10 +64,13 @@ function enter(state: 'title' | PanelState) {
   menu.dataset.state = state
   replay(menu, 'enter')
 }
+const setStart = (text: string) => {
+  el('start').querySelector('b')!.textContent = text
+}
 const setHeading = (title: string, subtitle: string, start: string) => {
   el('title').textContent = title
   el('sub').textContent = subtitle
-  el('start').querySelector('b')!.textContent = start
+  setStart(start)
 }
 
 export function showHelp(duo: boolean) {
@@ -81,15 +84,19 @@ export function buildLevels(pick: (stage: number) => void) {
   el('levels').replaceChildren(
     ...stages.map((_, i) => {
       const button = document.createElement('button')
-      button.innerHTML = `<i></i><span>${i + 1}</span><b>${chapters[i].name}</b>`
+      button.innerHTML = `<i></i><span>${i + 1}</span><b>${chapters[i].name}</b><em>存档处</em>`
       button.querySelector('i')!.style.backgroundImage = `url("${chapters[i].backdrop}")`
       button.onclick = () => pick(i + 1)
       return button
     }),
   )
 }
-export function showLevel(stage: number) {
-  ;[...el('levels').children].forEach((button, i) => button.setAttribute('aria-pressed', String(i + 1 === stage)))
+// saved 为存档的关卡，卡片上标「存档处」。resume 表示主按钮接着存档打，显示「继续游戏」。
+export function showLevel(stage: number, saved?: number, resume = false) {
+  ;[...el('levels').children].forEach((button, i) => {
+    button.setAttribute('aria-pressed', String(i + 1 === stage))
+    button.classList.toggle('saved', i + 1 === saved)
+  })
   // 竖屏时战线可横向滑动，选中的一格要露出来。
   el('levels').children[stage - 1]?.scrollIntoView({ block: 'nearest', inline: 'center' })
   const { name, area, goal } = chapters[stage - 1]
@@ -97,6 +104,7 @@ export function showLevel(stage: number) {
   el('brief-name').textContent = name
   el('brief-area').textContent = area
   el('brief-goal').textContent = goal
+  setStart(resume ? '继续游戏' : '进行游戏')
 }
 export function openTitle() {
   enter('title')
@@ -135,7 +143,7 @@ export function openPanel(state: PanelState, g: Run, campaign?: { time: number; 
 }
 // 暂停中的一局无法恢复，返回首页前先提示。
 export function setConfirm(on: boolean) {
-  el('home').textContent = on ? '确认返回？\n本局进度不保留' : '返回首页'
+  el('home').textContent = on ? '确认返回？\n本关进度不保留' : '返回首页'
   el('home').classList.toggle('confirm', on)
 }
 export function setToggle(id: 'sound' | 'music', name: string, on: boolean) {

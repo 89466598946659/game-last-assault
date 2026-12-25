@@ -19,6 +19,7 @@ import { revealAt, sceneLength } from './game/geometry'
 import { bossPoints } from './game/units'
 import { Key, bind, reset, type Command } from './input'
 import { drawFrame, drawTitle } from './render/draw'
+import { loadSave, storeSave, type Entry } from './save'
 import { isPlayable, stageAt } from './stages'
 import { chapters } from './story'
 import { advance, closeBriefing, drawCurtain, openBriefing, openEnding } from './ui/briefing'
@@ -50,6 +51,14 @@ const Mode = {
 type Mode = (typeof Mode)[keyof typeof Mode]
 
 const firstStage = 1
+const fullLives = (players: number) => Array<number>(players).fill(maxLives)
+// 从首页选关重新开始：满命、0 分，从第一关起才累计全程战绩。
+const freshEntry = (stage: number, duo: boolean): Entry => ({
+  stage,
+  lives: fullLives(duo ? 2 : 1),
+  scores: duo ? [0, 0] : [0],
+  campaign: stage === firstStage ? { time: 0, kills: 0 } : undefined,
+})
 // 固定按每秒 60 步推进逻辑，帧率波动不影响手感；单帧最多补 0.1 秒。
 const timestep = 1 / 60
 const maxCatchUp = 0.1
@@ -57,16 +66,15 @@ const maxCatchUp = 0.1
 // 唯一的场景：负责封面、图谱、剧情页、游戏、暂停、结算之间的切换。Phaser 只用来驱动帧循环并提供主画布。
 export class Assault extends Phaser.Scene {
   private mode: Mode = Mode.title
-  private duo = false
+  // 存档，没有或已通关时为空。
+  private saved = loadSave()
+  private duo = this.saved?.lives.length === 2
   private stage = firstStage
-  // 首页选中的起始关卡，返回首页后保留。
-  // TODO: 缺存档。各关可以随便选，存档不用来解锁关卡，但至少要记住上次打到第几关，下次打开时首页直接选中并提示。
-  private picked = firstStage
+  // 首页选中的起始关卡，默认为存档的关卡。
+  private picked = this.saved?.stage ?? firstStage
   private run = stageAt(firstStage).create(false)
-  // 进入本关时每名玩家的累计分数，重玩本关时恢复。
-  private stageScores: number[] = []
-  // 从第一关连续打到当前关时，此前各关累计的用时和击毁数。
-  private campaign?: { time: number; kills: number }
+  // 进入本关时的命数、分数和累计战绩，重玩本关时据此恢复。
+  private entry = freshEntry(firstStage, false)
   // 本次打开页面后看过剧情的关卡，重玩时剧情页直接显示全部台词。
   private readonly seen = new Set<number>()
   private elapsed = 0
@@ -100,11 +108,11 @@ export class Assault extends Phaser.Scene {
       if (!isPlayable(stage)) return
       unlock()
       this.picked = stage
-      showLevel(stage)
+      this.mark()
       selectCue(false)
     }
     buildLevels(pick)
-    showLevel(this.picked)
+    this.mark()
     window.addEventListener('keydown', event => {
       unlock()
       if (this.mode !== Mode.title || event.repeat) return
@@ -186,9 +194,17 @@ export class Assault extends Phaser.Scene {
   }
 
   // ───── 界面切换 ─────
+  // 选中的关卡和人数都与存档一致时，主按钮接着存档打，否则重新开始。
+  private get resumable() {
+    return this.saved?.stage === this.picked && this.saved.lives.length === (this.duo ? 2 : 1)
+  }
+  private mark() {
+    showLevel(this.picked, this.saved?.stage, this.resumable)
+  }
   private select(duo: boolean) {
     this.duo = duo && !touch.matches
     showHelp(this.duo)
+    this.mark()
     // 封面按人数画人物，只需要一局初始状态。
     this.run = stageAt(firstStage).create(this.duo)
   }
@@ -198,7 +214,6 @@ export class Assault extends Phaser.Scene {
     this.mode = Mode.title
     this.frozen = false
     openTitle()
-    showLevel(this.picked)
     closeBriefing()
     closeCodex()
     this.select(this.duo)
@@ -235,23 +250,16 @@ export class Assault extends Phaser.Scene {
     unlock()
     reset()
     stopCounting()
-    // 过关沿用上一关剩下的命数，不补满；选关和重玩本关从满命开始。
-    let lives: number[] = []
-    if (this.mode === Mode.win && isPlayable(this.stage + 1)) {
-      this.stage++
-      if (this.campaign) this.campaign = { time: this.campaign.time + this.run.time, kills: this.campaign.kills + this.run.kills }
-      this.stageScores = this.run.players.map(p => p.score)
-      lives = this.run.players.map(p => p.lives)
-    } else if (this.mode === Mode.title) {
-      this.stage = this.picked
-      this.stageScores = []
-      this.campaign = this.stage === firstStage ? { time: 0, kills: 0 } : undefined
-    }
+    // 过关沿用剩下的命数，不补满；重玩本关恢复满命，分数退回进入本关时。
+    if (this.mode === Mode.win && isPlayable(this.stage + 1)) this.entry = this.nextEntry()
+    else if (this.mode === Mode.title) this.entry = this.resumable ? this.saved! : freshEntry(this.picked, this.duo)
+    else this.entry = this.retry()
+    this.stage = this.entry.stage
     this.rush = false
     this.run = stageAt(this.stage).create(this.duo)
     this.run.players.forEach((p, i) => {
-      p.score = this.stageScores[i] ?? 0
-      p.lives = lives[i] ?? maxLives
+      p.score = this.entry.scores[i]
+      p.lives = this.entry.lives[i]
     })
     this.mode = Mode.story
     this.frozen = true
@@ -261,9 +269,30 @@ export class Assault extends Phaser.Scene {
     this.seen.add(this.stage)
     pageCue()
   }
+  private nextEntry(): Entry {
+    const { players, time, kills } = this.run
+    const { campaign } = this.entry
+    return {
+      stage: this.stage + 1,
+      lives: players.map(p => p.lives),
+      scores: players.map(p => p.score),
+      campaign: campaign && { time: campaign.time + time, kills: campaign.kills + kills },
+    }
+  }
+  private retry(): Entry {
+    return { ...this.entry, lives: fullLives(this.entry.lives.length) }
+  }
+  // 更新存档，首页随之选中这一关。通关后清空，回到第一关。隐藏入口的首领战不计入。
+  private keep(entry?: Entry) {
+    if (this.rush) return
+    this.saved = entry
+    this.picked = entry?.stage ?? firstStage
+    storeSave(entry)
+  }
   // 剧情页「进入第 N 关」。
   private launch() {
     if (this.mode !== Mode.story) return
+    this.keep(this.entry)
     unlock()
     reset()
     closeBriefing()
@@ -276,8 +305,7 @@ export class Assault extends Phaser.Scene {
   private storm(stage: number) {
     this.rush = true
     this.stage = stage
-    this.stageScores = []
-    this.campaign = undefined
+    this.entry = { ...freshEntry(stage, this.duo), campaign: undefined }
     this.run = stageAt(stage).create(this.duo)
     this.run.toBoss()
     this.mode = Mode.story
@@ -295,6 +323,7 @@ export class Assault extends Phaser.Scene {
   }
   // 战后演出结束：最后一关先播放尾声，其余各关直接结算。
   private conclude() {
+    this.keep(isPlayable(this.stage + 1) ? this.nextEntry() : undefined)
     const { ending } = stageAt(this.stage)
     if (!ending) return this.panel(Mode.win)
     reset()
@@ -317,7 +346,7 @@ export class Assault extends Phaser.Scene {
     this.frozen = false
     this.leaving = false
     reset()
-    openPanel(state, this.run, stageAt(this.stage).ending && this.campaign)
+    openPanel(state, this.run, stageAt(this.stage).ending && this.entry.campaign)
     // 通关声在首领消失时已播放，最后一条命耗尽时已播放死亡录音。
     if (state === Mode.pause) chime()
   }
@@ -352,7 +381,11 @@ export class Assault extends Phaser.Scene {
         for (const p of g.players) p.score += bossPoints / g.players.length
         return this.conclude()
       }
-      if (g.defeated) return this.panel(Mode.lost)
+      if (g.defeated) {
+        // 命数耗尽后关掉页面，下次继续等同于重玩本关。
+        this.keep(this.retry())
+        return this.panel(Mode.lost)
+      }
     }
   }
   // 直接覆盖主画布，避免每帧复制一张全屏 CanvasTexture。

@@ -145,6 +145,15 @@
     bottom: 7.4cqw;
     font-size: 6cqw;
   }
+  #levels em,
+  #levels button:first-child em {
+    top: 3cqw;
+    left: 2.6cqw;
+    padding: 0.5cqw 1.4cqw;
+    font-size: 3cqw;
+    border-radius: 0.5cqw;
+    transform: none;
+  }
   #levels button::after {
     height: 0.8cqw;
   }

@@ -346,7 +346,26 @@ h1 {
 #levels [aria-pressed='true'] span {
   color: var(--amber);
 }
-#levels button:first-child :is(span, b) {
+/* 存档的关卡，左上角标「存档处」。 */
+#levels em {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  top: 1.1cqw;
+  left: 1.3cqw;
+  padding: 0.25cqw 0.7cqw;
+  transform: skewX(7deg);
+  white-space: nowrap;
+  font: 700 max(1.15cqw, 10px)/1.3 var(--text);
+  letter-spacing: 0.1cqw;
+  color: var(--on-accent);
+  background: var(--amber);
+  border-radius: 0.2cqw;
+}
+#levels .saved em {
+  display: block;
+}
+#levels button:first-child :is(span, b, em) {
   left: 8cqw;
 }
 #levels button:focus-visible {
