@@ -110,7 +110,7 @@ export function drawCurtain() {
   typing = false
   index = lines.length - 1
   el('story').classList.add('ready', 'finished', 'closing')
-  el('story-go').querySelector('b')!.textContent = '查看战绩'
+  setAction('查看战绩')
   lineCue()
   return true
 }
@@ -131,6 +131,11 @@ function roster(run: Run, duo: boolean) {
       return card
     }),
   )
+}
+
+// 主按钮的文字，等素材时显示载入状态。
+export function setAction(text: string) {
+  el('story-go').querySelector('b')!.textContent = text
 }
 
 // instant：重玩同一关时直接显示全部台词，不再逐字播放。
@@ -159,7 +164,7 @@ function open(chapter: Omit<Ending, 'curtain'>, label: string, action: string, r
   el('story-en').textContent = chapter.en
   el('story-area').textContent = chapter.area
   el('story-goal').textContent = chapter.goal
-  el('story-go').querySelector('b')!.textContent = action
+  setAction(action)
   roster(run, duo)
   page.hidden = false
   replay(page, 'enter')

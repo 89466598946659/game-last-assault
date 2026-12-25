@@ -64,7 +64,7 @@ function enter(state: 'title' | PanelState) {
   menu.dataset.state = state
   replay(menu, 'enter')
 }
-const setStart = (text: string) => {
+export const setStart = (text: string) => {
   el('start').querySelector('b')!.textContent = text
 }
 const setHeading = (title: string, subtitle: string, start: string) => {

@@ -5,11 +5,37 @@ export type Pen = CanvasRenderingContext2D
 
 // 图集的裁切坐标以 sheetWidth 宽的版面为准，与文件的实际像素无关，缩放图片文件时不用改坐标。
 const sheets = new WeakMap<HTMLImageElement, number>()
+const sources = new WeakMap<HTMLImageElement, string>()
+// 只登记地址，调用 load() 时才下载，没进过的关卡不占流量和内存。
 export function picture(url: URL, sheetWidth?: number) {
   const img = new Image()
-  img.src = url.href
+  sources.set(img, url.href)
   if (sheetWidth) sheets.set(img, sheetWidth)
   return img
+}
+// 下载并解码。画图前必须先等它完成。
+export async function load(...images: HTMLImageElement[]) {
+  await Promise.all(
+    images.map(async img => {
+      if (!img.hasAttribute('src')) img.src = sources.get(img)!
+      try {
+        await img.decode()
+      } catch (error) {
+        // 清掉地址，下次调用重新下载。
+        img.removeAttribute('src')
+        throw error
+      }
+    }),
+  )
+}
+// 并发或重复调用只执行一次，失败后可以重来。
+export function once(job: () => Promise<void>) {
+  let task: Promise<void> | undefined
+  return () =>
+    (task ??= job().catch(error => {
+      task = undefined
+      throw error
+    }))
 }
 // 按版面坐标裁切绘制。声明过 sheetWidth 的图片一律用它，不能直接按原坐标调用 drawImage。
 export function cut(
@@ -141,7 +167,7 @@ export const struck = 'rgba(255,240,196,0.62)'
 // 小型敌人的图集：frames 为 [x, y, w, h, 锚点横坐标, 脚底高度]，每帧备常态和受击两张贴图。gain 为提亮倍数。
 export type PoseBox = readonly [x: number, y: number, w: number, h: number, pivot: number, foot: number]
 export async function poseSheet<K extends string>(image: HTMLImageElement, frames: Record<K, PoseBox>, size: number, gain = 1) {
-  await image.decode()
+  await load(image)
   const tiles = {} as Record<K, [normal: HTMLCanvasElement, hit: HTMLCanvasElement]>
   for (const name of Object.keys(frames) as K[]) {
     const [x, y, w, h] = frames[name]

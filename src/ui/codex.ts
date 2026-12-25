@@ -1,6 +1,7 @@
 import { pageCue } from '../audio'
 import { Key } from '../input'
 import { chapters, stageName } from '../story'
+import { isReady, prepareShared, prepareStage } from '../preload'
 import { sections, type Entry } from './codexEntries'
 import { el, replay } from './dom'
 
@@ -9,18 +10,34 @@ let section = 0
 let current = 0
 let built = false
 
+const homeOf = (entry: Entry) => chapters.find(ch => entry.tag.startsWith(stageName(ch.stage)))
+// 插图。所属关卡的素材还没载入时先放空白底板，载完再换上。人物和剧情不用战场素材。
+function illustrate(entry: Entry) {
+  const paint = () => {
+    const art = entry.art()
+    if (entry.stand) art.classList.add(entry.stand)
+    return art
+  }
+  const { key } = sections[section]
+  const stage = homeOf(entry)?.stage
+  if (key === 'people' || key === 'story' || isReady(stage)) return paint()
+  const blank = document.createElement('div')
+  blank.className = 'art'
+  ;(stage ? prepareStage(stage) : prepareShared()).then(
+    // 已经翻到别的条目就不画了。
+    () => blank.isConnected && blank.replaceWith(paint()),
+    error => console.error(error),
+  )
+  return blank
+}
 // 主视觉：条目站在所属关卡的场景前，名称压在左下角。剧情没有主体，直接展示场景。
 function plate(entry: Entry) {
   const { key } = sections[section]
-  const home = chapters.find(ch => entry.tag.startsWith(stageName(ch.stage)))
+  const home = homeOf(entry)
   const box = document.createElement('header')
   box.className = 'plate'
   box.style.setProperty('--backdrop', `url("${entry.backdrop ?? (home ?? chapters[0]).backdrop}")`)
-  if (key !== 'story') {
-    const art = entry.art()
-    if (entry.stand) art.classList.add(entry.stand)
-    box.append(art)
-  }
+  if (key !== 'story') box.append(illustrate(entry))
   const title = document.createElement('div')
   title.innerHTML = `<small>${entry.tag}</small><h3>${entry.name}</h3><em>${entry.en}</em>`
   box.append(title)
@@ -86,7 +103,7 @@ function tab(index: number, sound = true) {
       const card = document.createElement('button')
       card.className = 'entry' + (entry.locked ? ' locked' : '')
       card.setAttribute('role', 'tab')
-      card.append(entry.art())
+      card.append(illustrate(entry))
       const label = document.createElement('span')
       label.innerHTML = `<b>${entry.name}</b><small>${entry.tag}</small>`
       card.append(label)

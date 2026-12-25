@@ -2,7 +2,7 @@ import { H, W, clamp01, groundY, waterSurface } from '../../game/constants'
 import { fortSink, owlGuns, owlSides } from '../../game/geometry'
 import { SOLID, type Platform } from '../../game/layout'
 import { muzzleWarning, type BossGun } from '../../game/units'
-import { brighten, box, cut, glare, picture, poseSheet, texture, type Pen } from '../../render/art'
+import { box, brighten, cut, glare, load, picture, poseSheet, texture, type Pen } from '../../render/art'
 import { ember, drawWater } from '../../render/effects'
 import { flames, heatGlow } from '../../render/grains'
 import { drawIncoming } from '../../render/hud'
@@ -58,7 +58,7 @@ let struckPods: HTMLCanvasElement[]
 let ringTile: HTMLCanvasElement
 const ringSpan = ringSize / 0.335
 export async function prepareCanyon() {
-  await Promise.all([gorge, aircraft, terrain, crag, salvage, blaze].map(image => image.decode()))
+  await load(gorge, aircraft, terrain, crag, salvage, blaze)
   pose = await poseSheet(raptor, wings, 0.1, 1.25)
   ringTile = texture(ringSpan, ringSpan, c => {
     c.imageSmoothingQuality = 'high'

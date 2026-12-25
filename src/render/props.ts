@@ -1,7 +1,7 @@
 import { barrelHeight, barrelWidth } from '../game/geometry'
 import { BRIDGE, STEEL } from '../game/layout'
 import { Supply } from '../game/weapons'
-import { cut, picture, texture, type Pen } from './art'
+import { cut, load, picture, texture, type Pen } from './art'
 
 type Tile = HTMLCanvasElement
 
@@ -41,7 +41,7 @@ export async function prepareProps(
   const kit = picture(new URL('../../assets/props/medkit.webp', import.meta.url), 1402)
   const steel = picture(new URL('../../assets/props/platform.webp', import.meta.url), 2172)
   const bridge = picture(new URL('../../assets/props/bridge.webp', import.meta.url))
-  await Promise.all([drum, ammo, kit, steel, bridge, transport].map(image => image.decode()))
+  await load(drum, ammo, kit, steel, bridge, transport)
   barrel = crop(drum, 124, 32, 836, 1387, barrelWidth, barrelHeight)
   const base = crop(ammo, 26, 80, 1404, 920, 26, 19)
   supplies = {

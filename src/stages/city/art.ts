@@ -2,7 +2,7 @@ import { H, W, groundY } from '../../game/constants'
 import { fortSink } from '../../game/geometry'
 import { BRIDGE, SOLID, type Platform } from '../../game/layout'
 import { spitterSpec } from '../../game/units'
-import { box, cliffs, cut, deepen, dusk, fallShadow, glare, oval, pave, picture, poseSheet, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import { box, cliffs, cut, deepen, dusk, fallShadow, glare, load, oval, pave, picture, poseSheet, seamless, struck, texture, tint, type Pen } from '../../render/art'
 import { drawWater, ember } from '../../render/effects'
 import { drawIncoming } from '../../render/hud'
 import { coreFlash } from '../../render/machines'
@@ -87,7 +87,7 @@ const sites: readonly Site[] = [
 let ground: HTMLCanvasElement
 let struckCar: HTMLCanvasElement
 export async function prepareCity() {
-  await Promise.all([skyline, street, road, mutants, giant].map(image => image.decode()))
+  await load(skyline, street, road, mutants, giant)
   climber = await poseSheet(lurker, poses, 0.092)
   for (const name of Object.keys(props) as Prop[]) {
     const [x, y, w, h, width, light] = props[name]

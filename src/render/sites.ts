@@ -1,7 +1,7 @@
 import { W, H, clamp01 } from '../game/constants'
 import type { Run } from '../game/run'
 import { hitFlash, type BossGun } from '../game/units'
-import { box, picture, texture, tint, type Pen } from './art'
+import { box, load, picture, texture, tint, type Pen } from './art'
 import { flames } from './grains'
 
 export const frontline = picture(new URL('../../assets/scenery/frontline.webp', import.meta.url))
@@ -125,7 +125,7 @@ export function drawGunDamage(
 
 // 整张摆件图集罩一层颜色。用压暗代替半透明时，摆件退到远处，又不会透出后面的背景。
 export async function shadeSites(color: string) {
-  await frontline.decode()
+  await load(frontline)
   const { naturalWidth: w, naturalHeight: h } = frontline
   const sheet = document.createElement('canvas')
   sheet.width = w

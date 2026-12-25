@@ -1,7 +1,7 @@
 import { clamp01 } from '../game/constants'
 import { GuardKind } from '../game/units'
 import { drawFlash } from './effects'
-import { brighten, cut, picture, texture, type Pen } from './art'
+import { brighten, cut, load, picture, texture, type Pen } from './art'
 
 // 各兵种独立图集。裁切框、脚底锚点和枪口使用原图坐标，同一兵种可跨关卡复用。
 type Frame = [
@@ -94,7 +94,7 @@ const zombieWoman: Actor = {
 }
 // 感染者的外貌，序号即 look：0 男，1 女，2、3 为第六关穿白大褂的研究员。
 const crowd = [zombie, zombieWoman, dyed(zombie, winterize), dyed(zombieWoman, winterize)]
-const hero: Actor = {
+export const hero: Actor = {
   image: picture(new URL('../../assets/actors/hero.webp', import.meta.url)),
   size: 0.092,
   partner: false,
@@ -121,7 +121,7 @@ const aim: Actor = {
     [660, 692, 1145, 1148, 868, 1120, 950],
   ],
 }
-const partnerBody: Actor = {
+export const partnerBody: Actor = {
   image: picture(new URL('../../assets/actors/partner.webp', import.meta.url)),
   size: 0.092,
   partner: true,
@@ -375,10 +375,14 @@ function sprite(actor: Actor, frame: Frame, zoom = 1, hit = false, cover = false
   return image
 }
 
+// 首页封面上的两名主角。
+export function prepareCover() {
+  for (const body of [hero, partnerBody]) sprite(body, body.frames[0], coverZoom, false, true)
+}
 // 加载时生成全部人物贴图、受击遮罩和头像。换色与遮罩要逐像素读取，放到战斗中首次出现时会掉帧。
 // 新增图集只需加入 actors。
 export async function prepareActors() {
-  await Promise.all(actors.map((a) => a.image.decode()))
+  await load(...actors.map(a => a.image))
   for (const actor of actors) {
     for (const frame of actor.frames) {
       sprite(actor, frame)
@@ -387,7 +391,7 @@ export async function prepareActors() {
     // 每套图集之间让出主线程，避免加载时页面长时间无响应。
     await new Promise((done) => setTimeout(done))
   }
-  for (const body of [hero, partnerBody]) for (const cover of [true, false]) sprite(body, body.frames[0], coverZoom, false, cover)
+  for (const body of [hero, partnerBody]) sprite(body, body.frames[0], coverZoom)
   for (const body of [heroAir, partnerAir]) sprite(body, body.frames[2], 1, false, false, true)
   for (const partner of [false, true]) portraitIcon(partner)
 }

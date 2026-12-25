@@ -3,7 +3,7 @@ import { revealAt, sceneLength } from '../game/geometry'
 import type { Run } from '../game/run'
 import type { Debrief } from '../stages/types'
 import { stageNumber } from '../story'
-import { aftermath, box, type Pen } from './art'
+import { aftermath, box, load, type Pen } from './art'
 
 // 首领击破后的现场演出：背景图缓慢平移，各关叠加自己的烟雾、余烬等细节。
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -11,7 +11,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 // 整张背景预先解码成位图。直接画图片时，解码结果可能已被浏览器回收，切入演出的那一帧会卡顿。
 let sheet: ImageBitmap
 export async function prepareAftermath() {
-  await aftermath.decode()
+  await load(aftermath)
   sheet = await createImageBitmap(aftermath)
 }
 

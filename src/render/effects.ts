@@ -1,5 +1,5 @@
 import { W, scale, waterSurface } from '../game/constants'
-import { picture, texture, type Pen } from './art'
+import { load, picture, texture, type Pen } from './art'
 import { teamColors, type Team } from './theme'
 
 type Tile = HTMLCanvasElement
@@ -31,7 +31,7 @@ export async function prepareEffects() {
   const water = picture(new URL('../../assets/effects/water.webp', import.meta.url))
   const blast = picture(new URL('../../assets/effects/blast.webp', import.meta.url))
   const flame = picture(new URL('../../assets/effects/muzzle.webp', import.meta.url))
-  await Promise.all([water.decode(), blast.decode(), flame.decode()])
+  await load(water, blast, flame)
   flashes = {
     enemy: flash(flame, teamColors.enemy),
     hero: flash(flame, teamColors.hero),

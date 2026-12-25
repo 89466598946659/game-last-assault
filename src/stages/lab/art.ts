@@ -3,7 +3,7 @@ import { fortSink } from '../../game/geometry'
 import { SOLID, type Platform } from '../../game/layout'
 import { larvaSpec } from '../../game/units'
 import { soldier } from '../../render/actors'
-import { box, cliffs, cut, glare, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import { box, cliffs, cut, glare, load, once, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
 import { heatGlow } from '../../render/grains'
 import { drawIncoming } from '../../render/hud'
 import { coreFlash } from '../../render/machines'
@@ -67,31 +67,35 @@ const platingWidth = 420
 const limbWidth = 88
 const limbHeight = 25
 
-export async function prepareLab() {
-  await Promise.all([shaftWall, corridor, labware, specimens, flesh, ripples].map(image => image.decode()))
-  const load = (sheet: HTMLImageElement, list: Record<string, Crop>) => {
-    for (const [name, [x, y, w, h, width]] of Object.entries(list)) {
-      const height = (width * h) / w
-      const paint = (hit: boolean) =>
-        texture(width, height, c => {
-          c.imageSmoothingQuality = 'high'
+function bake(sheet: HTMLImageElement, list: Record<string, Crop>) {
+  for (const [name, [x, y, w, h, width]] of Object.entries(list)) {
+    const height = (width * h) / w
+    const paint = (hit: boolean) =>
+      texture(width, height, c => {
+        c.imageSmoothingQuality = 'high'
+        cut(c, sheet, x, y, w, h, 0, 0, width, height)
+        // 发射器原图和井壁一样暗，叠加一遍提亮，从背景里分出来。
+        if (name === 'dark' || name === 'lit') {
+          c.globalCompositeOperation = 'lighter'
+          c.globalAlpha = 0.6
           cut(c, sheet, x, y, w, h, 0, 0, width, height)
-          // 发射器原图和井壁一样暗，叠加一遍提亮，从背景里分出来。
-          if (name === 'dark' || name === 'lit') {
-            c.globalCompositeOperation = 'lighter'
-            c.globalAlpha = 0.6
-            cut(c, sheet, x, y, w, h, 0, 0, width, height)
-            c.globalAlpha = 1
-            c.globalCompositeOperation = 'source-over'
-          }
-          if (hit) tint(c, width, height, struck)
-        })
-      tiles[name as Name] = { image: paint(false), hit: paint(true), w: width, h: height }
-    }
+          c.globalAlpha = 1
+          c.globalCompositeOperation = 'source-over'
+        }
+        if (hit) tint(c, width, height, struck)
+      })
+    tiles[name as Name] = { image: paint(false), hit: paint(true), w: width, h: height }
   }
-  load(labware, parts)
-  load(specimens, beasts)
-  load(flesh, organs)
+}
+// 幼体、裂殖体等样本。第七关也有幼体，单独成批，不必连带载入整个第六关。
+export const prepareSpecimens = once(async () => {
+  await load(specimens)
+  bake(specimens, beasts)
+})
+export async function prepareLab() {
+  await Promise.all([prepareSpecimens(), load(shaftWall, corridor, labware, flesh, ripples)])
+  bake(labware, parts)
+  bake(flesh, organs)
   // 井壁上下循环：多出的一段渐隐叠在开头。
   wall = texture(W, wallHeight, c => {
     c.imageSmoothingQuality = 'high'

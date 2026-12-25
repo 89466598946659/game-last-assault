@@ -2,7 +2,7 @@ import { H, W, clamp01, groundY, scale } from '../../game/constants'
 import { fortSink } from '../../game/geometry'
 import { BRIDGE, SOLID, type Platform } from '../../game/layout'
 import { beastSpec, type BossGun } from '../../game/units'
-import { box, cliffs, cut, deepen, glare, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import { box, cliffs, cut, deepen, glare, load, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
 import { drawWater } from '../../render/effects'
 import { grain, heatGlow, iceChips, snowflakes } from '../../render/grains'
 import { coreFlash } from '../../render/machines'
@@ -115,7 +115,7 @@ const mouthWidth = 90
 // 洞口贴图靠里一侧的渐隐宽度，与洞壁叠接。
 const mouthFade = 30
 export async function prepareTundra() {
-  await Promise.all([frost, cavernSheet, pack, snowscape, outpost, armour].map(image => image.decode()))
+  await load(frost, cavernSheet, pack, snowscape, outpost, armour)
   for (const name of Object.keys(frames) as Frame[]) {
     const [x, y, w, h] = frames[name]
     const paint = (hit: boolean) =>

@@ -2,7 +2,7 @@ import { H, W, clamp01, groundY } from '../../game/constants'
 import { armPose, coreHeight, coreRadius, coreX, fortPortHeights, fortSink } from '../../game/geometry'
 import { SOLID, type Platform } from '../../game/layout'
 import { flamerSpec, hitFlash, muzzleWarning } from '../../game/units'
-import { brighten, box, cliffs, cut, fallShadow, oval, pave, picture, poseSheet, seamless, texture, type Pen } from '../../render/art'
+import { box, brighten, cliffs, cut, fallShadow, load, oval, pave, picture, poseSheet, seamless, texture, type Pen } from '../../render/art'
 import { coreFlash, drawCannon } from '../../render/machines'
 import { flames, heatGlow } from '../../render/grains'
 import { drawPlatform } from '../../render/props'
@@ -111,7 +111,7 @@ export function millBackground(c: Pen, { cam, camEnd, time }: MillRun) {
 const atlas = picture(new URL('../../../assets/actors/foundry.webp', import.meta.url))
 let props: HTMLCanvasElement, floor: HTMLCanvasElement, lump: HTMLCanvasElement, puddle: HTMLCanvasElement, roller: HTMLCanvasElement, links: HTMLCanvasElement, crawler: HTMLCanvasElement
 export async function prepareMill() {
-  ;[props] = await Promise.all([shadeSites('rgba(18,28,42,0.36)'), foundry.decode(), atlas.decode(), smelter.decode()])
+  ;[props] = await Promise.all([shadeSites('rgba(18,28,42,0.36)'), load(foundry, atlas, smelter)])
   pose = await poseSheet(trooper, stances, 0.092, 1.35)
   melt = seamless(meltTile, H - meltTop, 40, c => {
     c.imageSmoothingQuality = 'high'

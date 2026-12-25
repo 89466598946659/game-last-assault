@@ -1,6 +1,6 @@
 import { bunkerDepth, bunkerReach, coreX, coreHeight, coreRadius, fortGuns, fortPortHeights, fortPorts, fortSink, turretPivot, turretReach } from '../game/geometry'
 import { bunkerSpec, muzzleWarning, turretSpec, type BossGun, type Bunker } from '../game/units'
-import { brighten, cut, dusk, glare, picture, texture, tint, type Pen } from './art'
+import { brighten, cut, dusk, glare, load, picture, texture, tint, type Pen } from './art'
 import { drawFlash } from './effects'
 import { breach, drawGlare, drawGunDamage, hitGlow, shearGun, wreckIndex } from './sites'
 import { teamColors } from './theme'
@@ -23,7 +23,7 @@ function variants(w: number, h: number, paint: (c: Pen) => void) {
 
 async function loadDrone() {
   const image = picture(new URL('../../assets/actors/drone.webp', import.meta.url), 1774)
-  await image.decode()
+  await load(image)
   return variants(40, 16, c => {
     cut(c, image, 0, 98, 1774, 680, 0, 0, 40, 16)
     brighten(c, 1.3)
@@ -31,7 +31,7 @@ async function loadDrone() {
 }
 async function loadTurret() {
   const image = picture(new URL('../../assets/actors/turret.webp', import.meta.url), 1254)
-  await image.decode()
+  await load(image)
   // 只取炮台上半部的装甲炮座，装在首领机体上。
   const mount = (c: Pen) => cut(c, image, 210, 0, 810, 600, 0, 0, 28, 21)
   const barrel = texture(25, 6, c => {
@@ -71,7 +71,7 @@ const fortGunOutlines = [
 const fortStump = 14
 async function loadFort() {
   const image = picture(new URL('../../assets/actors/fortress.webp', import.meta.url))
-  await image.decode()
+  await load(image)
   const intact = texture(120, 180, c => {
     c.imageSmoothingQuality = 'high'
     // 原图纵坐标 → 距基座的高度。保留炮管和反应堆比例，伸缩中间的装甲。

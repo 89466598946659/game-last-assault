@@ -36,9 +36,9 @@ export type Ending = Pick<Chapter, 'title' | 'name' | 'en' | 'area' | 'goal' | '
 // 新增关卡：建目录 stages/<关卡>/ 实现它，再登记到 stages/index.ts。
 export interface StageDef<R extends Run = Run> {
   create(duo: boolean): R
-  // 开局前解码图片、预绘贴图。
+  // 首次进入本关前载入图片、预绘贴图。借用别关的贴图时，要连同那一批一起准备。
   prepare(): Promise<unknown>
-  // 用到的平台与桥，加载时按宽度预绘。
+  // 用到的平台与桥，载入共用素材时按宽度预绘。
   platforms: readonly Pick<Platform, 'type' | 'w'>[]
   rivers?: readonly (readonly [x: number, w: number, y: number])[]
 

@@ -103,7 +103,8 @@ Phaser 3 管理场景和帧循环。战场直接绘制到主画布，背景雾�
 
 | 目录 | 内容 |
 | --- | --- |
-| `src/main.ts`、`src/scene.ts` | 入口预载素材；场景切换：首页、图谱、剧情页、游戏、暂停与结算 |
+| `src/main.ts`、`src/scene.ts` | 入口载入首页素材；场景切换：首页、图谱、剧情页、游戏、暂停与结算 |
+| `src/preload.ts` | 素材按需载入：首页、各关共用、单独一关 |
 | `src/input.ts` | 键盘与多点触控，键位常量 `Key` |
 | `src/story.ts` | 七关剧情、人物与阵营数据 |
 | `src/stages/` | 每关一个目录，`index.ts` 是可玩关卡的注册表，`types.ts` 是关卡接口 `StageDef` |
@@ -131,7 +132,7 @@ Phaser 3 管理场景和帧循环。战场直接绘制到主画布，背景雾�
 ### 新增一关
 
 1. 建 `src/stages/<关卡>/`，实现上面四个文件。
-2. 在 `src/stages/index.ts` 的 `stages` 末尾登记，关卡衔接和预载随之生效。
+2. 在 `src/stages/index.ts` 的 `stages` 末尾登记，关卡衔接和按需载入随之生效。图片用 `picture()` 登记，并在本关的 `prepare()` 里交给 `load()` 下载，漏掉的图片画不出来。
 3. 在 `src/story.ts` 给对应章节补 `backdrop`，在 `src/ui/codexEntries.ts` 补首领和新敌军条目。最后一关另在 `StageDef.ending` 填尾声页。
 4. 在 `assets/scenery/aftermath.webp` 追加一格战后背景，把起始行填到 `debrief.sheetY`。
 
@@ -140,6 +141,10 @@ Phaser 3 管理场景和帧循环。战场直接绘制到主画布，背景雾�
 第一、二、四、五关各自修改 `layout.ts` 里的 `length`，镜头终点、首领位置和进度条自动跟随，互不影响。第三关在 `routes` 中增减行，每行 10 层。加长后需要为新路段补地形、守军和补给。
 
 HUD 文字只在数值变化时重绘到小画布，每帧只贴图。菜单面板只用静态渐变，不用 `backdrop-filter`。暂停和结算时画面定格，画完一帧后不再整屏重绘。
+
+### 素材载入
+
+打开页面只载首页封面和两名主角。首页出现后，在后台载入各关共用的素材和当前选中的关卡；其余关卡在进入剧情页时载入，过关结算时提前载入下一关。没载完就点「进入第 N 关」，按钮显示「载入中…」，载完自动开始；载入失败可点按钮重试。图谱先显示空白底板，所属关卡载完后换上插图。载入过的关卡一直留在内存里，不会释放。
 
 ## 素材
 
@@ -157,7 +162,7 @@ HUD 文字只在数值变化时重绘到小画布，每帧只贴图。菜单面�
 
 战斗特效存放在 `assets/effects/`。水面叠加两层不同流速的水纹，爆炸按固定模拟步播放九帧图集，枪口火光共用一张透明贴图。`src/render/effects.ts` 在开局前缓存不同队色的枪焰和圆形弹芯。弹芯外的光晕不计入碰撞，普通弹保持圆形，L 激光沿弹道绘制成最长 42 像素的光束。
 
-场景道具存放在 `assets/props/`，每类使用一张独立的透明 WebP。油桶、武器箱、医疗包、钢架和悬索桥分别对应 `barrel`、`weapon`、`medkit`、`platform` 和 `bridge`。载入关卡时调用 `prepareProps(terrain, rivers)`，预绘武器铭牌和不同宽度的结构。桥塔与悬索按整座桥绘制，桥面按可坍塌的踏板分别绘制。`rivers` 的三个值依次为左端坐标、跨度和桥面高度，应与对应的踏板对齐。
+场景道具存放在 `assets/props/`，每类使用一张独立的透明 WebP。油桶、武器箱、医疗包、钢架和悬索桥分别对应 `barrel`、`weapon`、`medkit`、`platform` 和 `bridge`。载入共用素材时调用 `prepareProps(terrain, rivers)`，预绘武器铭牌和不同宽度的结构。桥塔与悬索按整座桥绘制，桥面按可坍塌的踏板分别绘制。`rivers` 的三个值依次为左端坐标、跨度和桥面高度，应与对应的踏板对齐。
 
 图片统一使用 WebP，尺寸和转换要求见 [.agents/skills/last-assault-phaser/SKILL.md](.agents/skills/last-assault-phaser/SKILL.md) 的「图片素材」一节。
 

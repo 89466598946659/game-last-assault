@@ -19,18 +19,21 @@ import { revealAt, sceneLength } from './game/geometry'
 import { bossPoints } from './game/units'
 import { Key, bind, reset, type Command } from './input'
 import { drawFrame, drawTitle } from './render/draw'
+import { isReady, prepareStage, preload } from './preload'
 import { loadSave, storeSave, type Entry } from './save'
 import { isPlayable, stageAt } from './stages'
 import { chapters } from './story'
-import { advance, closeBriefing, drawCurtain, openBriefing, openEnding } from './ui/briefing'
+import { advance, closeBriefing, drawCurtain, openBriefing, openEnding, setAction } from './ui/briefing'
 import { mountBossRush } from './ui/bossRush'
 import { browse, closeCodex, openCodex } from './ui/codex'
 import { el, show, touch } from './ui/dom'
+import { preparePortraits } from './ui/portraits'
 import {
   buildLevels,
   openPanel,
   openTitle,
   setConfirm,
+  setStart,
   setToggle,
   showHelp,
   showLevel,
@@ -84,12 +87,16 @@ export class Assault extends Phaser.Scene {
   private leaving = false
   // 本局从隐藏入口直达首领战，失败后重来仍从首领战开始。
   private rush = false
+  // 正在等素材的操作。换关卡或离开页面后作废，载入完成也不再执行。
+  private waiting?: object
 
   create() {
     this.cameras.main.on(Phaser.Cameras.Scene2D.Events.POST_RENDER, this.paint, this)
     this.home()
     this.bindMenu()
     this.bindWindow()
+    preload(this.picked)
+    preparePortraits().catch(error => console.warn(error))
   }
   private bindMenu() {
     const choose = (duo: boolean) => {
@@ -199,6 +206,7 @@ export class Assault extends Phaser.Scene {
     return this.saved?.stage === this.picked && this.saved.lives.length === (this.duo ? 2 : 1)
   }
   private mark() {
+    this.waiting = undefined
     showLevel(this.picked, this.saved?.stage, this.resumable)
   }
   private select(duo: boolean) {
@@ -227,6 +235,7 @@ export class Assault extends Phaser.Scene {
   private codex() {
     if (this.mode !== Mode.title) return
     unlock()
+    this.waiting = undefined
     this.mode = Mode.codex
     this.frozen = true
     show(false, 'menu', 'help')
@@ -254,7 +263,10 @@ export class Assault extends Phaser.Scene {
     if (this.mode === Mode.win && isPlayable(this.stage + 1)) this.entry = this.nextEntry()
     else if (this.mode === Mode.title) this.entry = this.resumable ? this.saved! : freshEntry(this.picked, this.duo)
     else this.entry = this.retry()
+    this.waiting = undefined
     this.stage = this.entry.stage
+    // 看剧情时载入本关素材。
+    preload(this.stage)
     this.rush = false
     this.run = stageAt(this.stage).create(this.duo)
     this.run.players.forEach((p, i) => {
@@ -292,6 +304,7 @@ export class Assault extends Phaser.Scene {
   // 剧情页「进入第 N 关」。
   private launch() {
     if (this.mode !== Mode.story) return
+    if (!isReady(this.stage)) return this.wait(this.stage, setAction, () => this.launch())
     this.keep(this.entry)
     unlock()
     reset()
@@ -303,6 +316,7 @@ export class Assault extends Phaser.Scene {
   }
   // 隐藏入口：跳过剧情页和沿途，直接开打这一关的首领。
   private storm(stage: number) {
+    if (!isReady(stage)) return this.wait(stage, setStart, () => this.storm(stage))
     this.rush = true
     this.stage = stage
     this.entry = { ...freshEntry(stage, this.duo), campaign: undefined }
@@ -310,6 +324,26 @@ export class Assault extends Phaser.Scene {
     this.run.toBoss()
     this.mode = Mode.story
     this.launch()
+  }
+  // 素材没载完就点了开始：按钮显示载入状态，载完自动开始。
+  private wait(stage: number, label: (text: string) => void, start: () => void) {
+    const token = (this.waiting = {})
+    label('载入中…')
+    prepareStage(stage).then(
+      () => {
+        if (this.waiting !== token) return
+        this.waiting = undefined
+        start()
+        // 等待时切走了页面，停在暂停，回来再继续。
+        if (document.hidden && this.mode === Mode.play) this.panel(Mode.pause)
+      },
+      error => {
+        console.error(error)
+        if (this.waiting !== token) return
+        this.waiting = undefined
+        label('载入失败 重试')
+      },
+    )
   }
   private resume() {
     this.mode = Mode.play
@@ -325,7 +359,11 @@ export class Assault extends Phaser.Scene {
   private conclude() {
     this.keep(isPlayable(this.stage + 1) ? this.nextEntry() : undefined)
     const { ending } = stageAt(this.stage)
-    if (!ending) return this.panel(Mode.win)
+    if (!ending) {
+      // 看结算时先载入下一关。
+      preload(this.stage + 1)
+      return this.panel(Mode.win)
+    }
     reset()
     this.mode = Mode.ending
     this.frozen = true

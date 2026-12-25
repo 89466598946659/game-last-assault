@@ -2,7 +2,7 @@ import { H, W, groundY, scale } from '../../game/constants'
 import { SOLID, BRIDGE, type Platform } from '../../game/layout'
 import { stalkerSpec } from '../../game/units'
 import { soldier } from '../../render/actors'
-import { box, cut, oval, pave, picture, poseSheet, seamless, texture, type Pen } from '../../render/art'
+import { box, cut, load, oval, pave, picture, poseSheet, seamless, texture, type Pen } from '../../render/art'
 import { drawWater } from '../../render/effects'
 import { drawFort } from '../../render/machines'
 import { drawBridge, drawPlatform } from '../../render/props'
@@ -61,7 +61,7 @@ const stances = {
   run2: [792, 720, 444, 460, 1020, 1176],
 } as const
 export async function prepareJungle() {
-  await Promise.all([jungle, rock, meadow].map(image => image.decode()))
+  await load(jungle, rock, meadow)
   pose = await poseSheet(ghillie, stances, 0.082, 1.55)
   const row = (y: number, h: number, height: number) =>
     seamless(grassTile, height, 14, c => {

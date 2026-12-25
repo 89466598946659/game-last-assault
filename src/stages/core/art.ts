@@ -2,12 +2,12 @@ import { H, W, clamp01, groundY, scale, smooth } from '../../game/constants'
 import { bunkerDepth } from '../../game/geometry'
 import { gulperSpec, phageSpec } from '../../game/units'
 import type { Platform } from '../../game/layout'
-import { box, cut, dusk, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import { box, cut, dusk, load, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
 import { heatGlow } from '../../render/grains'
 import { coreFlash } from '../../render/machines'
 import { drawTransport } from '../../render/props'
 import { plume } from '../../render/sites'
-import { drawLarva } from '../lab/art'
+import { drawLarva, prepareSpecimens } from '../lab/art'
 import {
   bites, coreSpot, eyeSpot, faces, gumDepth, jawLeft, jawTip, spurLength, teethCount, toothWidth, type Cage,
 } from './cage'
@@ -80,8 +80,8 @@ const wallHeight = 284
 const faceSize = 224
 
 export async function prepareCore() {
-  await Promise.all([chamber, gullet, tissue, fleshwall, cells, organs, visage, fluids, membranes, salvage].map(image => image.decode()))
-  const load = (sheet: HTMLImageElement, list: Record<string, Crop>) => {
+  await Promise.all([prepareSpecimens(), load(chamber, gullet, tissue, fleshwall, cells, organs, visage, fluids, membranes, salvage)])
+  const bake = (sheet: HTMLImageElement, list: Record<string, Crop>) => {
     for (const [name, [x, y, w, h, width]] of Object.entries(list)) {
       const height = (width * h) / w
       const paint = (hit: boolean) =>
@@ -93,15 +93,15 @@ export async function prepareCore() {
       tiles[name as Name] = { image: paint(false), hit: paint(true), w: width, h: height }
     }
   }
-  load(tissue, parts)
-  load(cells, beasts)
-  load(organs, pieces)
-  load(membranes, tissues)
+  bake(tissue, parts)
+  bake(cells, beasts)
+  bake(organs, pieces)
+  bake(membranes, tissues)
   husked = texture(tiles.shut.w, tiles.shut.h, c => {
     c.drawImage(tiles.shut.image, 0, 0, tiles.shut.w, tiles.shut.h)
     tint(c, tiles.shut.w, tiles.shut.h, dusk(0.4))
   })
-  load(salvage, lines)
+  bake(salvage, lines)
   acid = seamless(acidWidth, acidHeight, 24, c => {
     c.imageSmoothingQuality = 'high'
     cut(c, fluids, 0, 76, 1536, 396, 0, 0, acidWidth + 24, acidHeight)
