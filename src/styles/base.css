@@ -5,6 +5,11 @@
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
+/* 上面的 touch-action: none 会落到每个元素。滚动区里的内容要跟随容器，
+   否则手指按在卡片、图片或文字上时滑不动。 */
+:is(#levels, #codex-tabs, #codex-list, #codex-detail) * {
+  touch-action: inherit;
+}
 body {
   margin: 0;
   background: #050a0c;

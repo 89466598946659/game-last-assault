@@ -86,6 +86,8 @@ export function gunshot(gun: Gun, interval: number, streak: number) {
 }
 // 以下是暂无录音、只用合成音的事件。补录时按 TODO 里的文件名放进 assets/audio/，
 // 同名多个变体可用 -1、-2 后缀，重新构建后自动优先使用录音，再到 levels 里调响度。
+// TODO: 还缺大量声效录音。除下面逐条标出的以外，从 stone() 起的各关机关、敌人和首领音效也都只有合成音，
+// 而且没有走 cue()，补录时要先起好录音名并改用 cue()，否则放进文件也不会播放。
 // TODO: 补录跳跃 jump.mp3。
 export const jump = () => cue('jump', () => tone(240, 800, 0.16))
 // TODO: 补录落地 land.mp3 和落水 land-water.mp3。

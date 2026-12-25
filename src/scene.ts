@@ -59,6 +59,7 @@ export class Assault extends Phaser.Scene {
   private duo = false
   private stage = firstStage
   // 首页选中的起始关卡，返回首页后保留。
+  // TODO: 缺存档。各关可以随便选，存档不用来解锁关卡，但至少要记住上次打到第几关，下次打开时首页直接选中并提示。
   private picked = firstStage
   private run = stageAt(firstStage).create(false)
   // 进入本关时每名玩家的累计分数，重玩本关时恢复。
@@ -238,6 +239,11 @@ export class Assault extends Phaser.Scene {
       this.stageScores = []
       this.campaign = this.stage === firstStage ? { time: 0, kills: 0 } : undefined
     }
+    // TODO: 命数规则不对。现在每次进关都重新给 30 条命，应改为：
+    // - 过关进入下一关：接着用上一关剩下的命数，不补满。
+    // - 命数耗尽：可以重新开始本关，给满 30 条命。
+    // - 从首页直接选关：算重新开始，给 30 条命。
+    // 改时同步 README 里「30 条命」的几处说明。
     this.run = stageAt(this.stage).create(this.duo)
     this.run.players.forEach((p, i) => {
       p.score = this.stageScores[i] ?? 0

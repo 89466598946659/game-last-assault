@@ -13,8 +13,9 @@ export const waterSurface = 230
 export const leadX = 155
 // 双人时推进线右移到画面中央，给落后的队友留出余地。
 export const duoLeadX = 240
-// 双人时队友离画面左缘不足这个距离，镜头停下，前面的人也走不动。
-export const tetherX = 40
+// 双人时队友离画面左缘只剩这个距离，镜头才停下，前面的人也走不动。
+// 刚好容下站立的身体，要大于玩家能走到的左边界（10）。
+export const tetherX = 16
 // 镜头每秒最多移动的距离，须高于起跳速度。只在推进线突然改变时（如队友阵亡）起缓冲作用。
 export const maxScroll = 340
 

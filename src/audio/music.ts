@@ -7,6 +7,8 @@ export let musicOn = true
 // 首页是否应播放开场曲、战斗配乐是否应播放。录音就绪后据此补播。
 let titleActive = false,
   playing = false
+// TODO: 配乐太少，七关和首领战都共用 music-stage01-loop.mp3。需要再找多首，至少区分不同关卡、首领战和结局，
+// 找到后让 soundtrack() 按关卡选曲，并在 assets/audio/LICENSE.md 记下来源和授权。
 let track: Voice | undefined, intro: Voice | undefined
 let trackStart = 0,
   offset = 0

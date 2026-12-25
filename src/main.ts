@@ -13,6 +13,10 @@ import { stages } from './stages'
 import { el } from './ui/dom'
 
 // 入口：预载公共素材与各关素材，然后启动场景。
+// TODO: 再做一轮性能检查。
+// - 帧率：逐关实测 FPS，重点看第七关、首领战、双人和手机真机，找出掉帧的地方再优化。
+// - 加载：现在启动时一次预载全部七关，可改为先载首页和所选关卡，其余按需加载，减少等待和内存占用。
+// - 资源：assets/ 约 21 MB（scenery 10 MB、actors 8 MB），按实际显示尺寸复查图片，能缩的继续压缩，音频一并检查。
 async function boot() {
   await Promise.all([
     prepareActors(),
