@@ -5,7 +5,7 @@ import { ferryPush, sail, type Ferry } from '../../game/ferry'
 import type { Platform } from '../../game/layout'
 import type { Player } from '../../game/player'
 import { Run, leapSpeed, type Bullet } from '../../game/run'
-import { Post, bossHp, bossGun, bossGunLife, eagleSpec, guard, turret, type Guard } from '../../game/units'
+import { Post, bossHp, bossGun, bossGunLife, drone, eagleSpec, guard, turret, type Guard } from '../../game/units'
 import { openingNotice } from '../../story'
 import {
   ascent,
@@ -43,6 +43,10 @@ const raidWarning = 1
 const lockTime = 0.85
 const owlReloads = [1.85, 1.72, 1.52]
 const owlShotSpeed = 102
+// 夜枭左右平移的幅度和快慢，每次飞到两端停留 swayRest 秒再折返。
+const swayWidth = 135
+const swaySpeed = 0.93
+const swayRest = 0.5
 // 炮口与机腹核心的判定半径。
 const gunRadius = 13
 const coreRadius = 17
@@ -51,14 +55,26 @@ const rockShake = 1
 const rockHang = (x: number) => (x < 160 ? 56 : 32)
 // 机腹火圈：蓄力时间、各阶段间隔、最大半径、张开用时、下落速度和火环半厚。
 export const ringCharge = 0.75
-const ringReloads = [3.6, 3.1, 2.6]
+const ringReloads = [5.2, 4.8, 4.6]
 export const ringSize = 25
 const ringGrow = 0.45
 const ringSpeed = 78
 const ringHalf = 3.5
 // 火圈落地后余火持续的时间。双炮全毁后火圈加快。
 export const ringBurn = 0.7
-const ringRage = 0.75
+const ringRage = 0.85
+// 机腹护盖：聚火时滑开，喷完最后一圈后再敞开 vent 秒散热，双炮全毁后多敞开 ventBonus 秒。
+// 换阶段时立刻合上，下一圈火至少等 regroup 秒，让新阶段的招式先出场。
+const ventTime = [2.5, 2.4, 2.1]
+// 不能再加：双炮全毁后火圈间隔变短，再长护盖就合不上了。
+const ventBonus = 0.5
+const hatchTime = 0.18
+const regroup = 2.6
+// 护航无人机：第二阶段起在两侧各一架，从画面上方降下，全部击落后隔一段时间再来。
+const escortBases = [52, W - 52]
+const escortHeight = 88
+const escortDrop = 110
+const escortReloads = [Infinity, 7, 6]
 
 // 火圈张开的半径，绘制与伤害共用。
 export const ringRadius = (age: number) => 5 + (ringSize - 5) * smooth(clamp01(age / ringGrow))
@@ -88,8 +104,13 @@ export class CanyonRun extends Run {
   ringWait = 3
   // 末阶段连喷两圈，还没喷出的圈数。
   private ringsLeft = 0
+  // 护盖的开合，0 关 1 开，过半才能打到核心。vent 为喷火后继续敞开的剩余时间。
+  hatch = 0
+  private vent = 0
+  private escortWait = 0
   // 夜枭保持固定高度，只左右平移。
-  owl = { x: W / 2, y: summit - 110, time: 0 }
+  // sway 为平移的相位，rest 为在端点还要停留的时间，time 只用于尾焰动画。
+  owl = { x: W / 2, y: summit - 110, time: 0, sway: 0, rest: 0 }
   // 齐射锁定的横坐标，未锁定时为空。
   lockX?: number
   private gate = 0
@@ -131,7 +152,8 @@ export class CanyonRun extends Run {
   // 最上一层的敌人会被 HUD 挡住上半身，再降一层完整露出后才开火。
   protected engages(e: { y: number; runDir?: number }) {
     if (e.runDir) return !this.inFort
-    return !this.inFort && e.y >= this.camY + 60 && e.y <= this.camY + 265
+    // 登顶后下方的守军已在画面外，只剩护航无人机。
+    return e.y >= this.camY + 60 && e.y <= this.camY + 265
   }
   // 平台先移动，再结算玩家的站立和随行。
   step(dt: number) {
@@ -184,6 +206,9 @@ export class CanyonRun extends Run {
   // 换炮型时重新给足读招时间，已经锁定的齐射仍按原计划完成。
   protected onPhaseChange() {
     if (this.lockX === undefined) this.bossWait = Math.max(this.bossWait, 0.94)
+    this.vent = this.ringsLeft = 0
+    this.ringWait = regroup
+    this.escortWait = 0
   }
 
   protected advance(dt: number) {
@@ -210,6 +235,7 @@ export class CanyonRun extends Run {
       this.eagles.length = 0
       this.updateOwl(dt)
       this.updateRings(dt)
+      this.updateEscorts(dt)
       return
     }
     this.updateRocks(dt, safe.y + rise)
@@ -386,7 +412,13 @@ export class CanyonRun extends Run {
     const owl = this.owl
     const phase = this.phase
     owl.time += dt
-    owl.x = W / 2 + Math.sin(owl.time * 0.93) * 135
+    if (owl.rest > 0) owl.rest -= dt
+    else {
+      const side = Math.cos(owl.sway)
+      owl.sway += swaySpeed * dt
+      if (side * Math.cos(owl.sway) <= 0) owl.rest = swayRest
+    }
+    owl.x = W / 2 + Math.sin(owl.sway) * swayWidth
     this.bossWait -= dt
     // 第二阶段隔轮锁定，最后阶段每轮锁定。按用户要求不画瞄准线和落点圈，听到警报、看到炮口亮灯后横移脱离。
     const armed = this.guns.some(gun => gun.life > 0)
@@ -424,9 +456,12 @@ export class CanyonRun extends Run {
       sfx.cannon()
       if (this.ringsLeft) this.ringsLeft--
       else this.ringsLeft = Number(this.phase === 2)
-      const calm = this.guns.every(gun => gun.life <= 0) ? ringRage : 1
-      this.ringWait = this.ringsLeft ? 1 : ringReloads[this.phase] * calm
-    }
+      const disarmed = this.guns.every(gun => gun.life <= 0)
+      this.ringWait = this.ringsLeft ? 1 : ringReloads[this.phase] * (disarmed ? ringRage : 1)
+      if (!this.ringsLeft) this.vent = ventTime[this.phase] + (disarmed ? ventBonus : 0)
+    } else this.vent -= dt
+    const open = this.ringWait <= ringCharge || this.ringsLeft > 0 || this.vent > 0
+    this.hatch = clamp01(this.hatch + (open ? dt : -dt) / hatchTime)
     this.rings = this.rings.filter(ring => {
       if (ring.burn > 0) {
         ring.burn -= dt
@@ -448,8 +483,20 @@ export class CanyonRun extends Run {
     })
   }
 
+  // ───── 护航无人机 ─────
+  private updateEscorts(dt: number) {
+    this.drones = this.drones.filter(d => d.life > 0)
+    for (const d of this.drones) d.alt = Math.min(summit - escortHeight, d.alt + escortDrop * dt)
+    if (!this.phase || this.drones.length) return
+    this.escortWait -= dt
+    if (this.escortWait > 0) return
+    this.escortWait = escortReloads[this.phase]
+    // 两架错开开火。
+    this.drones = escortBases.map((x, i) => ({ ...drone(x, this.camY - 20), wait: 1.9 + i * 1.1 }))
+  }
+
   protected hits(b: Bullet) {
-    return this.hitRock(b) || this.hitEagle(b) || this.hitOwl(b) || this.hitTurret(b) || this.hitGuard(b)
+    return this.hitRock(b) || this.hitEagle(b) || this.hitDrone(b) || this.hitOwl(b) || this.hitTurret(b) || this.hitGuard(b)
   }
   private hitRock(b: Bullet) {
     const rock = this.rocks.find(r => Math.hypot(b.x - r.x, b.y - r.y) <= 13)
@@ -466,7 +513,11 @@ export class CanyonRun extends Run {
     const dy = y - b.y
     const speed = Math.hypot(b.vx, b.vy) || 1
     if (Math.hypot(dx, dy) < coreRadius) {
-      this.hitBoss(b.damage, x, y)
+      // 护盖合着时只挡弹。
+      if (this.hatch <= 0.5) sfx.impact(true)
+      else this.hitBoss(b.damage, x, y)
+      if (!this.boss)
+        for (const d of this.drones.splice(0)) this.burst(d.x, d.y)
       return true
     }
     if (dx * b.vx + dy * b.vy > 0 && Math.abs(dx * b.vy - dy * b.vx) / speed < coreRadius) return false

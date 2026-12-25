@@ -46,6 +46,9 @@ const sites: readonly Site[] = [
 
 // 夜枭贴图，按双炮的击毁情况各备一张。原点在机身中心，即贴图的 (88, 45)。
 let owls: HTMLCanvasElement[]
+// 核心护盖取自引擎短舱的装甲，分左右两瓣。socket 为插座内圈的半径。
+const socket = 8.8
+let doors: HTMLCanvasElement
 // 机翼下转管炮吊舱的轮廓，横坐标相对吊舱中线，纵坐标按机体贴图。
 const podOutline = [
   [-3, 38.3], [3, 38.3], [5.2, 40.3], [6.8, 43.5], [6.5, 46.5], [4, 49.5], [2.5, 53.4], [-2.5, 53.4], [-4, 49.5], [-6.5, 46.5], [-6.9, 43.5], [-5, 40.3],
@@ -60,6 +63,14 @@ export async function prepareCanyon() {
   ringTile = texture(ringSpan, ringSpan, c => {
     c.imageSmoothingQuality = 'high'
     c.drawImage(blaze, 0, 0, ringSpan, ringSpan)
+  })
+  doors = texture(socket * 2, socket * 2, c => {
+    c.imageSmoothingQuality = 'high'
+    cut(c, aircraft, 236, 92, 72, 40, 0, 0, socket * 2, socket * 2)
+    brighten(c, 1.5)
+    box(c, socket - 0.9, 0, 0.5, socket * 2, '#0d0f1280')
+    box(c, socket - 0.4, 0, 0.8, socket * 2, '#050607')
+    box(c, socket + 0.4, 0, 0.3, socket * 2, '#b9bcc890')
   })
   owls = [0, 1, 2, 3].map(wreck =>
     texture(176, 58, c => {
@@ -237,12 +248,31 @@ function paintPlatform(c: Pen, p: Platform, time: number) {
   c.drawImage(terrain, variant % 2 ? 780 : 14, variant < 2 ? 72 : 263, 739, 173, 0, -1.8, w, h)
   c.restore()
 }
-export function drawOwl(c: Pen, x: number, y: number, time: number, wait: number, flash: number, guns: BossGun[] = []) {
+// 护盖向左右滑开，裁在插座内圈，外圈铆接环始终露在外面。
+function drawHatch(c: Pen, x: number, y: number, open: number) {
+  if (open === 1) return
+  const gap = open * socket
+  c.save()
+  c.translate(x, y)
+  c.beginPath()
+  c.arc(0, 0, socket, 0, Math.PI * 2)
+  c.clip()
+  const w = doors.width / 2
+  c.drawImage(doors, 0, 0, w, doors.height, -socket - gap, -socket, socket, socket * 2)
+  c.drawImage(doors, w, 0, w, doors.height, gap, -socket, socket, socket * 2)
+  const shade = c.createRadialGradient(0, 1, socket * 0.5, 0, 0, socket)
+  shade.addColorStop(0, '#0a0c0e00')
+  shade.addColorStop(1, '#07090bd0')
+  c.fillStyle = shade
+  c.fillRect(-socket, -socket, socket * 2, socket * 2)
+  c.restore()
+}
+export function drawOwl(c: Pen, x: number, y: number, time: number, wait: number, flash: number, guns: BossGun[] = [], hatch = 1, sway = time) {
   for (const [i, side] of owlSides.entries()) {
     // 炮口击毁后这一侧的尾焰熄灭，只剩断口冒火。
     if (guns[i]?.life <= 0) continue
     const at = x + side * 42
-    const flame = 10 + Math.sin(time * 38 + side) * 2 + 6 * Math.abs(Math.cos(time * 0.93))
+    const flame = 10 + Math.sin(time * 38 + side) * 2 + 6 * Math.abs(Math.cos(sway))
     const jet = c.createLinearGradient(0, y, 0, y + flame + 10)
     jet.addColorStop(0, '#fff7bd')
     jet.addColorStop(1, '#ff623100')
@@ -251,6 +281,7 @@ export function drawOwl(c: Pen, x: number, y: number, time: number, wait: number
   }
   c.drawImage(owls[wreckIndex(guns)], x - 88, y - 45, 176, 58)
   guns.forEach((gun, i) => drawGlare(c, gun, () => c.drawImage(struckPods[i], x - 88, y - 45, 176, 58)))
+  drawHatch(c, x, y, hatch)
   // 两侧进气口上的扇叶反向转动，按俯视角压缩成椭圆。
   for (const side of [-1, 1]) {
     c.save()
@@ -350,7 +381,7 @@ export function drawCanyon(c: Pen, g: CanyonRun) {
     c.translate(g.owl.x, g.owl.y + fall * 110)
     c.rotate(fall * 0.8)
     c.globalAlpha = 1 - fall
-    drawOwl(c, 0, 0, g.owl.time, g.bossWait, g.flash, g.guns)
+    drawOwl(c, 0, 0, g.owl.time, g.bossWait, g.flash, g.guns, g.hatch, g.owl.sway)
     if (!g.finale && g.ringWait < ringCharge) drawCharge(c, 1 - g.ringWait / ringCharge, g.time)
     if (g.phase) breach(c, -46, -24, g.time, 6)
     if (g.phase === 2) breach(c, 39, -23, g.time, 5)
