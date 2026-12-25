@@ -552,7 +552,7 @@ export function grinder(
       time: g.time ?? 0,
     })
   }
-  // 管路与反应炉分开破裂，残骸压在原位的钢底座上。
+  // 管路与反应炉分开破裂，一起沉入地面。
   c.save()
   c.translate(0, collapse * 126)
   c.translate(60, seam)
@@ -563,7 +563,7 @@ export function grinder(
   cannon(0)
   c.restore()
   c.save()
-  c.translate(60, base + collapse * 57)
+  c.translate(60, base + collapse * 100)
   c.rotate(collapse * 0.24)
   c.drawImage(atlas, 15, 350, 675, 359, left - 60, seam - base, 120, base - seam)
   c.translate(-60, -base)

@@ -106,10 +106,10 @@ export abstract class RouteRun extends Run {
       this.notify(text, seconds)
     }
   }
-  protected explode() {
+  protected explode(sound: () => void) {
     const { bossX } = this.layout
     const top = Math.min(groundY - 32, 100 + 180 * fortSink(this.finale))
-    this.burst(bossX + 5 + Math.random() * 94, top + Math.random() * (groundY - 16 - top), 48)
+    this.burst(bossX + 5 + Math.random() * 94, top + Math.random() * (groundY - 16 - top), 48, sound)
   }
 
   // ───── 空投 ─────

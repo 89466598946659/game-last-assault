@@ -205,8 +205,8 @@ export class CanyonRun extends Run {
   protected canDrop(player: Player) {
     return player.floor !== summit
   }
-  protected explode() {
-    this.burst(this.owl.x + Math.random() * 90 - 45, this.owl.y + 110 * fortSink(this.finale), 42)
+  protected explode(sound: () => void) {
+    this.burst(this.owl.x + Math.random() * 90 - 45, this.owl.y + 110 * fortSink(this.finale), 42, sound)
   }
   // 换炮型时重新给足读招时间，已经锁定的齐射仍按原计划完成。
   protected onPhaseChange() {

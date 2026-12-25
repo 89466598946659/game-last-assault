@@ -132,11 +132,11 @@ export function openPanel(state: PanelState, g: Run, campaign?: { time: number; 
   const lives = g.players.reduce((sum, p) => sum + p.lives, 0)
   el('stats').innerHTML = [
     ...g.players.map((p, i) => stat(duo ? i + 1 + 'P 得分' : '得分', 'SCORE', scoreText(p.score), tallyId(i))),
-    stat('用时', 'TIME', clock(g.time)),
+    stat('用时', 'TIME', clock(g.combatTime)),
     stat('击毁', 'KILLS', String(g.kills)),
     won ? stat('剩余命数', 'LIVES', String(lives)) : stat('推进', 'PROGRESS', progress),
     ...(won && campaign
-      ? [stat('全程用时', 'TOTAL', clock(campaign.time + g.time)), stat('全程击毁', 'TOTAL', String(campaign.kills + g.kills))]
+      ? [stat('全程用时', 'TOTAL', clock(campaign.time + g.combatTime)), stat('全程击毁', 'TOTAL', String(campaign.kills + g.kills))]
       : []),
   ].join('')
   if (state !== 'pause' && !matchMedia('(prefers-reduced-motion: reduce)').matches) countUp(g.players.map(p => p.score))

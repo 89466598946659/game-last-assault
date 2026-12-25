@@ -15,7 +15,7 @@ import {
   unlock,
 } from './audio'
 import { maxLives, scale } from './game/constants'
-import { revealAt, sceneLength } from './game/geometry'
+import { revealAt, sceneLength, sunkAt } from './game/geometry'
 import { bossPoints } from './game/units'
 import { Key, bind, reset, type Command } from './input'
 import { drawFrame, drawTitle } from './render/draw'
@@ -249,8 +249,8 @@ export class Assault extends Phaser.Scene {
     if (this.mode === Mode.play) return this.panel(Mode.pause)
     if (this.mode === Mode.lost && this.rush) return this.storm(this.stage)
     if (this.mode !== Mode.pause) return this.story()
-    // 战后演出时配乐已经结束，继续后不再重启。
-    if (!this.revealing) soundtrack(true)
+    // 首领沉没后配乐已经结束，继续后不再重启。
+    if (!this.sunk) soundtrack(true)
     this.resume()
     chime()
   }
@@ -282,13 +282,13 @@ export class Assault extends Phaser.Scene {
     pageCue()
   }
   private nextEntry(): Entry {
-    const { players, time, kills } = this.run
+    const { players, combatTime, kills } = this.run
     const { campaign } = this.entry
     return {
       stage: this.stage + 1,
       lives: players.map(p => p.lives),
       scores: players.map(p => p.score),
-      campaign: campaign && { time: campaign.time + time, kills: campaign.kills + kills },
+      campaign: campaign && { time: campaign.time + combatTime, kills: campaign.kills + kills },
     }
   }
   private retry(): Entry {
@@ -390,7 +390,11 @@ export class Assault extends Phaser.Scene {
   }
 
   // ───── 帧循环 ─────
-  // 首领已沉没，正在播放战后演出。
+  // 首领已沉没，先放通关声。
+  private get sunk() {
+    return this.run.finale >= sunkAt
+  }
+  // 通关声放完，正在播放战后演出。
   private get revealing() {
     return this.run.finale >= revealAt
   }
@@ -404,15 +408,18 @@ export class Assault extends Phaser.Scene {
     tick(stageAt(g.stage).ambience(g))
     this.elapsed += Math.min(maxCatchUp, delta / 1000)
     while (this.elapsed >= timestep) {
+      const { sunk } = this
       g.step(timestep)
       this.elapsed -= timestep
       if (!g.boss) {
         show(false, 'pad')
-        if (this.revealing && el('skip-scene').hidden) {
-          show(true, 'skip-scene')
+        if (this.revealing) show(true, 'skip-scene')
+        if (this.sunk && !sunk) {
           // 首领刚消失：停掉战斗配乐，播放通关声。
           soundtrack(false)
           stageClear()
+          // 关掉音效时没有通关声可等，直接切入演出。
+          if (!enabled) g.finale = revealAt
         }
       }
       if (g.finale >= revealAt + sceneLength) {

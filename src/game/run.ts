@@ -1,5 +1,5 @@
 import * as sfx from '../audio'
-import { read, type Input } from '../input'
+import { idle, read, type Input } from '../input'
 import { muzzle, touches } from '../render/actors'
 import {
   W,
@@ -19,7 +19,7 @@ import {
   waterY,
 } from './constants'
 import {
-  bunkerDepth, bunkerReach, sinkDuration, sinkStart, turretCap, turretPivot, turretReach, turretSide, turretTop,
+  bunkerDepth, bunkerReach, sinkStart, turretCap, turretPivot, turretReach, turretSide, turretTop,
 } from './geometry'
 import { SOLID, STEEL, BRIDGE, type Platform } from './layout'
 import { Player } from './player'
@@ -62,7 +62,8 @@ type Item = { x: number; y: number; gun: Supply; taken: boolean; vy?: number }
 const raiderSpeed = 105
 export const leapSpeed = 170
 
-const blastEnd = sinkStart + sinkDuration - 0.25
+// 先炸后沉，下沉开始不久爆炸就停。
+const blastEnd = sinkStart + 0.45
 const pickupText = (gun: Supply, healed: boolean) =>
   ({
     [Supply.rapid]: 'R · 子弹加速',
@@ -106,6 +107,11 @@ export abstract class Run {
   cannonFlash = 0
   // 首领被击毁后经过的时间。
   finale = 0
+  // 首领倒下后时钟照走，雨、水面和待机动作不会定住，这段时间不计入战斗用时。
+  private epilogue = 0
+  get combatTime() {
+    return this.time - this.epilogue
+  }
   private rounds = 0
 
   constructor(
@@ -132,7 +138,7 @@ export abstract class Run {
   // 镜头、机关和增援，在玩家移动之后执行。
   protected abstract advance(dt: number): void
   // 首领被击毁后的一次爆炸。
-  protected abstract explode(): void
+  protected abstract explode(sound: () => void): void
   // 开局后直接跳到首领战，供首页的隐藏入口使用。沿途的敌人和机关不再触发。
   abstract toBoss(): void
 
@@ -336,13 +342,17 @@ export abstract class Run {
     this.updateSparks(dt)
   }
   private collapse(dt: number) {
-    for (const p of this.players) {
-      p.kick = 0
-      p.moving = false
-    }
+    this.time += dt
+    this.epilogue += dt
+    // 不再听操作，腾空的人照常落地，阵亡的人照常复活。
+    this.updatePlayers(dt, true)
+    for (const p of this.players) p.protection = 0
+    for (const e of this.enemies) e.moving = false
     this.flash = 0
     this.finale += dt
-    if (this.finale < blastEnd && Math.floor(this.finale * 7) !== Math.floor((this.finale - dt) * 7)) this.explode()
+    // 画面每秒炸 7 处，爆炸声每 4 处才响一次，免得连成一片盖住首领倒下的录音。
+    const blasts = Math.floor(this.finale * 7)
+    if (this.finale < blastEnd && blasts !== Math.floor((this.finale - dt) * 7)) this.explode(blasts % 4 ? () => {} : sfx.explosion)
     this.updateSparks(dt)
   }
   private updateBridges(dt: number) {
@@ -352,9 +362,9 @@ export abstract class Run {
       if (p.timer >= collapseDelay && p.timer - dt < collapseDelay) this.breakDeck(p)
     }
   }
-  private updatePlayers(dt: number) {
+  private updatePlayers(dt: number, resting = false) {
     this.players.forEach((p, i) => {
-      if (!p.lives) return
+      if (!p.lives || p.hang) return
       if (p.respawn > 0) {
         p.respawn -= dt
         if (p.respawn > epsilon) {
@@ -365,7 +375,7 @@ export abstract class Run {
         p.respawn = 0
         this.redeploy(p)
       }
-      this.move(p, this.readInput(i), dt)
+      this.move(p, resting ? idle : this.readInput(i), dt)
     })
   }
   private readInput(index: number) {

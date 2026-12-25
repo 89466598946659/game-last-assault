@@ -645,8 +645,8 @@ export class LabRun extends Run {
     this.larvae = []
     for (const g of this.guns) g.life = g.full / 2
   }
-  protected explode() {
-    this.burst(nestX + Math.random() * nestWidth, floorY - 14 - Math.random() * 190 * Math.max(0.2, 1 - this.finale / 3), 46)
+  protected explode(sound: () => void) {
+    this.burst(nestX + Math.random() * nestWidth, floorY - 14 - Math.random() * 190 * Math.max(0.2, 1 - this.finale / 3), 46, sound)
   }
   protected hitBoss(damage: number, x: number, y: number) {
     super.hitBoss(damage, x, y)

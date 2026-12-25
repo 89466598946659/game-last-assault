@@ -508,7 +508,7 @@ function drawExit(c: Pen, g: CoreRun) {
   }
   c.drawImage(sling.image, -sling.w / 2, long - 1, sling.w, sling.h)
   c.restore()
-  drawTransport(c, ropeX, y, g.time + g.finale)
+  drawTransport(c, ropeX, y, g.time)
 }
 
 // ───── 伊芙 ─────

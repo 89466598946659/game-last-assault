@@ -432,8 +432,8 @@ export function drawNest(c: Pen, g: NestState) {
   // 倒下后露出通往巢穴的洞口。
   if (wither) {
     const hole = c.createRadialGradient(nestX + 110, floorY - 70, 8, nestX + 110, floorY - 70, 92)
-    hole.addColorStop(0, `rgba(190,34,40,${0.85 * wither})`)
-    hole.addColorStop(0.55, `rgba(70,8,18,${0.95 * wither})`)
+    hole.addColorStop(0, `rgba(84,14,20,${0.85 * wither})`)
+    hole.addColorStop(0.55, `rgba(20,4,9,${0.95 * wither})`)
     hole.addColorStop(1, 'rgba(8,2,6,0)')
     c.fillStyle = hole
     c.fillRect(nestX, top, nestWidth, 220)
@@ -441,9 +441,8 @@ export function drawNest(c: Pen, g: NestState) {
   const { image, w, h } = tiles.body
   // 右缘和底边不动，向左、向上鼓起。
   const breath = g.finale ? 0 : breathing(g.time)
-  c.translate(nestX + w, top + h + wither * 170)
+  c.translate(nestX + w, top + h + wither * 240)
   c.scale(1 + breath * 0.012, 1 + breath * 0.005)
-  c.globalAlpha = 1 - wither * 0.55
   c.drawImage(image, -w, -h, w, h)
   c.restore()
   if (g.finale > 1.45) return

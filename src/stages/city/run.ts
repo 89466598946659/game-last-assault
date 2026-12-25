@@ -514,10 +514,10 @@ export class CityRun extends RouteRun {
     this.routine = 0
     this.steps = 0
   }
-  protected explode() {
+  protected explode(sound: () => void) {
     const x = centerX(this.giant)
     const sink = fortSink(this.finale)
-    this.burst(x + Math.random() * 80 - 40, groundY - 20 - Math.random() * 110 * (1 - sink * 0.7), 44)
+    this.burst(x + Math.random() * 80 - 40, groundY - 20 - Math.random() * 110 * (1 - sink * 0.7), 44, sound)
   }
   protected hitBoss(damage: number, x: number, y: number) {
     super.hitBoss(damage, x, y)

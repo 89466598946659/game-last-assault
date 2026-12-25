@@ -53,6 +53,7 @@ export function read(index = 0, coop = false) {
   return { x, y, jump, jumpHeld, fire, firePressed }
 }
 export type Input = ReturnType<typeof read>
+export const idle: Input = { x: 0, y: 0, jump: false, jumpHeld: false, fire: false, firePressed: false }
 const stick = el('stick'),
   thumb = stick.firstElementChild as HTMLElement
 function release() {

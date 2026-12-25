@@ -440,7 +440,13 @@ export function cityBoss(c: Pen, g: CityRun) {
   const pose = colossusPose(b, g.time, g.finale)
   if (b.move === 'throw' && b.age > 0.3 && b.age < moves.throw.hit && g.guns[1].life > 0) drawCar(c, pose.arms[1].hand.x, pose.arms[1].hand.y - 8, 0, 0)
   c.save()
-  c.globalAlpha = 1 - 0.25 * fortSink(g.finale)
+  // 扑倒后整具沉入地面。
+  if (g.finale) {
+    c.beginPath()
+    c.rect(g.cam, 0, W, groundY)
+    c.clip()
+    c.translate(0, 95 * fortSink(g.finale))
+  }
   drawColossus(c, pose, g)
   c.restore()
   for (const car of g.cars) drawCar(c, car.x, car.y, car.age * 5 * Math.sign(car.vx || 1), car.hit)

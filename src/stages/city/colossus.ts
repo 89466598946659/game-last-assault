@@ -1,5 +1,4 @@
 import { W, clamp01, groundY, smooth } from '../../game/constants'
-import { fortSink } from '../../game/geometry'
 import { cityLayout } from './layout'
 
 // 巨像的动作时间线与关节姿势。绘制、受击和伤害范围共用这一份。
@@ -279,7 +278,7 @@ export function colossusPose(b: Colossus, time: number, finale = 0) {
     middle += shift
   }
   // 倒下：先跪地，再向前扑倒。
-  const fall = fortSink(finale)
+  const fall = smooth(clamp01((finale - 0.9) / 1.3))
   const kneel = smooth(clamp01(finale / 0.9))
   crouch += kneel * 20 + fall * 26
   lean += fall * 1.25

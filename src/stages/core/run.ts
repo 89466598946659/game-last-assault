@@ -1,7 +1,7 @@
 import * as sfx from '../../audio'
 import { H, W, duoLeadX, groundY, leadX, maxScroll, noWater } from '../../game/constants'
 import { crawl, footing, lunge, newLarva, prowl, type Larva } from '../../game/crawlers'
-import { bunkerDepth } from '../../game/geometry'
+import { bunkerDepth, sunkAt } from '../../game/geometry'
 import { SOLID, STEEL, type Platform } from '../../game/layout'
 import type { Player } from '../../game/player'
 import { tetheredEnd } from '../../game/route'
@@ -741,7 +741,7 @@ export class CoreRun extends Run {
   }
   // 抓住吊索后随鹈鹕升空。
   get lift() {
-    const t = Math.min(1, this.finale / 3.1)
+    const t = Math.min(1, this.finale / sunkAt)
     return ropeLift * t * t
   }
   private hoist() {
@@ -774,8 +774,8 @@ export class CoreRun extends Run {
       return false
     })
   }
-  protected explode() {
-    this.burst(cageX + 40 + Math.random() * (W - 80), this.camY + 190 + Math.random() * 70, 44)
+  protected explode(sound: () => void) {
+    this.burst(cageX + 40 + Math.random() * (W - 80), this.camY + 190 + Math.random() * 70, 44, sound)
   }
 
   // ───── 接触与命中 ─────

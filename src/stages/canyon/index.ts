@@ -1,4 +1,4 @@
-import { revealAt } from '../../game/geometry'
+import { sunkAt } from '../../game/geometry'
 import type { StageDef } from '../types'
 import {
   canyonBackground,
@@ -32,7 +32,7 @@ export const canyon: StageDef<CanyonRun> = {
     cutoff: 1500,
     wind: 0.115,
     pitch: 68,
-    hum: g.progress === 1 && g.finale < revealAt ? 0.034 : 0,
+    hum: g.progress === 1 && g.finale < sunkAt ? 0.034 : 0,
     detail: 'gust',
   }),
   debrief: {

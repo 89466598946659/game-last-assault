@@ -403,9 +403,9 @@ export class TundraRun extends RouteRun {
   protected onPhaseChange() {
     this.routine = 0
   }
-  protected explode() {
+  protected explode(sound: () => void) {
     const sink = fortSink(this.finale)
-    this.burst(this.tank.x + Math.random() * tankWidth * 0.9, groundY - 14 - Math.random() * 80 * (1 - sink * 0.8), 44)
+    this.burst(this.tank.x + Math.random() * tankWidth * 0.9, groundY - 14 - Math.random() * 80 * (1 - sink * 0.8), 44, sound)
   }
   protected hitBoss(damage: number, x: number, y: number) {
     super.hitBoss(damage, x, y)
