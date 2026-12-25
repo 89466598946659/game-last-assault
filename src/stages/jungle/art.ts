@@ -226,7 +226,7 @@ export function jungleVeil(c: Pen, g: JungleRun) {
   for (const [x, y, w] of meadows) if (visible(g, x, w)) grass(c, g, blades, x, y, w, front, 0)
   // 趴在草里的玩家透出身形，免得找不到自己。
   for (const p of g.players) {
-    if (!p.active || !p.low || !inMeadow(p.x, p.floor)) continue
+    if (!p.active || !p.low || p.faded(g.time) || !inMeadow(p.x, p.floor)) continue
     c.save()
     c.globalAlpha = 0.8
     soldier(c, p.x, p.y, p.dir, p.angle, p.pose(g.time))

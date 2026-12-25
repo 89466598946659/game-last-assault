@@ -132,10 +132,10 @@ export class LabRun extends Run {
   private visible(x: number, y: number, margin = 0) {
     return x > this.cam - margin && x < this.cam + W + margin && y > this.camY + 20 - margin && y < this.camY + viewBottom + margin
   }
-  protected engages(e: { x: number; y: number; runDir?: number }) {
+  protected engages(e: { x: number; y: number; runDir?: number; kind?: string }) {
     if (e.runDir) return true
-    // 升降井里只有同层和相邻一层的守军开火，不会被几层敌人同时夹击。
-    if (this.leg === 'shaft' && !this.players.some(p => p.active && Math.abs(p.y - e.y) < deckGap * 1.4)) return false
+    // 升降井里炮台和无人机只在同层和相邻一层开火，不会被几层火力同时夹击。士兵全身进入画面就行动。
+    if (!e.kind && this.leg === 'shaft' && !this.players.some(p => p.active && Math.abs(p.y - e.y) < deckGap * 1.4)) return false
     return e.y >= this.camY + 44 && e.y <= this.camY + viewBottom
   }
   // 停在货梯到底的那一刻，下一步由 advanceLeg 转入首领战。

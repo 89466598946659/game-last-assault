@@ -416,20 +416,23 @@ export type Pose = {
   look?: number
   landing?: number
 }
+// 每累计一格 step（4 像素）前进的帧数。玩家跑得快，按用户反馈放慢迈腿，敌人不变。
+const playerCadence = 0.28,
+  enemyCadence = 0.65
 // 按姿势选出兵种图集和帧：趴下、空中、跑动、站立；玩家斜向或上下瞄准时换用瞄准、斜射跑动或腾空图集。
 function framing(angle: number, p: Pose): [Actor, number] {
   const [standing, kneeling, kneelingLow, running] = uniforms[p.kind === GuardKind.infected ? 0 : (p.look ?? 0)]
   if (p.kind === GuardKind.kneel) return [p.aimDown ? kneelingLow : kneeling, 0]
   if (p.kind === GuardKind.infected)
-    return [crowd[p.look ?? 0], p.air !== undefined ? 2 : p.coil ? 1 : p.step !== undefined ? 3 + (Math.floor(p.step * 0.65) % 6) : 0]
+    return [crowd[p.look ?? 0], p.air !== undefined ? 2 : p.coil ? 1 : p.step !== undefined ? 3 + (Math.floor(p.step * enemyCadence) % 6) : 0]
   if (p.hang) return [p.partner ? partnerAir : heroAir, 2]
   let actor = p.kind === GuardKind.runner ? running : p.kind === GuardKind.patrol ? standing : p.partner ? partnerBody : hero
-  let frame = p.low ? 1 : p.air !== undefined ? 2 : p.step !== undefined ? 3 + (Math.floor(p.step * 0.65) % 6) : 0
+  let frame = p.low ? 1 : p.air !== undefined ? 2 : p.step !== undefined ? 3 + (Math.floor(p.step * (p.kind ? enemyCadence : playerCadence)) % 6) : 0
   if (p.kind && p.kick && p.air === undefined) frame = 1
   if (!p.kind && !p.low && Math.abs(angle) > 0.5) {
     if (p.step !== undefined && p.air === undefined && Math.abs(angle) < 1.2) {
       // 与六帧平跑保持相同的跨步周期。
-      const phase = Math.floor(p.step * 0.65 * 4 / 6) % 4
+      const phase = Math.floor(p.step * playerCadence * 4 / 6) % 4
       return [p.partner ? partnerRun : heroRun, (angle > 0 ? 4 : 0) + phase]
     }
     const steep = Math.abs(angle) >= 1.2

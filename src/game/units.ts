@@ -81,6 +81,8 @@ export function guard(x: number, y: number, wait: number, runDir = 0, post?: Pos
     base: x,
     kick: 0,
     travel: 0,
+    // 上一步是否走动过，停着时画成站姿。
+    moving: false,
     phase: 0,
     life: 1,
     wait,

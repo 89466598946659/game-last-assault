@@ -40,6 +40,10 @@ export class Player {
   get active() {
     return this.lives > 0 && this.respawn === 0
   }
+  // 复活后的无敌期内忽隐忽现，每秒约 6 次，这里返回此刻是否隐去。
+  faded(time: number) {
+    return this.protection > 0 && Math.floor(time * 12) % 2 === 1
+  }
   gun: Gun = Gun.rifle
   boosted = false
   // 敌人瞄准的高度（腰部）。玩家子弹的出生点不用它，用 muzzle 算出的枪口。

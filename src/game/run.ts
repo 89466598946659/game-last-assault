@@ -303,6 +303,7 @@ export abstract class Run {
       return
     }
     this.time += dt
+    const trod = new Map(this.enemies.map(e => [e, e.travel]))
     this.hurt = Math.max(0, this.hurt - dt)
     this.shake = Math.max(0, this.shake - dt)
     this.flash -= dt
@@ -330,6 +331,7 @@ export abstract class Run {
     for (const p of this.players) {
       if (p.protection > 0) p.protection = p.protection <= dt + epsilon ? 0 : p.protection - dt
     }
+    for (const e of this.enemies) e.moving = e.travel !== (trod.get(e) ?? e.travel)
     if (!this.boss) this.bullets = []
     this.updateSparks(dt)
   }

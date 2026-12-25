@@ -141,7 +141,7 @@ function drawGuards(c: Pen, g: Run) {
           kind: e.kind,
           aimDown: e.aimDown,
           time: g.time,
-          step: walking && e.rest <= 0 ? e.travel : undefined,
+          step: walking && e.moving && e.rest <= 0 ? e.travel : undefined,
           air: e.vy || undefined,
           kick: e.kick,
           coil: e.coil > 0,
@@ -155,7 +155,7 @@ function drawPlayers(c: Pen, g: Run) {
   g.players.forEach(p => {
     if (!p.active) return
     c.save()
-    if (p.protection > 0 && Math.floor(g.time * 14) % 2) c.globalAlpha = 0.78
+    if (p.faded(g.time)) c.globalAlpha = 0.15
     // 姿势与枪口、受击判定共用 Player.pose，避免画的和算的不是同一帧。
     soldier(c, p.x, p.y, p.dir, p.angle, p.pose(g.time))
     c.restore()
