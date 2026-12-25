@@ -230,10 +230,10 @@ export class Assault extends Phaser.Scene {
     this.select(this.duo)
     titleMusic(true)
   }
-  // 按「返回」或 Esc 回首页。
+  // 按「返回」或 Esc 回首页。回首页会淡出界面音，点击声要放在后面，否则刚响就被掐掉。
   private back() {
-    pageCue()
     this.home()
+    pageCue()
   }
   private leave() {
     if (this.mode !== Mode.pause || this.leaving) return this.back()
