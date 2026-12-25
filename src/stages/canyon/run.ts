@@ -197,6 +197,11 @@ export class CanyonRun extends Run {
   private footholdAt(tier: number) {
     return this.movers.find(m => m.deck.y === ledges[tier].y)?.deck ?? ledges[tier]
   }
+  toBoss() {
+    this.tier = ledges.length - 1
+    this.camY = viewAt(this.tier)
+    this.muster(200, summit)
+  }
   protected canDrop(player: Player) {
     return player.floor !== summit
   }

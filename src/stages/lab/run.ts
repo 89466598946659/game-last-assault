@@ -138,6 +138,15 @@ export class LabRun extends Run {
     if (this.leg === 'shaft' && !this.players.some(p => p.active && Math.abs(p.y - e.y) < deckGap * 1.4)) return false
     return e.y >= this.camY + 44 && e.y <= this.camY + viewBottom
   }
+  // 停在货梯到底的那一刻，下一步由 advanceLeg 转入首领战。
+  toBoss() {
+    this.leg = 'lift'
+    this.cam = liftX
+    this.camY = liftCamY
+    this.ride = rideTime
+    this.wave = waves.length
+    this.muster(liftX + 60, wellY)
+  }
   // 楼板和井口的地板不能下穿。
   protected canDrop(player: Player) {
     return this.leg !== 'shaft' && player.floor !== wellY

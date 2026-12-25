@@ -22,6 +22,7 @@ import { drawFrame, drawTitle } from './render/draw'
 import { isPlayable, stageAt } from './stages'
 import { chapters } from './story'
 import { advance, closeBriefing, drawCurtain, openBriefing, openEnding } from './ui/briefing'
+import { mountBossRush } from './ui/bossRush'
 import { browse, closeCodex, openCodex } from './ui/codex'
 import { el, show, touch } from './ui/dom'
 import {
@@ -73,6 +74,8 @@ export class Assault extends Phaser.Scene {
   private frozen = false
   // 暂停时返回首页需要再点一次确认；已结算的局直接返回。
   private leaving = false
+  // 本局从隐藏入口直达首领战，失败后重来仍从首领战开始。
+  private rush = false
 
   create() {
     this.cameras.main.on(Phaser.Cameras.Scene2D.Events.POST_RENDER, this.paint, this)
@@ -135,6 +138,7 @@ export class Assault extends Phaser.Scene {
       toggleMusic()
       setToggle('music', '音乐', musicOn)
     }
+    mountBossRush(stage => this.storm(stage))
     show(document.fullscreenEnabled, 'full')
     el('full').onclick = async () => {
       if (document.fullscreenElement) await document.exitFullscreen()
@@ -219,6 +223,7 @@ export class Assault extends Phaser.Scene {
     unlock()
     reset()
     if (this.mode === Mode.play) return this.panel(Mode.pause)
+    if (this.mode === Mode.lost && this.rush) return this.storm(this.stage)
     if (this.mode !== Mode.pause) return this.story()
     // 战后演出时配乐已经结束，继续后不再重启。
     if (!this.revealing) soundtrack(true)
@@ -242,6 +247,7 @@ export class Assault extends Phaser.Scene {
       this.stageScores = []
       this.campaign = this.stage === firstStage ? { time: 0, kills: 0 } : undefined
     }
+    this.rush = false
     this.run = stageAt(this.stage).create(this.duo)
     this.run.players.forEach((p, i) => {
       p.score = this.stageScores[i] ?? 0
@@ -265,6 +271,17 @@ export class Assault extends Phaser.Scene {
     soundtrack(true, true)
     this.resume()
     startCue()
+  }
+  // 隐藏入口：跳过剧情页和沿途，直接开打这一关的首领。
+  private storm(stage: number) {
+    this.rush = true
+    this.stage = stage
+    this.stageScores = []
+    this.campaign = undefined
+    this.run = stageAt(stage).create(this.duo)
+    this.run.toBoss()
+    this.mode = Mode.story
+    this.launch()
   }
   private resume() {
     this.mode = Mode.play

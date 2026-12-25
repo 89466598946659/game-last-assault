@@ -106,6 +106,12 @@ export class CoreRun extends Run {
   protected engages(e: { x: number }) {
     return this.leg === 'route' && e.x > this.cam - 40 && e.x < this.cam + W + 40
   }
+  // 停在通道尽头，下一步由 advance 封闭牢笼。
+  toBoss() {
+    this.cam = routeEnd
+    this.waiting = []
+    this.muster(cageX + 200, groundY)
+  }
   protected canDrop(player: Player) {
     return player.floor < this.camY + H - 40
   }

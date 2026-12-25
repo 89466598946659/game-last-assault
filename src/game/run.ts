@@ -133,6 +133,8 @@ export abstract class Run {
   protected abstract advance(dt: number): void
   // 首领被击毁后的一次爆炸。
   protected abstract explode(): void
+  // 开局后直接跳到首领战，供首页的隐藏入口使用。沿途的敌人和机关不再触发。
+  abstract toBoss(): void
 
   // ───── 各关按需覆盖 ─────
   // 水面高度，没有水面的关卡设为 noWater。
@@ -272,6 +274,15 @@ export abstract class Run {
     this.hurt = 0.18
     this.hurtX = player.x - this.cam
     this.burst(player.x, player.y - 16, 14, sfx.playerDeath)
+  }
+  // 全队在首领战场就位。沿途的补给都跳过了，每人发一把速射机枪。
+  protected muster(x: number, y: number) {
+    this.players.forEach((p, i) => {
+      p.x = x + i * 44
+      p.y = p.floor = y
+      p.gun = Gun.machine
+    })
+    this.notice = 0
   }
   protected redeploy(player: Player) {
     // 从当前位置上方落回战场。清除上一条命的动作和射击状态。

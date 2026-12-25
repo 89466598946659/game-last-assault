@@ -90,6 +90,11 @@ export class TundraRun extends RouteRun {
     return this.inFort ? this.tank.x - 8 : this.layout.length - 200
   }
 
+  toBoss() {
+    super.toBoss()
+    this.icicles = []
+  }
+
   // ───── 冰面 ─────
   protected slippery(player: Player) {
     const deck = this.platforms.find(

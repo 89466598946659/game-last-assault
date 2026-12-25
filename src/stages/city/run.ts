@@ -119,6 +119,14 @@ export class CityRun extends RouteRun {
   protected get rightEdge() {
     return this.layout.length - 12
   }
+  toBoss() {
+    super.toBoss()
+    // 沿途的楼板按已经落稳处理，不再一起砸下来。
+    for (const slab of this.slabs) {
+      slab.age = slabWarning + slabFall
+      slab.deck.timer = -1
+    }
+  }
   get pose() {
     return colossusPose(this.giant, this.time, this.finale)
   }

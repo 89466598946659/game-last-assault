@@ -64,6 +64,15 @@ export abstract class RouteRun extends Run {
     return this.layout.bossX - 12
   }
 
+  toBoss() {
+    this.cam = this.advanceX = this.camEnd
+    this.nextFlight = this.layout.flights?.length ?? 0
+    // 只留首领身边的蹲射兵。阵亡的守军仍占位，增援按 fixedGuardCount 计数。
+    for (const e of this.enemies) if (!e.rooftop) e.life = 0
+    for (const d of this.drones) d.life = 0
+    this.muster(this.cam + 64, this.roadY(this.cam + 64))
+  }
+
   // 本关独有的机关，在镜头移动之后、增援之前执行。
   protected updateMachinery(_dt: number) {}
 

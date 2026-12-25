@@ -1,0 +1,107 @@
+/* ───── 隐藏入口与直达首领战的弹窗 ───── */
+/* 「音乐」左侧的一块空白，看不见，双击打开。 */
+#secret {
+  display: none;
+  width: 6cqw;
+}
+#menu[data-state='title']:not([hidden]) ~ #options #secret {
+  display: block;
+}
+#bosses {
+  max-width: none;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  outline: 0;
+}
+#bosses::backdrop {
+  background: #040a0dcc;
+}
+#bosses .sheet {
+  width: 56cqw;
+  padding: 2.4cqw 2.8cqw 2.8cqw;
+  background: linear-gradient(160deg, #101a1f, #060b0d 60%);
+  border: 1px solid #f1ead833;
+  border-top: 0.3cqw solid var(--amber);
+  box-shadow: 0 1.5cqw 4cqw #000a;
+}
+#bosses header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.8cqw;
+}
+#bosses h2 {
+  margin: 0;
+  font-size: 2.8cqw;
+}
+#bosses header button {
+  display: flex;
+  align-items: center;
+  gap: 0.8cqw;
+  padding: 0.6cqw 1.2cqw;
+  font-size: max(1.35cqw, 12px);
+  border: 1px solid var(--edge-soft);
+}
+#bosses .list {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1cqw;
+}
+#bosses .list button {
+  display: grid;
+  gap: 0.4cqw;
+  padding: 1.3cqw 1.4cqw;
+  text-align: left;
+  background: #0b1317;
+  border: 1px solid #f1ead826;
+  border-radius: 0.3cqw;
+}
+#bosses .list button:hover {
+  border-color: var(--amber);
+}
+#bosses .list small {
+  font-size: max(1.15cqw, 10px);
+  color: var(--muted);
+}
+#bosses .list b {
+  font-size: max(1.8cqw, 13px);
+}
+@media (pointer: coarse), (hover: none) {
+  #bosses header button kbd {
+    display: none;
+  }
+}
+@media (orientation: portrait) {
+  #bosses .sheet {
+    width: 88cqw;
+    padding: 5cqw;
+    border-top-width: 0.8cqw;
+  }
+  #bosses header {
+    margin-bottom: 4cqw;
+  }
+  #bosses h2 {
+    font-size: 6.6cqw;
+  }
+  #bosses header button {
+    padding: 2.4cqw 4cqw;
+    font-size: 3.8cqw;
+  }
+  #bosses .list {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 2.4cqw;
+  }
+  #bosses .list button {
+    gap: 1cqw;
+    padding: 3.4cqw 4cqw;
+    border-radius: 1cqw;
+  }
+  #bosses .list small {
+    font-size: 3.2cqw;
+  }
+  #bosses .list b {
+    font-size: 4.8cqw;
+  }
+}
