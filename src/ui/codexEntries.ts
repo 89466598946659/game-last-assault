@@ -1,4 +1,4 @@
-import { H, W, groundY, livesPerStage, pickupPoints } from '../game/constants'
+import { H, W, groundY, maxLives, pickupPoints } from '../game/constants'
 import {
   GuardKind,
   beastSpec,
@@ -601,7 +601,7 @@ export const sections: Section[] = [
         en: 'MEDKIT',
         tag: '补命',
         art: () => scene(36, 28, c => drawSupply(c, 18, 14, 'H')),
-        stats: [['效果', '命数 +1'], ['上限', `${livesPerStage} 条命`], ['分值', String(pickupPoints)]],
+        stats: [['效果', '命数 +1'], ['上限', `${maxLives} 条命`], ['分值', String(pickupPoints)]],
         text: '绿色医疗包能补回一条命。命数已满 30 条时只加分。第一关三座桥的上方各有一只。',
       },
       {

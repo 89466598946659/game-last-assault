@@ -1,5 +1,5 @@
 import type { Pose } from '../render/actors'
-import { groundY, livesPerStage, spawnProtection } from './constants'
+import { groundY, maxLives, spawnProtection } from './constants'
 import { Gun } from './weapons'
 
 // 玩家的状态与姿势。移动、射击和拾取由 Run 处理。
@@ -36,7 +36,7 @@ export class Player {
   followUpThreshold = 0
   protection = spawnProtection
   respawn = 0
-  lives = livesPerStage
+  lives = maxLives
   get active() {
     return this.lives > 0 && this.respawn === 0
   }

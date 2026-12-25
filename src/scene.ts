@@ -14,7 +14,7 @@ import {
   toggleSound,
   unlock,
 } from './audio'
-import { scale } from './game/constants'
+import { maxLives, scale } from './game/constants'
 import { revealAt, sceneLength } from './game/geometry'
 import { bossPoints } from './game/units'
 import { Key, bind, reset, type Command } from './input'
@@ -230,23 +230,22 @@ export class Assault extends Phaser.Scene {
     unlock()
     reset()
     stopCounting()
+    // 过关沿用上一关剩下的命数，不补满；选关和重玩本关从满命开始。
+    let lives: number[] = []
     if (this.mode === Mode.win && isPlayable(this.stage + 1)) {
       this.stage++
       if (this.campaign) this.campaign = { time: this.campaign.time + this.run.time, kills: this.campaign.kills + this.run.kills }
       this.stageScores = this.run.players.map(p => p.score)
+      lives = this.run.players.map(p => p.lives)
     } else if (this.mode === Mode.title) {
       this.stage = this.picked
       this.stageScores = []
       this.campaign = this.stage === firstStage ? { time: 0, kills: 0 } : undefined
     }
-    // TODO: 命数规则不对。现在每次进关都重新给 30 条命，应改为：
-    // - 过关进入下一关：接着用上一关剩下的命数，不补满。
-    // - 命数耗尽：可以重新开始本关，给满 30 条命。
-    // - 从首页直接选关：算重新开始，给 30 条命。
-    // 改时同步 README 里「30 条命」的几处说明。
     this.run = stageAt(this.stage).create(this.duo)
     this.run.players.forEach((p, i) => {
       p.score = this.stageScores[i] ?? 0
+      p.lives = lives[i] ?? maxLives
     })
     this.mode = Mode.story
     this.frozen = true

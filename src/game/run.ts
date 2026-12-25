@@ -9,7 +9,7 @@ import {
   iceFriction,
   iceGrip,
   jumpSpeed,
-  livesPerStage,
+  maxLives,
   pickupPoints,
   respawnDelay,
   spawnProtection,
@@ -709,8 +709,8 @@ export abstract class Run {
       if (p.taken || p.vy || Math.abs(player.x - p.x) >= 16 || Math.abs(player.y - 15 - p.y) >= 23) continue
       p.taken = true
       const medkit = p.gun === Supply.medkit
-      const healed = medkit && player.lives < livesPerStage
-      if (p.gun === Supply.medkit) player.lives = Math.min(livesPerStage, player.lives + 1)
+      const healed = medkit && player.lives < maxLives
+      if (p.gun === Supply.medkit) player.lives = Math.min(maxLives, player.lives + 1)
       else if (p.gun === Supply.rapid) player.boosted = true
       else player.gun = p.gun
       player.score += pickupPoints

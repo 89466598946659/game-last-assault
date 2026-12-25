@@ -31,7 +31,7 @@ export const collapseDelay = 0.53
 // 计时器比较的浮点误差。
 export const epsilon = 1e-8
 
-export const livesPerStage = 30
+export const maxLives = 30
 export const spawnProtection = 2
 export const respawnDelay = 0.35
 export const pickupPoints = 100
