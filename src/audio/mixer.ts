@@ -12,7 +12,7 @@ export const setEnabled = (on: boolean) => {
 // 音乐的录音名，对应 assets/audio/ 下的文件名。每关各有一首配乐。
 export const titleTrack = 'music-intro'
 export const stageTrack = (stage: number) => `music-stage0${stage}-loop`
-const trackLevel = 0.06
+const trackLevel = 0.1
 // 声音槽位：同一槽位同时只保留一个声音。
 export const Slot = {
   gun: 'gun',
@@ -28,7 +28,7 @@ type Slot = (typeof Slot)[keyof typeof Slot]
 
 // 每个录音的目标响度（均方根）。录音播放时按此归一化，调整混音只改这里。
 const levels: Record<string, number> = {
-  [titleTrack]: 0.075,
+  [titleTrack]: 0.11,
   'shot-rifle': 0.09,
   'shot-spread': 0.11,
   'shot-machine': 0.1,
