@@ -53,7 +53,7 @@ export const drops: readonly (readonly [x: number, y: number, gun: Supply])[] = 
 export const pace = (cam: number) => (cam < 700 ? 2.4 : cam < 1750 ? 2.2 : cam < 2700 ? 2 : cam < 3900 ? 1.9 : 1.8)
 export const hints = [
   [240, '听心跳 · 第二响时鼓台会升起'],
-  [500, '站上弹肌 · 心跳会把你弹上去'],
+  [500, '踩上弹肌 · 心跳会把你弹上去'],
   [680, '骨刺随心跳刺出 · 等它缩回再过'],
   [900, '地下的噬口 · 张嘴时斜下射，或跳起往下打'],
   [1030, '白噬体只在心跳时扑来'],
@@ -94,6 +94,12 @@ export const exitCamY = exitY - 215
 // 挡路的肉膜，打穿才能继续往上弹。
 export const membranes = [3, 9, 15, 22].map(i => climbPads[i].y - 78)
 export const membraneLife = 12
+// 途中从两侧井壁飘出的孢子，追着人飞，一枪打碎。at 为镜头升到全程的几成时出现，左右交替。
+export const chasers = Array.from({ length: 10 }, (_, i) => ({ at: 0.05 + i * 0.093, side: i % 2 ? 1 : -1 }))
+export const sporeSpeed = 78
+// 转向的快慢，越小越容易甩开。
+export const sporeTurn = 2.2
+export const sporeRadius = 7
 // 坍塌线：起始高度、等待和上升速度。
 export const collapseFrom = groundY + 70
 export const collapseDelay = 3

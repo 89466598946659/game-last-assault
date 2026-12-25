@@ -7,9 +7,9 @@ import { heatGlow } from '../../render/grains'
 import { coreFlash } from '../../render/machines'
 import { drawTransport } from '../../render/props'
 import { plume } from '../../render/sites'
-import { drawLarva, prepareSpecimens } from '../lab/art'
+import { drawLarva, drawSpore, prepareSpecimens } from '../lab/art'
 import {
-  bites, coreSpot, eyeSpot, faces, gumDepth, jawLeft, jawTip, spurLength, teethCount, toothWidth, type Cage,
+  bites, coreSpot, eyeSpot, faces, gumDepth, jawLeft, jawTip, spurLength, teethCount, toothWidth, ventWarn, ventY, vents, type Cage,
 } from './cage'
 import { climax, deckCuts, deckFalls, noise, tumble, wallFall } from './fall'
 import {
@@ -555,10 +555,16 @@ export function drawGulper(c: Pen, m: Pick<Gulper, 'x' | 'y' | 'life' | 'out' | 
 }
 
 export function coreUnits(c: Pen, g: CoreRun) {
-  for (const a of g.phages) drawPhage(c, a, g.pulse, g.time)
   for (const l of g.larvae) drawLarva(c, l)
   if (g.leg === 'cage') drawCage(c, g)
+  // 画在牙床前面，看得出是从洞口吐出来的。
+  for (const a of g.phages) drawPhage(c, a, g.pulse, g.time)
   if (g.leg !== 'escape') return
+  for (const s of g.spores) {
+    // 孢子和背景都偏紫，垫一层红光才看得清。
+    heatGlow(c, s.x, s.y, 17, 0, false, 0.9)
+    drawSpore(c, s)
+  }
   for (const m of g.membranes) if (m.life > 0 && m.y > g.camY - 40 && m.y < g.camY + H + 40) drawMembrane(c, m.y, m.hit > 0, g.time)
   for (const r of g.rubble)
     centered(c, 'rubble', r.x + (r.wait > 0 ? Math.sin(g.time * 80) * 1.4 : 0), r.y, { angle: r.spin })
@@ -720,6 +726,12 @@ function drawJaw(c: Pen, g: CageView) {
   }
   const { image, w, h } = tiles.gum
   c.drawImage(image, cageX + W / 2 - w / 2, gum - h * 0.72, w, h)
+  // 要吐白噬体的洞口先发亮。
+  if (biting && !pulse.tension && bites(cage.beats))
+    for (const { dx, at } of vents) {
+      const heat = clamp01((pulse.since - at + ventWarn) / ventWarn)
+      if (heat && pulse.since < at + 0.1) heatGlow(c, cageX + W / 2 + dx, ventY(tip), 20, 0, false, heat)
+    }
   // 打瞎眼睛崩掉的牙，牙床上留下伤口。
   for (const i of cage.lost) heatGlow(c, jawLeft + (i + 0.5) * toothWidth, gum + 6, 12, time, false, 0.6)
   for (const eye of cage.eyes) {

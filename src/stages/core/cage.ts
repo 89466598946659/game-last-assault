@@ -53,6 +53,14 @@ export const jawStep = 4
 export const biteEvery = 4
 export const jawBonus = { solo: 7, duo: 10 }
 export const gumDepth = 34
+// 咬完抬起时从牙床的两个洞口各吐一只白噬体，吐出前洞口先发亮。at 为第二响之后的秒数，dx 相对牢笼正中。
+export const vents = [{ dx: -83, at: 0.85 }, { dx: 89, at: 1 }] as const
+export const ventWarn = 0.4
+// 牢笼里的白噬体扑得比通道里快（通道里为 phageSpec.lunge）。
+export const cageLunge = 260
+// 血量比通道里的少，步枪两发打掉。
+export const cagePhageLife = 4
+export const ventY = (tip: number) => groundY - tip - gumDepth + 8
 // 合围。
 export const roofHigh = 206
 // 上颚入场前藏在画面外的高度。

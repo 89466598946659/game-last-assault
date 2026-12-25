@@ -438,7 +438,11 @@ export function labUnits(c: Pen, g: LabRun) {
     for (const i of [1, 0]) if (g.guns[i].life > 0) drawTentacle(c, i, g.act, g.time, hitGlow(g.guns[i]))
     if (g.phase === 2) drawHangingHeart(c, g)
   }
-  for (const s of g.spores) centered(c, 'spore', s.x, s.y, s.age * 1.4)
+  for (const s of g.spores) drawSpore(c, s)
+}
+// 第七关逃生时追人的也是这种孢子。
+export function drawSpore(c: Pen, s: { x: number; y: number; age: number }) {
+  centered(c, 'spore', s.x, s.y, s.age * 1.4)
 }
 
 // ───── 母巢 ─────

@@ -10,14 +10,14 @@ import { bossHp, gulperSpec, huskSpec, infected, larvaSpec, phageSpec, type Guar
 import { Gun, Supply } from '../../game/weapons'
 import { openingNotice } from '../../story'
 import {
-  bites, cagePace, coreRadius, coreSpot, creep, eyeLife, eyeOpen, eyeRadius, eyeSpot, faces, gumDepth, jawBonus, jawHidden, jawHigh, jawLow, jawStep, jawTip, minGap,
-  nerveTime, newCage, regrow, roofHigh, roofLow, shiftTime, spasmEvery, spurLength, spurTime, toothAt, wallRecoil, wallRest, wallStep,
+  bites, cageLunge, cagePace, cagePhageLife, coreRadius, coreSpot, creep, eyeLife, eyeOpen, eyeRadius, eyeSpot, faces, gumDepth, jawBonus, jawHidden, jawHigh, jawLow, jawStep, jawTip, minGap,
+  nerveTime, newCage, regrow, roofHigh, roofLow, shiftTime, spasmEvery, spurLength, spurTime, toothAt, ventY, vents, wallRecoil, wallRest, wallStep,
   type Cage, type Eye,
 } from './cage'
 import { blasts, climax, deckFalls, surgeAt, tremorAt } from './fall'
 import {
-  cageMid, cageX, climbPads, collapseDelay, collapseFrom, collapseRecede, collapseSpeed, drops, exitCamY, exitDeck, exitY, flows,
-  gulpers, hints, husks, infectedSpots, larvae, membraneLife, membranes, pace, phages, pits, ropeEnd, ropeX, routeEnd, spines, springs, swells,
+  cageMid, cageX, chasers, climbPads, collapseDelay, collapseFrom, collapseRecede, collapseSpeed, drops, exitCamY, exitDeck, exitY, flows,
+  gulpers, hints, husks, infectedSpots, larvae, membraneLife, membranes, pace, phages, pits, ropeEnd, ropeX, routeEnd, spines, sporeRadius, sporeSpeed, sporeTurn, springs, swells,
   terrain, valveTop, valveWidth, valves,
 } from './layout'
 import { Pulse, flowPush, launchSpeed, spineReach, swellLift, valveTime } from './pulse'
@@ -60,6 +60,8 @@ export class CoreRun extends Run {
   escapeAge = 0
   collapseY = collapseFrom
   membranes = membranes.map(y => ({ y, life: membraneLife, hit: 0 }))
+  spores: { x: number; y: number; vx: number; vy: number; age: number }[] = []
+  private released = 0
   rubble: { x: number; y: number; vy: number; wait: number; spin: number }[] = []
 
   protected readonly waterline = noWater
@@ -114,6 +116,8 @@ export class CoreRun extends Run {
     this.muster(cageX + 200, groundY)
   }
   protected canDrop(player: Player) {
+    // 贴地的弹肌下面就是地面，穿下去又会踩回来。
+    if (this.leg === 'route' && this.springs.some(s => s.y === player.floor)) return false
     return player.floor < this.camY + H - 40
   }
   private visible(x: number, margin = 0) {
@@ -140,7 +144,23 @@ export class CoreRun extends Run {
       for (const s of this.swells) this.shiftDeck(s.deck, s.rest - swellLift(this.pulse.since))
     const open = this.pulse.since < valveTime - 0.1
     for (const v of this.valves) v.y = open ? liftoff : valveTop
+    const floors = this.players.map(p => p.floor)
     super.step(dt)
+    if (this.leg === 'route') this.players.forEach((p, i) => this.mount(p, floors[i]))
+  }
+  // 贴地的弹肌走过去就踩上，走出去直接踩回地面，不用起跳，也不算落地。
+  private mount(player: Player, previousFloor: number) {
+    if (!player.active) return
+    const pad = this.padAt(player.x)
+    if (pad && player.floor === groundY) player.y = player.floor = pad.y
+    else if (!pad && !player.floor && player.vy >= 0 && this.springs.some(s => s.y === previousFloor) && !this.gap(player.x, groundY)) {
+      player.y = player.floor = groundY
+      player.vy = 0
+      player.grace = 0.09
+    }
+  }
+  private padAt(x: number) {
+    return this.springs.find(s => x >= s.x - 4 && x <= s.x + s.w + 4)
   }
   // 平台升降时带着站在上面的人，也接住正好被平台越过的人。
   private shiftDeck(p: Platform, y: number) {
@@ -282,6 +302,18 @@ export class CoreRun extends Run {
             this.blasts.push({ x: e.x, y: e.y - 12, size: 26, progress: 0 })
           }
       }
+    this.updatePhages(dt)
+    for (const h of this.husks) {
+      h.kick = Math.max(0, h.kick - dt * 8)
+      if (h.fired > 0 && (h.fired -= dt) <= 0) h.up = false
+      h.out = Math.max(0, Math.min(1, h.out + (h.up ? dt / 0.16 : -dt / 0.25)))
+    }
+    this.husks = this.husks.filter(h => h.life > 0 && h.x > this.cam - 40)
+    this.updateGulpers(dt)
+    // 闭合的瓣膜挡住敌弹。
+    this.bullets = this.bullets.filter(b => !b.enemy || !this.blocked(b))
+  }
+  private updatePhages(dt: number) {
     for (const a of this.phages) {
       a.hit -= dt
       if (a.life <= 0 || !this.visible(a.x, 30)) continue
@@ -294,15 +326,6 @@ export class CoreRun extends Run {
       a.vy *= drag
     }
     this.phages = this.phages.filter(a => a.life > 0 && a.x > this.cam - 40)
-    for (const h of this.husks) {
-      h.kick = Math.max(0, h.kick - dt * 8)
-      if (h.fired > 0 && (h.fired -= dt) <= 0) h.up = false
-      h.out = Math.max(0, Math.min(1, h.out + (h.up ? dt / 0.16 : -dt / 0.25)))
-    }
-    this.husks = this.husks.filter(h => h.life > 0 && h.x > this.cam - 40)
-    this.updateGulpers(dt)
-    // 闭合的瓣膜挡住敌弹。
-    this.bullets = this.bullets.filter(b => !b.enemy || !this.blocked(b))
   }
   // 有人走近立刻张开，不等心跳；吐出的白噬体照常跟心跳扑人。
   private updateGulpers(dt: number) {
@@ -335,15 +358,18 @@ export class CoreRun extends Run {
     m.rest = gulperSpec.gape
     sfx.squelch()
   }
+  private dart(a: Phage, t: Player, speed: number) {
+    const angle = Math.atan2(t.y - 18 - a.y, t.x - a.x)
+    a.vx = Math.cos(angle) * speed
+    a.vy = Math.sin(angle) * speed
+    a.face = Math.sign(a.vx) || a.face
+  }
   // 第二响时唤醒画面内的白噬体和壁中兵。
   private rouse() {
     for (const a of this.phages) {
       const t = this.target(a.x)
       if (a.birth > 0 || !this.visible(a.x, -10) || !t.active) continue
-      const angle = Math.atan2(t.y - 18 - a.y, t.x - a.x)
-      a.vx = Math.cos(angle) * phageSpec.lunge
-      a.vy = Math.sin(angle) * phageSpec.lunge
-      a.face = Math.sign(a.vx) || a.face
+      this.dart(a, t, this.leg === 'cage' ? cageLunge : phageSpec.lunge)
     }
     for (const h of this.husks) {
       if (!this.visible(h.x, -12)) continue
@@ -459,7 +485,14 @@ export class CoreRun extends Run {
       if (bites(cage.beats)) {
         sfx.bite()
         this.quake(0.24)
-      } else cage.goal.roof = Math.max(jawLow, cage.goal.roof - jawStep)
+        // 没打掉的白噬体被一并咬碎，不会越攒越多。
+        for (const a of this.phages) this.blasts.push({ x: a.x, y: a.y, size: 34, progress: 0 })
+        this.phages = []
+      } else {
+        cage.goal.roof = Math.max(jawLow, cage.goal.roof - jawStep)
+        // 咬合前一拍不扑人，让人能安心站进牙缝。
+        if (!bites(cage.beats + 1)) this.rouse()
+      }
     } else {
       const { goal } = cage
       goal.left += 10
@@ -530,6 +563,10 @@ export class CoreRun extends Run {
       item.vy = 0
     }
     for (const eye of cage.eyes) eye.hit -= dt
+    this.updatePhages(dt)
+    // 两壁合拢时往里推，不埋进墙里。
+    const { left, right } = faces(cage)
+    for (const a of this.phages) a.x = Math.max(left + 14, Math.min(right - 14, a.x))
     creep(cage, dt)
     if (phase === 2) {
       this.shiftDeck(this.floor, groundY - cage.rise)
@@ -560,6 +597,9 @@ export class CoreRun extends Run {
           if (stuck && groundY - p.y + (p.low ? 11 : 32) > tip) this.damage(p)
         }
       } else if (since - dt < 0.45) this.swallow()
+      vents.forEach(({ dx, at }, i) => {
+        if (since >= at && since - dt < at) this.spew(cageMid + dx, ventY(jawTip(cage, since, true)), i)
+      })
     }
     if (phase === 2 && cage.live) {
       if (since < nerveTime)
@@ -574,6 +614,15 @@ export class CoreRun extends Run {
       }
     }
   }
+  // 两只白噬体分别扑向两名玩家，单人时都扑向同一人。
+  private spew(x: number, y: number, i: number) {
+    const prey = this.players.filter(p => p.active)
+    if (!prey.length) return
+    const phage = { ...newPhage(x, y), life: cagePhageLife }
+    this.dart(phage, prey[i % prey.length], cageLunge)
+    this.phages.push(phage)
+    sfx.squelch()
+  }
   // 咬合结束，换一副牙。
   private swallow() {
     const { cage } = this
@@ -583,6 +632,7 @@ export class CoreRun extends Run {
   protected onPhaseChange() {
     this.shift = shiftTime
     this.pain = 0
+    this.phages = []
     this.bullets = this.bullets.filter(b => !b.enemy)
     const { left, right, roof, rise } = this.cage
     this.cage = newCage(this.phase, this.eyeLife, { left, right, roof: this.phase === 1 ? jawHidden : roof, rise })
@@ -675,6 +725,7 @@ export class CoreRun extends Run {
   // ───── 逃生 ─────
   private breakOut(x: number, y: number) {
     this.leg = 'escape'
+    this.phages = []
     this.bullets = []
     this.shift = 0
     for (const at of [-70, 0, 70]) this.burst(x + at, y + Math.abs(at) * 0.3, 40)
@@ -729,12 +780,14 @@ export class CoreRun extends Run {
       }
     }
     this.updateRubble(active, dt)
+    this.updateSpores(active, dt)
     // 井口的吊索。
     const grab = active.find(p => Math.abs(p.x - ropeX) < 17 && p.y - 36 < ropeEnd && p.y < exitY + 4)
     if (!grab) return
     this.boss = 0
     this.bullets = []
     this.rubble = []
+    this.spores = []
     this.notice = 0
     // 骨台改由崩塌的画面接手。
     this.platforms = this.platforms.filter(p => p.y !== exitY)
@@ -761,6 +814,32 @@ export class CoreRun extends Run {
     // 举过头顶的手正好落在套圈底部，两人抓的是两侧，略高一些。
     const hangers = this.players.filter(p => p.active)
     for (const p of hangers) p.y = ropeEnd + (hangers.length < 2 ? 49 : 42) - this.lift
+  }
+  // 随镜头上升逐枚放出，追着最近的人飞，转弯不快，可以甩开。落到画面下方的不再追。
+  private updateSpores(active: Player[], dt: number) {
+    while (this.released < chasers.length && this.camY <= exitCamY * chasers[this.released].at) {
+      const { side } = chasers[this.released++]
+      this.spores.push({ x: side < 0 ? cageX - 10 : cageX + W + 10, y: this.camY + 70, vx: -side * sporeSpeed, vy: 0, age: 0 })
+      sfx.spit()
+    }
+    this.spores = this.spores.filter(s => {
+      s.age += dt
+      const reach = (p: Player) => Math.hypot(p.x - s.x, p.y - 18 - s.y)
+      if (active.length) {
+        const t = active.reduce((a, b) => (reach(b) < reach(a) ? b : a))
+        const angle = Math.atan2(t.y - 18 - s.y, t.x - s.x)
+        const turn = 1 - Math.exp(-sporeTurn * dt)
+        s.vx += (Math.cos(angle) * sporeSpeed - s.vx) * turn
+        s.vy += (Math.sin(angle) * sporeSpeed - s.vy) * turn
+      }
+      s.x += s.vx * dt
+      s.y += s.vy * dt
+      const struck = active.find(p => p.active && Math.abs(p.x - s.x) < sporeRadius + 4 && s.y > p.y - (p.low ? 12 : 32) - 4 && s.y < p.y + 3)
+      if (struck) this.damage(struck)
+      if (!struck && s.y < Math.min(this.camY + H + 30, this.collapseY)) return true
+      this.debris(s.x, s.y, 'dust')
+      return false
+    })
   }
   private updateRubble(active: Player[], dt: number) {
     this.rubbleWait -= dt
@@ -806,7 +885,7 @@ export class CoreRun extends Run {
 
   // ───── 接触与命中 ─────
   protected touchesHazard(player: Player) {
-    if (this.leg !== 'route') return false
+    if (this.leg === 'escape') return false
     const head = player.y - (player.low ? 11 : 30)
     return (
       this.larvae.some(l => Math.abs(l.x - player.x) < 11 && player.y > l.y - 12 && head < l.y) ||
@@ -814,8 +893,8 @@ export class CoreRun extends Run {
     )
   }
   protected hits(b: Bullet, _dt: number) {
-    if (this.leg === 'cage') return this.hitCage(b)
-    if (this.leg === 'escape') return this.hitMembrane(b) || this.hitRubble(b)
+    if (this.leg === 'cage') return this.hitPhage(b) || this.hitCage(b)
+    if (this.leg === 'escape') return this.hitSpore(b) || this.hitMembrane(b) || this.hitRubble(b)
     if (this.hitLarva(b) || this.hitPhage(b) || this.hitHusk(b) || this.hitGulper(b) || this.hitGuard(b)) return true
     if (!this.blocked(b)) return false
     sfx.impact(false)
@@ -864,6 +943,14 @@ export class CoreRun extends Run {
     for (const x of [90, 180, 270, 360]) this.debris(cageX + x, m.y, 'dust')
     sfx.squelch()
     return true
+  }
+  private hitSpore(b: Bullet) {
+    const i = this.spores.findIndex(s => Math.hypot(s.x - b.x, s.y - b.y) < sporeRadius + 4)
+    if (i < 0) return false
+    this.debris(b.x, b.y, 'dust')
+    this.spores.splice(i, 1)
+    sfx.impact(false)
+    return b.gun !== Gun.laser
   }
   private hitRubble(b: Bullet) {
     const i = this.rubble.findIndex(r => Math.hypot(r.x - b.x, r.y - b.y) < 14)
