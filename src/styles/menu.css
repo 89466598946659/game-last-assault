@@ -285,19 +285,27 @@ h1 {
   color: var(--ink);
 }
 #levels i {
+  /* 宽度固定为选中后的宽度，不随卡片变化，否则比例不同的配图放大幅度不一。 */
   position: absolute;
-  inset: 0 -1.6cqw;
+  inset: 0 auto 0 50%;
+  width: 28cqw;
+  margin-left: -14cqw;
   background: 50% 38% / cover;
   transform: skewX(7deg);
-  filter: saturate(0.6) brightness(0.8);
-  transition: filter 0.25s;
+  filter: saturate(0.5) brightness(0.6);
+  transition:
+    filter 0.25s,
+    scale 0.32s var(--ease-out);
+}
+#levels [aria-pressed='true'] i {
+  scale: 1.5;
 }
 #levels button:hover i {
-  filter: saturate(0.9) brightness(1.1);
+  filter: saturate(0.8) brightness(0.9);
 }
 #levels [aria-pressed='true'] i,
 #levels [aria-pressed='true']:hover i {
-  filter: none;
+  filter: brightness(1.12);
 }
 #levels button::before,
 #levels button::after {

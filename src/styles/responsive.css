@@ -127,6 +127,11 @@
   #levels :is(i, span, b) {
     transform: none;
   }
+  #levels i {
+    inset: 0;
+    width: auto;
+    margin: 0;
+  }
   #levels :is(span, b),
   #levels button:first-child :is(span, b) {
     left: 2.6cqw;
