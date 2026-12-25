@@ -25,6 +25,9 @@ export type Chapter = {
   lines: Line[]
 }
 
+// 逐字打出台词时，标点后稍作停顿，读起来更像对话。
+export const pauses: Record<string, number> = { '，': 0.12, '、': 0.1, '。': 0.26, '！': 0.26, '？': 0.26, '…': 0.14, '—': 0.1, '：': 0.14 }
+
 export const characters: Record<Speaker, { name: string; role: string; code?: string; bio: string }> = {
   narrator: { name: '战报', role: 'FIELD REPORT', bio: '' },
   general: {

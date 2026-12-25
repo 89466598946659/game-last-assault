@@ -48,6 +48,7 @@ const levels: Record<string, number> = {
   blaze: 0.08,
   beam: 0.09,
   whoosh: 0.07,
+  type: 0.02,
 }
 
 // 标题页尝试自动播放，浏览器拦截时在用户手势中恢复同一个上下文。

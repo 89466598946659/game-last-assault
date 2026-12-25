@@ -104,8 +104,7 @@ export const impact = (metal: boolean) =>
 export const coreHit = () => cue('hit-core', () => tone(1580, 2100, 0.08, 0.026, 'sine'))
 // TODO: 补录界面按钮音 click.mp3。
 export const pageCue = () => cue('click', () => tone(660, 990, 0.12))
-// 剧情页：打字时的轻微电台噪点，换句时的短提示音。
-export const typeCue = () => cue('type', () => tone(1500 + Math.random() * 500, 1100, 0.022, 0.01), Slot.type)
+// 剧情页换句时的短提示音。
 export const lineCue = () => cue('line', () => notes([880, 1320], 0.03), Slot.ui)
 export const startCue = () => cue('start', () => notes([523, 784, 1047, 1568], 0.064), Slot.ui)
 
@@ -114,6 +113,13 @@ export const selectCue = (duo: boolean) =>
   cue('select', () => notes(duo ? [988, 1480] : [1175, 1568], 0.038), Slot.ui)
 // 落地。落水按用户要求不出声。
 export const land = () => cue('land', () => tone(320, 90, 0.09, 0.09, 'noise'))
+// 台词逐字打出时的打字机敲键声，每出一个字调用一次，出字太快时隔几个字敲一下。
+let lastKey = -1
+export const typeCue = () => {
+  if (!ctx || (ctx.currentTime >= lastKey && ctx.currentTime - lastKey < 0.08)) return
+  lastKey = ctx.currentTime
+  cue('type', () => tone(1500 + Math.random() * 500, 1100, 0.022, 0.01), Slot.type)
+}
 // 几处同时爆炸只响一声，不叠在一起变得刺耳。
 let lastExplosion = -1
 export const explosion = () => {

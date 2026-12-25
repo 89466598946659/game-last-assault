@@ -12,12 +12,14 @@ import {
   titleMusic,
   toggleMusic,
   toggleSound,
+  typeCue,
   unlock,
 } from './audio'
 import { maxLives, scale } from './game/constants'
 import { revealAt, sceneLength, sunkAt } from './game/geometry'
 import { bossPoints } from './game/units'
 import { Key, bind, reset, type Command } from './input'
+import { typedLength } from './render/aftermath'
 import { drawFrame, drawTitle } from './render/draw'
 import { isReady, prepareStage, preload } from './preload'
 import { loadSave, storeSave, type Entry } from './save'
@@ -398,6 +400,10 @@ export class Assault extends Phaser.Scene {
   private get revealing() {
     return this.run.finale >= revealAt
   }
+  // 战后演出的台词已打出几个字。
+  private get typed() {
+    return typedLength(stageAt(this.run.stage).debrief.line, this.run.finale - revealAt)
+  }
   private skipScene() {
     if (this.mode === Mode.play && this.revealing) this.run.finale = revealAt + sceneLength
   }
@@ -409,6 +415,7 @@ export class Assault extends Phaser.Scene {
     this.elapsed += Math.min(maxCatchUp, delta / 1000)
     while (this.elapsed >= timestep) {
       const { sunk } = this
+      const typed = this.typed
       g.step(timestep)
       this.elapsed -= timestep
       if (!g.boss) {
@@ -426,6 +433,7 @@ export class Assault extends Phaser.Scene {
         for (const p of g.players) p.score += bossPoints / g.players.length
         return this.conclude()
       }
+      if (this.typed > typed) typeCue()
       if (g.defeated) {
         // 命数耗尽后关掉页面，下次继续等同于重玩本关。
         this.keep(this.retry())

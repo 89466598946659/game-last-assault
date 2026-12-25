@@ -2,7 +2,7 @@ import { H, W } from '../game/constants'
 import { revealAt, sceneLength } from '../game/geometry'
 import type { Run } from '../game/run'
 import type { Debrief } from '../stages/types'
-import { stageNumber } from '../story'
+import { pauses, stageNumber } from '../story'
 import { aftermath, box, load, type Pen } from './art'
 
 // 首领击破后的现场演出：背景图缓慢平移，各关叠加自己的烟雾、余烬等细节。
@@ -13,6 +13,16 @@ let sheet: ImageBitmap
 export async function prepareAftermath() {
   await load(aftermath)
   sheet = await createImageBitmap(aftermath)
+}
+
+// 画面淡入后台词逐字打出，返回演出进行到 t 秒时已打出的字数。最长的一句约 3 秒打完，留足时间读完。
+const typeStart = 0.4
+const pace = 0.09
+export function typedLength(line: string, t: number) {
+  let at = typeStart,
+    count = 0
+  while (count < line.length && at <= t) at += pace + (pauses[line[count++]] ?? 0)
+  return count
 }
 
 export function drawAftermath(c: Pen, g: Run, { place, speaker, line, sheetY, paint }: Debrief) {
@@ -38,7 +48,7 @@ export function drawAftermath(c: Pen, g: Run, { place, speaker, line, sheetY, pa
   c.fillText(speaker, 24, 221)
   c.font = 'bold 12px sans-serif'
   c.fillStyle = '#fff4e0'
-  c.fillText(line, 16, 244, 398)
+  c.fillText(line.slice(0, typedLength(line, t)), 16, 244, 398)
   box(c, 16, 257, 448, 1, '#31404a')
   box(c, 16, 257, 448 * Math.min(1, t / sceneLength), 1, '#e7aa46')
   c.restore()

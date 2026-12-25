@@ -1,15 +1,13 @@
 import { lineCue, typeCue } from '../audio'
 import type { Run } from '../game/run'
 import type { Ending } from '../stages/types'
-import { characters, script, stageName, type Chapter, type Line } from '../story'
+import { characters, pauses, script, stageName, type Chapter, type Line } from '../story'
 import { el, replay } from './dom'
 import { avatar } from './portraits'
 
 // 关前剧情页：台词逐字打出，空格或点击对话框先补全当前句，再进入下一句。
 // 只操作 DOM，不触发画布重绘；离开页面时停止计时。
 const pace = 0.034
-// 标点后稍作停顿，读起来更像对话。
-const pauses: Record<string, number> = { '，': 0.12, '、': 0.1, '。': 0.26, '！': 0.26, '？': 0.26, '…': 0.14, '—': 0.1, '：': 0.14 }
 const history = 3
 
 let lines: Line[] = []
@@ -58,7 +56,7 @@ function step(now: number) {
   while (wait <= 0 && shown < line.text.length) {
     const char = line.text[shown++]
     wait += pace + (pauses[char] ?? 0)
-    if (shown % 2 && char.trim()) typeCue()
+    if (char.trim()) typeCue()
   }
   text().textContent = line.text.slice(0, shown)
   if (shown < line.text.length) frame = requestAnimationFrame(step)
