@@ -3,7 +3,7 @@ import { armPose, coreHeight, coreRadius, coreX, fortPortHeights, fortSink } fro
 import { SOLID, type Platform } from '../../game/layout'
 import { flamerSpec, hitFlash, muzzleWarning } from '../../game/units'
 import { brighten, box, cliffs, cut, fallShadow, oval, pave, picture, poseSheet, seamless, texture, type Pen } from '../../render/art'
-import { drawCannon } from '../../render/machines'
+import { coreFlash, drawCannon } from '../../render/machines'
 import { flames, heatGlow } from '../../render/grains'
 import { drawPlatform } from '../../render/props'
 import { breach, drawSites, plume, shadeSites, type Site } from '../../render/sites'
@@ -599,7 +599,7 @@ export function grinder(
     }
     if (g.phase) breach(c, 87, 139, g.time ?? 0, 9)
     if (g.phase === 2) breach(c, 32, 84, g.time ?? 0, 7)
-    if (g.flash > 0) glow(c, cx, cy, 24, '#fffaba')
+    if (g.flash > 0) coreFlash(c, cx, cy, 24)
   }
   c.restore()
   c.restore()

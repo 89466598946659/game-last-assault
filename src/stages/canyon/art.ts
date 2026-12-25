@@ -2,12 +2,13 @@ import { H, W, clamp01, groundY, waterSurface } from '../../game/constants'
 import { fortSink, owlGuns, owlSides } from '../../game/geometry'
 import { SOLID, type Platform } from '../../game/layout'
 import { muzzleWarning, type BossGun } from '../../game/units'
-import { brighten, box, cut, picture, poseSheet, texture, type Pen } from '../../render/art'
+import { brighten, box, cut, glare, picture, poseSheet, texture, type Pen } from '../../render/art'
 import { ember, drawWater } from '../../render/effects'
 import { flames, heatGlow } from '../../render/grains'
 import { drawIncoming } from '../../render/hud'
+import { coreFlash } from '../../render/machines'
 import { drawPlatform } from '../../render/props'
-import { breach, drawGunDamage, drawSites, mist, plume, shearGun, wreckIndex, type Site } from '../../render/sites'
+import { breach, drawGlare, drawGunDamage, drawSites, mist, plume, shearGun, wreckIndex, type Site } from '../../render/sites'
 import { crumbleTime, heightAt, last, ledgeWidth, movers, regrowTime, rise, summit, viewAt } from './layout'
 import { ringBurn, ringCharge, ringRadius, ringSize, type CanyonRun, type Eagle } from './run'
 
@@ -45,6 +46,11 @@ const sites: readonly Site[] = [
 
 // 夜枭贴图，按双炮的击毁情况各备一张。原点在机身中心，即贴图的 (88, 45)。
 let owls: HTMLCanvasElement[]
+// 机翼下转管炮吊舱的轮廓，横坐标相对吊舱中线，纵坐标按机体贴图。
+const podOutline = [
+  [-3, 38.3], [3, 38.3], [5.2, 40.3], [6.8, 43.5], [6.5, 46.5], [4, 49.5], [2.5, 53.4], [-2.5, 53.4], [-4, 49.5], [-6.5, 46.5], [-6.9, 43.5], [-5, 40.3],
+] as const
+let struckPods: HTMLCanvasElement[]
 // 不规则的火环，缺口和长短火舌由素材带来。素材中火环的平均半径约为图宽的三分之一。
 let ringTile: HTMLCanvasElement
 const ringSpan = ringSize / 0.335
@@ -69,6 +75,7 @@ export async function prepareCanyon() {
       })
     }),
   )
+  struckPods = owlSides.map(side => glare(owls[0], podOutline.map(([x, y]) => [88 + side * owlGuns.x + x, y] as const)))
 }
 
 export function canyonBackground(c: Pen, g: CanyonRun) {
@@ -243,6 +250,7 @@ export function drawOwl(c: Pen, x: number, y: number, time: number, wait: number
     c.fillRect(at - 6, y - 5, 12, flame + 15)
   }
   c.drawImage(owls[wreckIndex(guns)], x - 88, y - 45, 176, 58)
+  guns.forEach((gun, i) => drawGlare(c, gun, () => c.drawImage(struckPods[i], x - 88, y - 45, 176, 58)))
   // 两侧进气口上的扇叶反向转动，按俯视角压缩成椭圆。
   for (const side of [-1, 1]) {
     c.save()
@@ -255,12 +263,7 @@ export function drawOwl(c: Pen, x: number, y: number, time: number, wait: number
     }
     c.restore()
   }
-  if (flash > 0) {
-    c.fillStyle = '#fff7cc'
-    c.beginPath()
-    c.arc(x, y, 6, 0, Math.PI * 2)
-    c.fill()
-  }
+  if (flash > 0) coreFlash(c, x, y, 13)
   for (const [i, gun] of guns.entries()) {
     const at = x + owlSides[i] * owlGuns.x
     drawGunDamage(c, gun, time, [at, y + owlGuns.y - 2], [at, y - 1])

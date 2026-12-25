@@ -1,12 +1,13 @@
 import { H, W, clamp01, groundY, scale } from '../../game/constants'
 import { fortSink } from '../../game/geometry'
 import { BRIDGE, SOLID, type Platform } from '../../game/layout'
-import { beastSpec } from '../../game/units'
-import { box, cliffs, cut, deepen, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import { beastSpec, type BossGun } from '../../game/units'
+import { box, cliffs, cut, deepen, glare, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
 import { drawWater } from '../../render/effects'
 import { grain, heatGlow, iceChips, snowflakes } from '../../render/grains'
+import { coreFlash } from '../../render/machines'
 import { drawPlatform } from '../../render/props'
-import { drawGunDamage, plume } from '../../render/sites'
+import { drawGlare, drawGunDamage, hitGlow, plume } from '../../render/sites'
 import { blizzard, cave, ice, icicleShake, lakes, tundraLayout } from './layout'
 import {
   armor,
@@ -164,6 +165,7 @@ export async function prepareTundra() {
       cut(c, armour, x, y, w, h, 0, 0, w * size, h * size)
     })
   }
+  for (const name of ['barrel', 'gun'] as const) struckGuns[name] = glare(tankTiles[name])
   // 积雪冻土，原图底部已接近全黑。
   snowfield = seamless(248, 100, 28, c => {
     c.imageSmoothingQuality = 'high'
@@ -373,6 +375,15 @@ function part(c: Pen, name: TankPart, x: number, y: number) {
   const [, , w, h, size] = tankParts[name]
   c.drawImage(tankTiles[name], x, y, w * size, h * size)
 }
+// 主炮和机枪受击时按自身轮廓提亮，随后淡出，并沿炮管后顿。
+const struckGuns = {} as Record<'barrel' | 'gun', HTMLCanvasElement>
+const jolt = 1.6
+function drawGun(c: Pen, name: 'barrel' | 'gun', gun: BossGun, x: number, y: number) {
+  const [, , w, h, size] = tankParts[name]
+  const at = x + hitGlow(gun) * jolt
+  part(c, name, at, y)
+  drawGlare(c, gun, () => c.drawImage(struckGuns[name], at, y, w * size, h * size))
+}
 type TankState = Pick<TundraRun, 'guns' | 'flash' | 'time'> & { cannonFlash?: number; finale?: number }
 export function drawMammoth(c: Pen, m: Mammoth, g: TankState) {
   c.save()
@@ -389,13 +400,13 @@ export function drawMammoth(c: Pen, m: Mammoth, g: TankState) {
     c.restore()
   }
   if (!g.finale) drawCore(c, shutter(m), g)
-  if (g.guns[1].life > 0) part(c, 'gun', machineGun.x - 1, machineGun.y - 11)
+  if (g.guns[1].life > 0) drawGun(c, 'gun', g.guns[1], machineGun.x - 1, machineGun.y - 11)
   if (g.guns[0].life > 0) {
     c.save()
     c.translate(mainPivot.x, mainPivot.y + idle)
     // 原图炮口朝左，角度以向左为零。
     c.rotate(barrelAngle(m) - Math.PI)
-    part(c, 'barrel', (g.cannonFlash ? 7 : 0) - barrelReach, -16.2)
+    drawGun(c, 'barrel', g.guns[0], (g.cannonFlash ? 7 : 0) - barrelReach, -16.2)
     c.restore()
   }
   c.restore()
@@ -411,9 +422,10 @@ let lid: HTMLCanvasElement
 function drawCore(c: Pen, open: number, g: Pick<TankState, 'flash' | 'time'>) {
   const { x, y } = socketAt
   // 插座里的机件由原图画出，这里只加炽热的内芯和光晕。
-  heatGlow(c, x, y, socket * 1.3, g.time * 1.6, g.flash > 0, open)
+  heatGlow(c, x, y, socket * 1.3, g.time * 1.6, false, open)
   heatGlow(c, x, y, socket * 0.62, g.time * 1.6, true, open * 0.62)
-  heatGlow(c, x, y, coreRadius * 1.35, g.time, g.flash > 0, open)
+  heatGlow(c, x, y, coreRadius * 1.35, g.time, false, open)
+  if (g.flash > 0) coreFlash(c, x, y, 15)
   if (open === 1) return
   // 两瓣装甲上下滑开，裁在插座内圈，外圈铆接环始终露在外面。
   const gap = open * socketHeight

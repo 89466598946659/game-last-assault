@@ -1,8 +1,8 @@
 import { bunkerDepth, bunkerReach, coreX, coreHeight, coreRadius, fortGuns, fortPortHeights, fortPorts, fortSink, turretPivot, turretReach } from '../game/geometry'
 import { bunkerSpec, muzzleWarning, turretSpec, type BossGun, type Bunker } from '../game/units'
-import { brighten, cut, dusk, picture, texture, tint, type Pen } from './art'
+import { brighten, cut, dusk, glare, picture, texture, tint, type Pen } from './art'
 import { drawFlash } from './effects'
-import { breach, drawGunDamage, shearGun, wreckIndex } from './sites'
+import { breach, drawGlare, drawGunDamage, hitGlow, shearGun, wreckIndex } from './sites'
 import { teamColors } from './theme'
 
 // 机械单位只接收世界坐标与动画状态，不依赖关卡地图。
@@ -34,23 +34,39 @@ async function loadTurret() {
   await image.decode()
   // 只取炮台上半部的装甲炮座，装在首领机体上。
   const mount = (c: Pen) => cut(c, image, 210, 0, 810, 600, 0, 0, 28, 21)
+  const barrel = texture(25, 6, c => {
+    c.imageSmoothingQuality = 'high'
+    cut(c, image, 16, 1040, 1224, 208, 0, 0, 25, 6)
+    brighten(c, 1.3)
+  })
+  const mounts = variants(28, 21, mount)
   return {
     body: variants(36, 32, c => {
       cut(c, image, 68, 0, 1118, 928, 0, 0, 36, 32)
       brighten(c, 1.3)
     }),
-    barrel: texture(25, 6, c => {
-      c.imageSmoothingQuality = 'high'
-      cut(c, image, 16, 1040, 1224, 208, 0, 0, 25, 6)
-      brighten(c, 1.3)
-    }),
-    mount: variants(28, 21, mount),
+    barrel,
+    mount: mounts,
+    struck: { barrel: glare(barrel), mount: glare(mounts.normal) },
     burnt: texture(28, 21, c => {
       mount(c)
       tint(c, 28, 21, dusk(0.4))
     }),
   }
 }
+// 堡垒上下两门炮的轮廓，按机体贴图的坐标描出。
+const fortGunOutlines = [
+  [
+    [0.3, 90], [1.5, 88.6], [4, 88.4], [4.5, 89], [11, 88.6], [14, 87.8], [15.5, 86.6], [16.5, 84.5], [20.5, 82.6], [22, 84.5], [25.5, 82],
+    [32, 82], [33.2, 83.5], [33.5, 94.5], [29.5, 98], [25, 99.5], [21.5, 100], [18, 101.5], [15.5, 100], [14.5, 98.5], [11.5, 98], [10.5, 97],
+    [4.5, 97], [1.5, 97.5], [0.3, 95.5],
+  ],
+  [
+    [0.3, 159], [1.5, 157.5], [4, 157.2], [4.5, 157.8], [11, 157], [14, 156.6], [15.5, 155.5], [16, 153.5], [19.5, 150.5], [21, 153.5], [25, 150],
+    [32, 150], [33.5, 151.5], [33.5, 165.5], [29, 169.5], [24, 169.5], [21.5, 168], [17, 168.3], [15, 167.5], [11, 166], [4.5, 166], [1.5, 166.4],
+    [0.3, 164.5],
+  ],
+] as const
 // 炮管断口到堡垒左边缘的距离。
 const fortStump = 14
 async function loadFort() {
@@ -108,7 +124,7 @@ async function loadFort() {
           })
         }),
   )
-  return { bodies, ruins }
+  return { bodies, ruins, struck: fortGunOutlines.map(outline => glare(intact, outline)) }
 }
 
 let drone: Awaited<ReturnType<typeof loadDrone>>
@@ -130,6 +146,10 @@ function light(color: string) {
   })
 }
 const red = light(teamColors.enemy.shot)
+// 首领核心受击时的闪动，各关共用。按用户要求是红光，不要用发白的贴图或白光。
+export function coreFlash(c: Pen, x: number, y: number, r: number) {
+  c.drawImage(red, x - r, y - r, r * 2, r * 2)
+}
 const rotor = texture(20, 2, c => {
   c.fillStyle = '#17202ad9'
   c.beginPath()
@@ -272,8 +292,9 @@ export function drawCannon(
     c.save()
     c.translate(x, y)
     c.rotate(s.angle)
-    c.translate(-s.recoil * 4, 0)
+    c.translate(-s.recoil * 4 - hitGlow(s.gun) * 1.6, 0)
     c.drawImage(turret.barrel, s.reach - 36, -4.75, 36, 9.5)
+    drawGlare(c, s.gun, () => c.drawImage(turret.struck.barrel, s.reach - 36, -4.75, 36, 9.5))
     if (s.armed) c.drawImage(red, s.reach - 9, -9, 18, 18)
     if (s.recoil > 0.6) {
       c.translate(s.reach, 0)
@@ -281,7 +302,8 @@ export function drawCannon(
     }
     c.restore()
   }
-  c.drawImage(!alive ? turret.burnt : s.gun.hit > 0 ? turret.mount.hit : turret.mount.normal, x - 10, y - 11, 28, 21)
+  c.drawImage(alive ? turret.mount.normal : turret.burnt, x - 10, y - 11, 28, 21)
+  drawGlare(c, s.gun, () => c.drawImage(turret.struck.mount, x - 10, y - 11, 28, 21))
   drawGunDamage(c, s.gun, s.time, [x, y], [x, y])
 }
 
@@ -306,7 +328,8 @@ export function drawFort(c: Pen, x: number, y: number, state: { cannonFlash: num
     return
   }
   c.drawImage(body, x, y - 180, 120, 180)
-  if (state.flash > 0) c.drawImage(red, x + coreX - 16, y - coreHeight - 16, 32, 32)
+  guns.forEach((gun, i) => drawGlare(c, gun, () => c.drawImage(fort.struck[i], x, y - 180, 120, 180)))
+  if (state.flash > 0) coreFlash(c, x + coreX, y - coreHeight, 16)
   const phase = state.phase ?? 0
   if (phase) breach(c,x+83,y-104,state.time ?? 0,10)
   if (phase===2) breach(c,x+30,y-128,state.time ?? 0,8)

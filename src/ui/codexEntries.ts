@@ -546,7 +546,7 @@ export const sections: Section[] = [
               act, time: 0, phase: 0, phaseAge: 0, gape: 2.5, shift: 0, flash: 0, finale: 0,
               sacs: sacSpots.map(p => ({ ...p, life: sacLife, hit: 0, grow: 1, wait: 2 })),
             })
-            for (const i of [1, 0]) drawTentacle(c, i, act, 0, false)
+            for (const i of [1, 0]) drawTentacle(c, i, act, 0, 0)
             fadeRight(c, 66 + nestWidth, 64)
           }, 4),
         stats: [...vitality(bossHp.brood), ['通关奖励', String(bossPoints)], ['触手', `2 条 · 各 ${bossGunLife.brood.solo} / ${bossGunLife.brood.duo} 点`], ['卵囊', `3 枚 · 各 ${sacLife} 点`], ['弱点', '红色心脏']],

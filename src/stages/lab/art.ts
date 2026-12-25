@@ -3,10 +3,11 @@ import { fortSink } from '../../game/geometry'
 import { SOLID, type Platform } from '../../game/layout'
 import { larvaSpec } from '../../game/units'
 import { soldier } from '../../render/actors'
-import { box, cliffs, cut, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import { box, cliffs, cut, glare, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
 import { heatGlow } from '../../render/grains'
 import { drawIncoming } from '../../render/hud'
-import { plume } from '../../render/sites'
+import { coreFlash } from '../../render/machines'
+import { hitGlow, plume } from '../../render/sites'
 import {
   floorY, gapeTime, heartHome, inhaling, joints, lashTime, maw, mawOpen, nestWidth, nestX, shiftTime,
   sweepTime, tentacle, type Act,
@@ -50,6 +51,9 @@ let hallway: HTMLCanvasElement
 let girder: HTMLCanvasElement
 let plating: HTMLCanvasElement
 let limb: HTMLCanvasElement
+// 触手受击时叠加的亮图：肢节和前端各一张，提亮方式相同，整条一起亮。
+let struckLimb: HTMLCanvasElement
+let struckTip: HTMLCanvasElement
 let mawNeck: HTMLCanvasElement
 let glow: HTMLCanvasElement
 let caustics: HTMLCanvasElement
@@ -123,6 +127,8 @@ export async function prepareLab() {
     c.imageSmoothingQuality = 'high'
     cut(c, flesh, 690, 837, 350, 127, 0, 0, limbWidth, limbHeight)
   })
+  struckLimb = glare(limb)
+  struckTip = glare(tiles.tip.image)
   // 原图的颈根是一刀切平的，向右渐隐成长短不一的肉束。
   const { image: mawImage, w: mawW, h: mawH } = tiles.maw
   mawNeck = texture(mawW, mawH, c => {
@@ -393,7 +399,7 @@ export function labUnits(c: Pen, g: LabRun) {
   for (const l of g.larvae) drawLarva(c, l)
   if (g.leg !== 'nest') return
   if (!g.finale) {
-    for (const i of [1, 0]) if (g.guns[i].life > 0) drawTentacle(c, i, g.act, g.time, g.guns[i].hit > 0)
+    for (const i of [1, 0]) if (g.guns[i].life > 0) drawTentacle(c, i, g.act, g.time, hitGlow(g.guns[i]))
     if (g.phase === 2) drawHangingHeart(c, g)
   }
   for (const s of g.spores) centered(c, 'spore', s.x, s.y, s.age * 1.4)
@@ -436,9 +442,10 @@ export function drawNest(c: Pen, g: NestState) {
     // 未外露时心脏沉在胸腔深处，偏暗。
     c.save()
     c.globalAlpha = 0.45 + 0.55 * bare
-    centered(c, 'heart', heartHome.x, heartHome.y, 0, (0.8 + 0.2 * bare) * pulse(g.time), g.flash > 0)
+    centered(c, 'heart', heartHome.x, heartHome.y, 0, (0.8 + 0.2 * bare) * pulse(g.time))
     c.restore()
-    heatGlow(c, heartHome.x, heartHome.y, 30, g.time, g.flash > 0, 0.25 + 0.75 * bare)
+    heatGlow(c, heartHome.x, heartHome.y, 30, g.time, false, 0.25 + 0.75 * bare)
+    if (g.flash > 0) coreFlash(c, heartHome.x, heartHome.y, 26)
   }
   if (g.phase === 0 || (g.phase === 1 && g.shift > 0)) drawRibs(c, g, open)
   if (g.phase === 0)
@@ -510,7 +517,7 @@ function drawSuction(c: Pen, time: number) {
 type Spot = { x: number; y: number }
 // 沿中线首尾相接地贴肢节，宽度由粗到细。
 // buried 为根部渐隐的节数，用来藏住埋进躯干那一端的切口。
-function chain(c: Pen, line: readonly Spot[], thick: number, thin: number, light = false, buried = 0) {
+function chain(c: Pen, line: readonly Spot[], thick: number, thin: number, glow = 0, buried = 0) {
   for (let i = 0; i < line.length - 1; i++) {
     const a = line[i]
     const b = line[i + 1]
@@ -521,9 +528,16 @@ function chain(c: Pen, line: readonly Spot[], thick: number, thin: number, light
     c.save()
     c.translate((a.x + b.x) / 2, (a.y + b.y) / 2)
     c.rotate(Math.atan2(a.y - b.y, a.x - b.x))
-    if (light) c.filter = 'brightness(1.9)'
-    if (i < buried) c.globalAlpha = ((i + 1) / (buried + 1)) ** 1.5
-    c.drawImage(limb, from, 0, limb.width * 0.28, limb.height, -length / 2 - 2.5, -width / 2, length + 5, width * 1.12)
+    const fade = i < buried ? ((i + 1) / (buried + 1)) ** 1.5 : 1
+    const paint = (image: HTMLCanvasElement) =>
+      c.drawImage(image, from, 0, limb.width * 0.28, limb.height, -length / 2 - 2.5, -width / 2, length + 5, width * 1.12)
+    c.globalAlpha = fade
+    paint(limb)
+    if (glow) {
+      // 从根部往外逐节变亮，亮暗之间没有直边，渐隐的几节也不会叠实。
+      c.globalAlpha = fade * glow * smooth(clamp01((i + 1) / (buried + 5)))
+      paint(struckLimb)
+    }
     c.restore()
   }
 }
@@ -533,19 +547,23 @@ const arc = (a: Spot, b: Spot, d: Spot, count: number): Spot[] =>
     const u = 1 - t
     return { x: u * u * a.x + 2 * u * t * b.x + t * t * d.x, y: u * u * a.y + 2 * u * t * b.y + t * t * d.y }
   })
-export function drawTentacle(c: Pen, index: number, act: Act, time: number, hit: boolean) {
+export function drawTentacle(c: Pen, index: number, act: Act, time: number, glow: number) {
   const line = tentacle(index, act, time)
-  chain(c, line, 21, 10, hit, index ? 5 : 3)
+  chain(c, line, 21, 10, glow, index ? 5 : 3)
   const end = line[joints - 1]
   const before = line[joints - 3]
   // 出招前尖端抖动。
   const tense = (act.move === 'lash' && !index && act.age < lashTime.lock) || (act.move === 'sweep' && index && act.age < sweepTime.wind)
   const angle = Math.atan2(before.y - end.y, before.x - end.x) + (tense ? Math.sin(time * 46) * 0.12 : 0)
-  const { image, hit: white, w, h } = tiles.tip
+  const { image, w, h } = tiles.tip
   c.save()
   c.translate(end.x, end.y)
   c.rotate(angle)
-  c.drawImage(hit ? white : image, -w * 0.55, -h * 0.5, w, h)
+  c.drawImage(image, -w * 0.55, -h * 0.5, w, h)
+  if (glow) {
+    c.globalAlpha *= glow
+    c.drawImage(struckTip, -w * 0.55, -h * 0.5, w, h)
+  }
   c.restore()
 }
 function drawHangingHeart(c: Pen, g: LabRun) {
@@ -560,8 +578,9 @@ function drawHangingHeart(c: Pen, g: LabRun) {
   dark.addColorStop(1, '#0c020700')
   c.fillStyle = dark
   c.fillRect(root.x - 26, root.y - 26, 52, 52)
-  centered(c, 'heart', x, y, Math.sin(g.time * 2) * 0.12, pulse(g.time * 1.4), g.flash > 0)
-  heatGlow(c, x, y, 32, g.time * 1.4, g.flash > 0, 1)
+  centered(c, 'heart', x, y, Math.sin(g.time * 2) * 0.12, pulse(g.time * 1.4))
+  heatGlow(c, x, y, 32, g.time * 1.4, false, 1)
+  if (g.flash > 0) coreFlash(c, x, y, 26)
 }
 
 // ───── 培养液 ─────

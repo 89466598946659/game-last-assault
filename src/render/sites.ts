@@ -1,6 +1,6 @@
-import { W, H } from '../game/constants'
+import { W, H, clamp01 } from '../game/constants'
 import type { Run } from '../game/run'
-import type { BossGun } from '../game/units'
+import { hitFlash, type BossGun } from '../game/units'
 import { box, picture, texture, tint, type Pen } from './art'
 import { flames } from './grains'
 
@@ -100,7 +100,18 @@ export function shearGun(c: Pen, cut: readonly (readonly [x: number, y: number])
 // 按两门炮是否击毁挑选对应的机体贴图：0 完好，1 第一门毁，2 第二门毁，3 全毁。
 export const wreckIndex = (guns: readonly BossGun[]) =>
   guns.reduce((index, gun, i) => index + (gun.life <= 0 ? 1 << i : 0), 0)
-// 首领炮口的受损状态：受击闪白，血量过半后起火，击毁后断口持续燃烧。stump 为断口位置。
+// 刚中弹时为 1，随后很快降到 0。
+export const hitGlow = (gun: BossGun) => (gun.life > 0 ? clamp01(gun.hit / hitFlash) : 0)
+// 首领炮口和手臂受击：paint 在原图上叠画 glare() 生成的亮图，按轮廓亮起后淡出。用户不要圆形白光，新增首领时照用。
+export function drawGlare(c: Pen, gun: BossGun, paint: () => void) {
+  const glow = hitGlow(gun)
+  if (!glow) return
+  c.save()
+  c.globalAlpha *= glow
+  paint()
+  c.restore()
+}
+// 首领炮口的受损状态：血量过半后起火，击毁后断口持续燃烧。stump 为断口位置。
 export function drawGunDamage(
   c: Pen,
   gun: BossGun,
@@ -110,12 +121,6 @@ export function drawGunDamage(
 ) {
   if (gun.life <= 0) burn(c, stump[0], stump[1], t, 6)
   else if (gun.life <= gun.full / 2) breach(c, x, y, t, 4)
-  if (gun.life > 0 && gun.hit > 0) {
-    c.fillStyle = '#fff7ccb0'
-    c.beginPath()
-    c.arc(x, y, 7, 0, Math.PI * 2)
-    c.fill()
-  }
 }
 
 // 整张摆件图集罩一层颜色。用压暗代替半透明时，摆件退到远处，又不会透出后面的背景。

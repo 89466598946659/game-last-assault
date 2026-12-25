@@ -4,6 +4,7 @@ import { gulperSpec, phageSpec } from '../../game/units'
 import type { Platform } from '../../game/layout'
 import { box, cut, dusk, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
 import { heatGlow } from '../../render/grains'
+import { coreFlash } from '../../render/machines'
 import { drawTransport } from '../../render/props'
 import { plume } from '../../render/sites'
 import { drawLarva } from '../lab/art'
@@ -514,8 +515,9 @@ function drawExit(c: Pen, g: CoreRun) {
 type EyeLook = { open: number; blind?: boolean; hit?: boolean; size?: number; angle?: number }
 export function drawEye(c: Pen, x: number, y: number, { open, blind = false, hit = false, size = 1, angle = 0 }: EyeLook) {
   const name = blind ? 'blind' : open > 0.7 ? 'open' : open > 0.2 ? 'half' : 'shut'
-  centered(c, name, x, y, { sx: size, sy: size, angle, hit })
+  centered(c, name, x, y, { sx: size, sy: size, angle })
   if (!blind && open > 0.2) heatGlow(c, x, y, 22 * size, 0, false, open)
+  if (hit) coreFlash(c, x, y, 15 * size)
 }
 // 左右肉壁。edge 为内侧边缘，side 为 -1 左、1 右。
 function drawWall(c: Pen, edge: number, side: number, pulse: Pulse, time: number) {

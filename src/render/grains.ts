@@ -167,13 +167,13 @@ export function slime(c: Pen, i: number, x: number, y: number, size: number, ang
   c.restore()
 }
 
-// 核心外的热光。用滤色叠加，保留底图的裂纹和机件，亮度随 time 起伏，受击时闪白。
-export function heatGlow(c: Pen, x: number, y: number, r: number, time: number, flash: boolean, power: number) {
+// 核心外的热光。用滤色叠加，保留底图的裂纹和机件，亮度随 time 起伏。white 为炽白的内芯，用于枪口和余烬；核心受击用 machines.ts 的 coreFlash。
+export function heatGlow(c: Pen, x: number, y: number, r: number, time: number, white: boolean, power: number) {
   if (power <= 0) return
-  const size = r * (1 + Math.sin(time * 7) * 0.08) + (flash ? 4 : 0)
+  const size = r * (1 + Math.sin(time * 7) * 0.08) + (white ? 4 : 0)
   const light = c.createRadialGradient(x, y, 0, x, y, size)
-  light.addColorStop(0, flash ? '#fff6dcf0' : '#ff9a4a8c')
-  light.addColorStop(0.34, flash ? '#ffb070c0' : '#ff4a1c70')
+  light.addColorStop(0, white ? '#fff6dcf0' : '#ff9a4a8c')
+  light.addColorStop(0.34, white ? '#ffb070c0' : '#ff4a1c70')
   light.addColorStop(0.62, '#ff301030')
   light.addColorStop(1, '#ff200000')
   c.save()

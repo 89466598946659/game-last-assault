@@ -2,12 +2,13 @@ import { H, W, groundY } from '../../game/constants'
 import { fortSink } from '../../game/geometry'
 import { BRIDGE, SOLID, type Platform } from '../../game/layout'
 import { spitterSpec } from '../../game/units'
-import { box, cliffs, cut, deepen, dusk, fallShadow, oval, pave, picture, poseSheet, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import { box, cliffs, cut, deepen, dusk, fallShadow, glare, oval, pave, picture, poseSheet, seamless, struck, texture, tint, type Pen } from '../../render/art'
 import { drawWater, ember } from '../../render/effects'
 import { drawIncoming } from '../../render/hud'
+import { coreFlash } from '../../render/machines'
 import { ashes, grain, heatGlow, puff, rubbleChips, slime } from '../../render/grains'
 import { drawBridge, drawPlatform } from '../../render/props'
-import { drawGunDamage, drawSites, plume, type Site } from '../../render/sites'
+import { drawGlare, drawGunDamage, drawSites, plume, type Site } from '../../render/sites'
 import { colossusPose, coreSize, moves, spineBend, type ColossusPose } from './colossus'
 import { floods, slabWarning, slabWidth } from './layout'
 import { slabY, type CityRun } from './run'
@@ -134,6 +135,7 @@ export async function prepareCity() {
     boot: limb([620, 812, 310, 200], 0.1),
     strap: limb([1104, 664, 324, 224], 0.1),
   }
+  for (const part of [limbs.upperArm, limbs.forearm]) part.struck = { near: glare(part.image), far: glare(part.far) }
 }
 
 export function cityBackground(c: Pen, { cam, camEnd, time }: CityRun) {
@@ -318,7 +320,7 @@ function drawAcid(c: Pen, a: CityRun['acid'][number]) {
 
 // ───── 巨像 ─────
 // 部件原图朝右。锚点为原图坐标，按两个关节的位置旋转摆放。
-type Limb = { image: HTMLCanvasElement; far: HTMLCanvasElement; x: number; y: number; w: number; h: number; size: number }
+type Limb = { image: HTMLCanvasElement; far: HTMLCanvasElement; struck?: { near: HTMLCanvasElement; far: HTMLCanvasElement }; x: number; y: number; w: number; h: number; size: number }
 const torsoSize = 0.165
 let limbs: Record<'torso' | 'upperArm' | 'forearm' | 'thigh' | 'shin' | 'boot' | 'strap', Limb>
 function limb([x, y, w, h]: readonly [number, number, number, number], size: number): Limb {
@@ -333,13 +335,13 @@ function limb([x, y, w, h]: readonly [number, number, number, number], size: num
 }
 type Spot = { x: number; y: number }
 // 把部件的 from 锚点放到 a，并旋转到使 to 锚点指向 b。
-function place(c: Pen, part: Limb, from: Spot, a: Spot, angle: number, far = false, wide = 1) {
+function place(c: Pen, part: Limb, from: Spot, a: Spot, angle: number, far = false, wide = 1, image = far ? part.far : part.image) {
   const { x, y, w, h, size } = part
   c.save()
   c.translate(a.x, a.y)
   c.scale(wide, 1)
   c.rotate(angle)
-  c.drawImage(far ? part.far : part.image, (x - from.x) * size, (y - from.y) * size, w * size, h * size)
+  c.drawImage(image, (x - from.x) * size, (y - from.y) * size, w * size, h * size)
   c.restore()
 }
 // 躯干按横条逐条错位，弯出脊柱的弧度，条带略微重叠以免露缝。
@@ -362,8 +364,8 @@ function placeTorso(c: Pen, a: Spot, angle: number, bend: number, wide: number) 
   c.restore()
 }
 const heading = (a: Spot, b: Spot) => Math.atan2(b.y - a.y, b.x - a.x)
-const span = (c: Pen, part: Limb, from: Spot, to: Spot, a: Spot, b: Spot, far: boolean) =>
-  place(c, part, from, a, heading(a, b) - heading(from, to), far)
+const span = (c: Pen, part: Limb, from: Spot, to: Spot, a: Spot, b: Spot, far: boolean, image?: HTMLCanvasElement) =>
+  place(c, part, from, a, heading(a, b) - heading(from, to), far, 1, image)
 // 各部件两端的关节，原图坐标。
 const joints = {
   hip: { x: 301, y: 480 },
@@ -382,8 +384,13 @@ export function drawColossus(c: Pen, pose: ColossusPose, g: Pick<CityRun, 'guns'
   const flip = ({ x, y }: Spot) => ({ x: x * dir, y })
   const arm = (i: number) => {
     const { shoulder, elbow, hand } = pose.arms[i]
-    span(c, limbs.upperArm, joints.shoulder[0], joints.shoulder[1], flip(shoulder), flip(elbow), i === 1)
-    if (g.guns[i].life > 0) span(c, limbs.forearm, joints.elbow[0], joints.elbow[1], flip(elbow), flip(hand), i === 1)
+    const far = i === 1
+    const piece = (part: Limb, [from, to]: Spot[], a: Spot, b: Spot) => {
+      span(c, part, from, to, flip(a), flip(b), far)
+      drawGlare(c, g.guns[i], () => span(c, part, from, to, flip(a), flip(b), far, part.struck?.[far ? 'far' : 'near']))
+    }
+    piece(limbs.upperArm, joints.shoulder, shoulder, elbow)
+    if (g.guns[i].life > 0) piece(limbs.forearm, joints.elbow, elbow, hand)
   }
   const leg = (i: number) => {
     const { hip, knee, ankle, heel, kneeling } = pose.legs[i]
@@ -410,7 +417,8 @@ export function drawColossus(c: Pen, pose: ColossusPose, g: Pick<CityRun, 'guns'
   c.restore()
   const { x, y } = pose.core
   // 原图已画出核心的裂纹，这里只叠加光晕。击倒后逐渐熄灭。
-  heatGlow(c, x, y, coreSize * 1.45, g.time, g.flash > 0, Math.max(0, 1 - (g.finale ?? 0) / 1.6))
+  heatGlow(c, x, y, coreSize * 1.45, g.time, false, Math.max(0, 1 - (g.finale ?? 0) / 1.6))
+  if (g.flash > 0) coreFlash(c, x, y, 12)
   drawArmDamage(c, g, 0, pose.arms[0].elbow)
 }
 function drawArmDamage(c: Pen, g: Pick<CityRun, 'guns' | 'time'>, i: number, { x, y }: Spot) {

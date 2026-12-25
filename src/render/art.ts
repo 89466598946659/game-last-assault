@@ -120,6 +120,21 @@ export function brighten(c: Pen, gain: number) {
   c.drawImage(c.canvas, 0, 0)
   c.restore()
 }
+// 首领炮口和手臂受击时叠加的亮图，与原图同尺寸。outline 只保留机体贴图里的这一块，坐标为逻辑像素。
+export function glare(source: HTMLCanvasElement, outline?: readonly (readonly [x: number, y: number])[]) {
+  return texture(source.width / scale, source.height / scale, c => {
+    const w = source.width / scale
+    const h = source.height / scale
+    if (outline) {
+      c.beginPath()
+      for (const [x, y] of outline) c.lineTo(x, y)
+      c.clip()
+    }
+    c.drawImage(source, 0, 0, w, h)
+    brighten(c, 1.8)
+    tint(c, w, h, '#ffe2a838')
+  })
+}
 export const dusk = (light: number) => `rgba(14,10,20,${1 - light})`
 export const struck = 'rgba(255,240,196,0.62)'
 
