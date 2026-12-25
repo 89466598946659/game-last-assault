@@ -571,8 +571,9 @@ export class LabRun extends Run {
       s.hit -= dt
       if (s.life <= 0) continue
       s.grow = Math.min(1, s.grow + dt / regrowTime)
-      // 幼体已满时停在鼓动之前。
-      if (s.wait > hatchPulse || this.larvae.length < maxLarvae) s.wait -= dt
+      // 开始鼓动就一定孵出：场上幼体加上正在鼓动的卵囊已满时，停在鼓动之前等空位。
+      if (s.wait > hatchPulse) s.wait = Math.max(hatchPulse, s.wait - dt)
+      else if (s.wait < hatchPulse || this.larvae.length + this.sacs.filter(o => o.life > 0 && o.wait < hatchPulse).length < maxLarvae) s.wait -= dt
       if (s.wait > 0) continue
       s.wait = hatchEvery
       this.larvae.push({ ...newLarva(s.x - 8, s.y, -1), vy: -120 })

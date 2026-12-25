@@ -9,7 +9,7 @@ import { drawIncoming } from '../../render/hud'
 import { coreFlash } from '../../render/machines'
 import { hitGlow, plume } from '../../render/sites'
 import {
-  floorY, gapeTime, heartHome, inhaling, joints, lashTime, maw, mawOpen, nestWidth, nestX, shiftTime,
+  floorY, gapeTime, hatchPulse, heartHome, inhaling, joints, lashTime, maw, mawOpen, nestWidth, nestX, shiftTime,
   sweepTime, tentacle, type Act,
 } from './brood'
 import { gates, hallY, highRack, liftX, lowRack, muzzleReach, pools, rideSpeed, shaftEnd, sweeperBase, sweepers, wellX } from './layout'
@@ -37,7 +37,7 @@ const beasts = {
 const organs = {
   body: [14, 5, 577, 1014, nestWidth],
   heart: [643, 21, 354, 345, 46], ribs: [1068, 14, 406, 382, 74],
-  sac: [622, 415, 201, 367, 30], burst: [876, 415, 208, 373, 30],
+  sac: [622, 415, 201, 367, 23], burst: [876, 415, 208, 373, 23],
   maw: [1138, 426, 370, 322, 74], tip: [1135, 829, 387, 131, 40],
 } as const satisfies Record<string, Crop>
 type Part = keyof typeof parts
@@ -410,6 +410,12 @@ export type NestState = {
   act: Act; time: number; phase: number; phaseAge: number; gape: number; shift: number; flash: number; finale: number
   sacs: readonly { x: number; y: number; life: number; hit: number; grow: number; wait: number }[]
 }
+// 囊颈顶端高出弹道的距离。三条弹道相隔 48，卵囊连同垂滴要短于它，才碰不到下一条触须。
+const sacNeck = 23
+// 三条触须根部到卵囊的横向距离，都要伸进躯干里。
+const sacRoots = [54, 54, 72]
+// 躯干和肋骨一起呼吸，3.2 秒一次，从 -1（呼尽）到 1（吸满）。
+const breathing = (time: number) => Math.sin((time * Math.PI * 2) / 3.2)
 const pulse = (time: number) => 1 + 0.07 * Math.max(0, Math.sin(time * 7)) ** 3
 export function drawNest(c: Pen, g: NestState) {
   const wither = fortSink(g.finale)
@@ -428,11 +434,12 @@ export function drawNest(c: Pen, g: NestState) {
     c.fillRect(nestX, top, nestWidth, 220)
   }
   const { image, w, h } = tiles.body
-  const breath = g.finale ? 0 : Math.sin(g.time * 1.6) * 0.008
-  c.translate(nestX + w, top + wither * 170)
-  c.scale(1 + breath, 1)
+  // 右缘和底边不动，向左、向上鼓起。
+  const breath = g.finale ? 0 : breathing(g.time)
+  c.translate(nestX + w, top + h + wither * 170)
+  c.scale(1 + breath * 0.012, 1 + breath * 0.005)
   c.globalAlpha = 1 - wither * 0.55
-  c.drawImage(image, -w, 0, w, h)
+  c.drawImage(image, -w, -h, w, h)
   c.restore()
   if (g.finale > 1.45) return
   const open = g.phase === 0 ? clamp01(Math.min((gapeTime - g.gape) / 0.25, g.gape / 0.25)) * Number(g.gape > 0) : 1
@@ -450,11 +457,14 @@ export function drawNest(c: Pen, g: NestState) {
   if (g.phase === 0 || (g.phase === 1 && g.shift > 0)) drawRibs(c, g, open)
   if (g.phase === 0)
     for (const [i, s] of g.sacs.entries()) {
-      // 囊颈连到躯干上。
-      chain(c, arc({ x: s.x + 52, y: s.y - 20 }, { x: s.x + 18, y: s.y - 34 }, { x: s.x, y: s.y - 22 }, 7), 8, 3)
-      const swell = s.life > 0 && s.wait < 0.6 ? 1 + 0.12 * Math.sin(g.time * 34) : 1 + 0.03 * Math.sin(g.time * 3 + i)
-      if (s.life > 0) centered(c, 'sac', s.x, s.y - 5, 0, Math.max(0.15, smooth(s.grow)) * swell, s.hit > 0)
-      else centered(c, 'burst', s.x, s.y - 4)
+      const swell = s.life > 0 && s.wait < hatchPulse ? 1 + 0.12 * Math.sin(g.time * 34) : 1 + 0.03 * Math.sin(g.time * 3 + i)
+      // 从囊颈顶端垂挂，胀缩和重新长出时挂点不动。
+      const neck = s.y - sacNeck
+      const name = s.life > 0 ? 'sac' : 'burst'
+      const size = s.life > 0 ? Math.max(0.15, smooth(s.grow)) * swell : 1
+      centered(c, name, s.x, neck + (tiles[name].h / 2) * size, 0, size, s.life > 0 && s.hit > 0)
+      // 触须从躯干伸出，末端弯下来盖住囊颈的切口。
+      chain(c, arc({ x: s.x + sacRoots[i], y: s.y - 15 }, { x: s.x + 3, y: s.y - 43 }, { x: s.x, y: neck + 1.5 }, 10), 8.5, 2.4, 0, 2)
     }
   const bite = mawOpen(g.act)
   if (g.phase && bite > 0.02) {
@@ -490,10 +500,12 @@ function drawMaw(c: Pen, bite: number, time: number) {
 function drawRibs(c: Pen, g: NestState, open: number) {
   const { image, w, h } = tiles.ribs
   const fall = g.phase ? 1 - g.shift / shiftTime : 0
+  const breath = breathing(g.time)
   for (const side of [-1, 1]) {
     c.save()
     c.translate(heartHome.x, heartHome.y + fall * fall * 90)
     c.globalAlpha = 1 - fall
+    c.scale(1 + breath * 0.055, 1 + breath * 0.035)
     c.translate(side * (open * 24 + fall * 26), 0)
     c.rotate(side * (open * 0.28 + fall))
     c.scale(1 - open * 0.42, 1)
