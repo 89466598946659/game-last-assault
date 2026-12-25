@@ -19,12 +19,12 @@ import {
 } from './brood'
 import {
   chargeTime, deckAt, deckGap, deckHints, drones, drops, duoSinkLine, fluidDelay, fluidLag, fluidRecede,
-  fluidSpeed, gates, guards, hallEnd, hallHints, hallY, legs, liftCamY, liftX, lowBeam, pools, raids, rideLength,
+  fluidSpeed, gates, guards, hallEnd, hallHints, hallY, legs, liftCamY, liftX, lowBeam, muzzleReach, pools, raids, rideLength,
   bunkers, rideSpeed, rideTime, routeLength, shaftEnd, sinkLine, splitters, sweeperBase, sweepers, terrain, turrets, vatReach, vats, viewBottom,
   wardens, waves, wellX, wellY, type Arrival, type Gate,
 } from './layout'
 
-export type Beam = { x1: number; y1: number; x2: number; y2: number; power: number; live: boolean }
+export type Beam = { x1: number; y1: number; x2: number; y2: number; power: number; live: boolean; reach: number }
 type Leg = 'shaft' | 'hall' | 'well' | 'lift' | 'nest'
 const legOrder: readonly Leg[] = ['shaft', 'hall', 'well', 'lift', 'nest']
 
@@ -45,15 +45,21 @@ const moveEnd: Record<Move, number> = {
   rest: Infinity, lash: lashTime.end, sweep: sweepTime.rest, inhale: inhaleTime.close, spores: sporeTime.end,
 }
 
-// 定时激光在某一刻的状态：熄灭段末尾先充能，power 由 0 升到 1，随后亮起伤人。
+// 定时火焰在某一刻的状态：熄灭段末尾先充能，power 由 0 升到 1，随后喷出伤人。reach 为火舌伸出的比例，喷出和收回都有过程。
 export function gateBeam(g: Gate, time: number): Beam {
   const t = (time + g.phase) % (g.on + g.off)
   const charge = (t - g.off + chargeTime) / chargeTime
-  return { ...g, power: Math.max(0, Math.min(1, charge)), live: t >= g.off }
+  return { ...g, power: Math.max(0, Math.min(1, charge)), live: t >= g.off, reach: Math.max(0, Math.min(1, (t - g.off) / 0.15, (g.on + g.off - t) / 0.15)) }
 }
 export function sweeperBeam(s: (typeof sweepers)[number], time: number): Beam {
   const x = s.from + ((s.to - s.from) * (1 - Math.cos((time / s.period) * Math.PI * 2))) / 2
-  return { x1: x, x2: x, y1: s.y - lowBeam, y2: s.y - sweeperBase, power: 1, live: true }
+  return { x1: x, x2: x, y1: s.y - lowBeam, y2: s.y - sweeperBase, power: 1, live: true, reach: 1 }
+}
+// 火舌的喷口、朝向和当前长度，绘制与伤害共用。横向的从墙边喷出，竖向的从上往下，贴地移动的从滑座往上。
+export function jet({ x1, y1, x2, y2, reach }: Beam) {
+  const length = (x2 - x1 + y2 - y1) * reach
+  if (x1 === x2) return y2 === hallY ? { x: x1, y: y1, dx: 0, dy: 1, length } : { x: x1, y: y2, dx: 0, dy: -1, length }
+  return x1 === muzzleReach ? { x: x1, y: y1, dx: 1, dy: 0, length } : { x: x2, y: y1, dx: -1, dy: 0, length }
 }
 // 第六关：升降井向下、走廊向右、排液井向上、货梯下降，最后是固定的巨型母巢。
 export class LabRun extends Run {
@@ -238,7 +244,6 @@ export class LabRun extends Run {
       if (!above && !below && !pool && !drowned) continue
       p.protection = 0
       this.damage(p)
-      if (pool || drowned) sfx.land(true)
       if (drowned || below) this.fluidY += fluidRecede
     }
   }
@@ -252,7 +257,7 @@ export class LabRun extends Run {
       .map(p => {
         const inset = Math.min(20, p.w / 2)
         let x = Math.max(left, p.x + inset, Math.min(right, p.x + p.w - inset, player.x))
-        // 落点正对竖向激光栅时让到左侧，左侧放不下就让到右侧。
+        // 落点正对竖向火焰时让到左侧，左侧放不下就让到右侧。
         const gate = gates.find(g => g.x1 === g.x2 && g.y1 < p.y && g.y2 > p.y - 46 && Math.abs(g.x1 - x) < 26)
         if (gate) x = gate.x1 - 28 >= Math.max(left, p.x + 6) ? gate.x1 - 28 : gate.x1 + 28
         return { x, y: p.y, cost: Math.abs(x - player.x) * 2 + Math.abs(p.y - player.y) + (p.y < player.y - 2 ? 30 : 0) }
@@ -273,8 +278,8 @@ export class LabRun extends Run {
     this.fluidY = Math.max(wellY + 60, Math.min(this.fluidY - fluidSpeed * dt, this.camY + H + fluidLag))
   }
 
-  // ───── 激光 ─────
-  // 当前画面内的全部激光，绘制与伤害共用。
+  // ───── 火焰机关 ─────
+  // 当前画面内的全部火舌，绘制与伤害共用。
   beams(): Beam[] {
     const near = ({ x1, x2, y1, y2 }: { x1: number; x2: number; y1: number; y2: number }) =>
       x2 > this.cam - 10 && x1 < this.cam + W + 10 && y2 > this.camY - 10 && y1 < this.camY + H + 10
@@ -282,19 +287,26 @@ export class LabRun extends Run {
     return [...gates.map(g => gateBeam(g, this.time)), ...sweepers.map(s => sweeperBeam(s, this.time))].filter(near)
   }
   private updateBeams(dt: number) {
-    if (this.leg === 'shaft' || this.leg === 'hall')
+    if (this.leg === 'shaft' || this.leg === 'hall') {
+      let fired = false
       for (const g of gates) {
         if (!this.visible((g.x1 + g.x2) / 2, g.y2, 0)) continue
         const cycle = g.on + g.off
         const t = (this.time + g.phase) % cycle
         if (t >= g.off - chargeTime && t - dt < g.off - chargeTime) sfx.charge()
-        if (t >= g.off && t - dt < g.off) sfx.beam()
+        if (t >= g.off && t - dt < g.off) fired = true
       }
+      // 几道同时喷出时只响一次。
+      if (fired) sfx.blaze()
+    }
     for (const b of this.beams()) {
       if (!b.live) continue
+      const { x, y, dx, dy, length } = jet(b)
+      const [left, right] = [Math.min(x, x + dx * length), Math.max(x, x + dx * length)]
+      const [high, low] = [Math.min(y, y + dy * length), Math.max(y, y + dy * length)]
       for (const p of this.players) {
         const top = p.y - (p.low ? 11 : 32)
-        if (p.x + 5 > b.x1 && p.x - 5 < b.x2 && p.y - 1 > b.y1 && top < b.y2) this.damage(p)
+        if (p.x + 5 > left && p.x - 5 < right && p.y - 1 > high && top < low) this.damage(p)
       }
     }
   }

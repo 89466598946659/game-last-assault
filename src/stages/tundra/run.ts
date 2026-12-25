@@ -393,6 +393,7 @@ export class TundraRun extends RouteRun {
   }
   private updateMortars(dt: number) {
     this.mortars = this.mortars.filter(s => {
+      if (s.age < mortarTime.hover && s.age + dt >= mortarTime.hover) sfx.whoosh()
       s.age += dt
       if (s.age < mortarTime.hover + mortarTime.fall) return true
       this.blast(s.x, s.y, mortarHalf)

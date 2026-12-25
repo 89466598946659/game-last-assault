@@ -4,7 +4,7 @@ import { SOLID, type Platform } from '../../game/layout'
 import { flamerSpec, hitFlash, muzzleWarning } from '../../game/units'
 import { box, brighten, cliffs, cut, fallShadow, load, oval, pave, picture, poseSheet, seamless, texture, type Pen } from '../../render/art'
 import { coreFlash, drawCannon } from '../../render/machines'
-import { flames, heatGlow } from '../../render/grains'
+import { flameJet, flames, heatGlow } from '../../render/grains'
 import { drawPlatform } from '../../render/props'
 import { breach, drawSites, plume, shadeSites, type Site } from '../../render/sites'
 import {
@@ -49,7 +49,6 @@ let pose: Awaited<ReturnType<typeof poseSheet<keyof typeof stances>>>
 const meltTop = groundY + 9
 const meltTile = 200
 let melt: HTMLCanvasElement
-let blob: HTMLCanvasElement
 const black = '#101922',
   edge = '#abbac0'
 function disc(c: Pen, x: number, y: number, r: number, color: string) {
@@ -116,16 +115,6 @@ export async function prepareMill() {
   melt = seamless(meltTile, H - meltTop, 40, c => {
     c.imageSmoothingQuality = 'high'
     cut(c, smelter, 0, 750, 1254, 244, 0, 0, meltTile + 40, H - meltTop)
-  })
-  // 火舌的一团火。
-  blob = texture(16, 16, c => {
-    const heat = c.createRadialGradient(8, 8, 0, 8, 8, 8)
-    heat.addColorStop(0, '#fff0b4d8')
-    heat.addColorStop(0.3, '#ffae3aa8')
-    heat.addColorStop(0.65, '#f2561650')
-    heat.addColorStop(1, '#c0240000')
-    c.fillStyle = heat
-    c.fillRect(0, 0, 16, 16)
   })
   // 台沿只在最上面画一次，往下是连续的机壁，逐渐没入暗处。每行重复台沿会像好几层能站的平台。
   floor = texture(152, floorDepth, c => {
@@ -435,15 +424,7 @@ export function drawFlamer(c: Pen, f: Pick<Flamer, 'x' | 'y' | 'face' | 'state' 
   // 点火时喷口的火苗越来越旺。
   if (f.state === 'light') flames(c, time, 2.5 + 3.5 * (1 - f.wait / flamerSpec.light))
   const length = flameLength(f)
-  if (length) {
-    c.globalCompositeOperation = 'lighter'
-    for (let i = 0; i < 26; i++) {
-      const t = (time * 2.6 + i / 26) % 1
-      const size = 7 + t * 17
-      c.globalAlpha = Math.min(1, (1 - t) * 1.6) * 0.8
-      c.drawImage(blob, t * length - size / 2, Math.sin(i * 2.4 + time * 9) * t * 4 - size / 2, size, size)
-    }
-  }
+  if (length) flameJet(c, time, length)
   c.restore()
 }
 export function millPlatform(c: Pen, p: Platform, g: MillRun) {

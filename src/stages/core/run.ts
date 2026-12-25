@@ -218,7 +218,6 @@ export class CoreRun extends Run {
       if (!pit && !buried && !below) continue
       p.protection = 0
       this.damage(p)
-      if (pit) sfx.land(true)
       if (buried) this.collapseY += collapseRecede
     }
   }
@@ -422,7 +421,6 @@ export class CoreRun extends Run {
     const { cage } = this
     const turn = (cage.beats / 2) % 4
     cage.live = false
-    sfx.charge()
     if (turn % 2 === 0) {
       // 贴地的一道要跳过，两侧高台是安全处；齐腰的两道要趴下，高台上同样打得到。
       cage.nerves = (turn ? [27, 75] : [9]).map(at => ({ upright: false, at }))

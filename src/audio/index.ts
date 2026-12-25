@@ -5,7 +5,7 @@ import { Slot, ctx, effects, enabled, fade, setEnabled, slots, unlock } from './
 
 export * from './cues'
 export { enabled, unlock } from './mixer'
-export { musicOn, soundtrack, titleMusic, toggleMusic } from './music'
+export { loadTrack, musicOn, soundtrack, titleMusic, toggleMusic } from './music'
 
 export function toggleSound() {
   unlock()

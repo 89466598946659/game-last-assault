@@ -109,6 +109,36 @@ export function flames(c: Pen, t: number, r: number) {
   c.restore()
 }
 
+// 喷射火舌的一团火。
+const [fireball] = variants(1, () =>
+  texture(16, 16, c => {
+    const heat = c.createRadialGradient(8, 8, 0, 8, 8, 8)
+    heat.addColorStop(0, '#fff0b4d8')
+    heat.addColorStop(0.3, '#ffae3aa8')
+    heat.addColorStop(0.65, '#f2561650')
+    heat.addColorStop(1, '#c0240000')
+    c.fillStyle = heat
+    c.fillRect(0, 0, 16, 16)
+  }),
+)
+// 从原点沿 x 轴正向喷出的火舌，喷火兵和第六关的火焰机关共用。
+// swell 为火团离开喷口后增大的尺寸，fade 越大，火舌越到末端才变淡。
+export function flameJet(c: Pen, time: number, length: number, swell = 17, fade = 1.6) {
+  c.save()
+  c.globalCompositeOperation = 'lighter'
+  // 火舌越长火团越多，疏密和喷火兵的一致，流速放慢一些。
+  const count = Math.round(26 * Math.max(1, length / 90))
+  const flow = 2.6 * Math.min(1, Math.sqrt(90 / length))
+  for (let i = 0; i < count; i++) {
+    const t = (time * flow + i / count) % 1
+    const grown = Math.min(1, (t * length) / Math.min(90, length))
+    const size = 7 + grown * swell
+    c.globalAlpha = Math.min(1, (1 - t) * fade) * 0.8
+    c.drawImage(fireball, t * length - size / 2, Math.sin(i * 2.4 + time * 9) * grown * 4 - size / 2, size, size)
+  }
+  c.restore()
+}
+
 // 酸液团：不规则的黏液，边缘半透明，内部有浑浊的絮状物和气泡。
 const lumps = variants(3, i =>
   texture(16, 16, c => {

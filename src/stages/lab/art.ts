@@ -4,7 +4,7 @@ import { SOLID, type Platform } from '../../game/layout'
 import { larvaSpec } from '../../game/units'
 import { soldier } from '../../render/actors'
 import { box, cliffs, cut, glare, load, once, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
-import { heatGlow } from '../../render/grains'
+import { flameJet, flames, heatGlow } from '../../render/grains'
 import { drawIncoming } from '../../render/hud'
 import { coreFlash } from '../../render/machines'
 import { hitGlow, plume } from '../../render/sites'
@@ -13,7 +13,7 @@ import {
   sweepTime, tentacle, type Act,
 } from './brood'
 import { gates, hallY, highRack, liftX, lowRack, muzzleReach, pools, rideSpeed, shaftEnd, sweeperBase, sweepers, wellX } from './layout'
-import { wardenPose, type Beam, type LabRun, type Warden } from './run'
+import { jet, wardenPose, type Beam, type LabRun, type Warden } from './run'
 
 const shaftWall = picture(new URL('../../../assets/scenery/shaft.webp', import.meta.url), 1024)
 const corridor = picture(new URL('../../../assets/scenery/lab.webp', import.meta.url), 1983)
@@ -286,7 +286,7 @@ export function labPlatform(c: Pen, p: Platform, g: LabRun) {
 export function labMachinery(c: Pen, g: LabRun) {
   if (g.incoming) drawIncoming(c, g.cam + (g.incoming.dir > 0 ? 6 : W - 6), g.incoming.dir, g.time, g.camY + 170)
   drawEmitters(c, g)
-  for (const b of g.beams()) if (b.live) drawBeam(c, b, g.time)
+  for (const b of g.beams()) if (b.live) drawJet(c, b, g.time)
 }
 // 安装座：黄黑警示条，标出发射器的位置。
 function drawMount(c: Pen) {
@@ -342,7 +342,7 @@ function drawEmitters(c: Pen, g: LabRun) {
   for (const s of sweepers) {
     const b = states.find(b => b.x1 === b.x2 && b.y2 === s.y - sweeperBase && b.x1 >= s.from && b.x1 <= s.to)
     if (!b) continue
-    // 滑座沿轨道移动，光束从顶端的炮口射出，不盖住滑座。
+    // 滑座沿轨道移动，火从顶端的喷口喷出，不盖住滑座。
     box(c, s.from - 8, s.y - 1.5, s.to - s.from + 16, 2, '#10171c')
     box(c, s.from - 8, s.y - 1.5, s.to - s.from + 16, 0.6, '#77868d')
     box(c, b.x1 - 7, s.y - 4.5, 14, 4, '#1d262c')
@@ -351,22 +351,23 @@ function drawEmitters(c: Pen, g: LabRun) {
     box(c, b.x1 - 3.5, s.y - 6.4, 7, 0.6, '#a9b6ba')
   }
 }
-function drawBeam(c: Pen, b: Beam, time: number) {
-  const upright = b.x1 === b.x2
-  const flicker = 0.86 + 0.14 * Math.sin(time * 70)
+function drawJet(c: Pen, b: Beam, time: number) {
+  const { x, y, dx, dy, length } = jet(b)
+  if (length < 1) return
   c.save()
-  c.globalCompositeOperation = 'lighter'
-  for (const [half, color] of [[4.5, '#ff201822'], [2.4, '#ff382a70'], [1.1, '#ff8a70e0'], [0.45, '#fff4ec']] as const) {
-    c.globalAlpha = half > 1 ? flicker : 1
-    if (upright) box(c, b.x1 - half, b.y1, half * 2, b.y2 - b.y1, color)
-    else box(c, b.x1, b.y1 - half, b.x2 - b.x1, half * 2, color)
-  }
-  c.globalAlpha = flicker
-  // 端点的光斑：贴地的移动激光在顶端，其余在落点。
-  if (upright && b.y2 < hallY) c.drawImage(glow, b.x1 - 5, b.y1 - 5, 10, 10)
-  else if (upright) c.drawImage(glow, b.x1 - 8, b.y2 - 8, 16, 16)
-  else c.drawImage(glow, (b.x1 === muzzleReach ? b.x2 : b.x1) - 8, b.y1 - 8, 16, 16)
+  c.translate(x, y)
+  c.rotate(Math.atan2(dy, dx))
+  // 贴地移动的火舌短，火团也小，末端早些变淡；其余的到末端才变淡，看得出够得着哪里。
+  if (dy < 0) flameJet(c, time, length + 5, 9, 2)
+  else flameJet(c, time, length, 12, dy ? 14 : 5)
   c.restore()
+  // 朝下喷的火烧到地面，在落点铺开。
+  if (dy > 0 && b.reach === 1) for (const d of [-7, 0, 7]) {
+    c.save()
+    c.translate(x + d, y + length - 2)
+    flames(c, time + d, 5)
+    c.restore()
+  }
 }
 
 export function drawWarden(c: Pen, w: Warden, time: number) {

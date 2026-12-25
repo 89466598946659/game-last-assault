@@ -107,9 +107,9 @@ export const drones: readonly Spot[] = [[wellX + 240, hallY - 8 * wellRise - 60]
 // 走廊的增援：间隔（秒）、同屏上限和起止的镜头位置。
 export const raids = { interval: 8, limit: 1, from: 160, until: hallEnd - 260 }
 
-// ───── 激光 ─────
+// ───── 火焰机关 ─────
 // 定时开关：两端坐标、亮起和熄灭的时间、相位。
-// 发射器从安装面到炮口的长度，光束从炮口算起。
+// 发射器从安装面到炮口的长度，火舌从炮口算起。
 export const muzzleReach = 25
 export type Gate = { x1: number; y1: number; x2: number; y2: number; on: number; off: number; phase: number }
 export const gates: readonly Gate[] = [
@@ -130,7 +130,7 @@ export const sweepers = [
   { from: 2010, to: 2130, y: hallY, period: 5.6 },
 ] as const
 export const lowBeam = 26
-// 滑座的高度，光束从滑座顶端的炮口射出。
+// 滑座的高度，火从滑座顶端的喷口喷出。
 export const sweeperBase = 7
 
 // ───── 货梯守卫战 ─────
@@ -156,12 +156,12 @@ export const legs = [shaftEnd, hallEnd, hallY - wellY, W + rideLength] as const
 export const routeLength = legs.reduce((a, b) => a + b, 0)
 export const deckHints = new Map([
   [1, '从缺口往下跳 · 下去就回不来'],
-  [2, '激光熄灭时再往下跳'],
+  [2, '火焰熄灭时再往下跳'],
   [5, '盾卫 · 绕到身后，或等他放低盾牌'],
 ])
 export const hallHints = [
   [400, '培养舱在抖动 · 幼体要破舱了'],
-  [820, '移动激光 · 看准时机跳过去'],
+  [820, '移动火焰 · 看准时机跳过去'],
   [930, '裂殖体 · 打死后会一分为二'],
 ] as const
 export const viewBottom = H - 8

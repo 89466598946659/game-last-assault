@@ -9,8 +9,10 @@ export const setEnabled = (on: boolean) => {
   enabled = on
 }
 
-// 音乐的录音名，对应 assets/audio/ 下的文件名。
-export const Track = { title: 'music-intro', battle: 'music-stage01-loop' } as const
+// 音乐的录音名，对应 assets/audio/ 下的文件名。每关各有一首配乐。
+export const titleTrack = 'music-intro'
+export const stageTrack = (stage: number) => `music-stage0${stage}-loop`
+const trackLevel = 0.06
 // 声音槽位：同一槽位同时只保留一个声音。
 export const Slot = {
   gun: 'gun',
@@ -26,8 +28,8 @@ type Slot = (typeof Slot)[keyof typeof Slot]
 
 // 每个录音的目标响度（均方根）。录音播放时按此归一化，调整混音只改这里。
 const levels: Record<string, number> = {
-  [Track.title]: 0.075,
-  [Track.battle]: 0.06,
+  [titleTrack]: 0.075,
+  'shot-rifle': 0.09,
   'shot-spread': 0.11,
   'shot-machine': 0.1,
   'shot-machine-burst': 0.1,
@@ -40,6 +42,12 @@ const levels: Record<string, number> = {
   'stage-clear': 0.1,
   'player-death': 0.11,
   pause: 0.08,
+  explosion: 0.11,
+  land: 0.05,
+  select: 0.07,
+  blaze: 0.08,
+  beam: 0.09,
+  whoosh: 0.07,
 }
 
 // 标题页尝试自动播放，浏览器拦截时在用户手势中恢复同一个上下文。
@@ -93,7 +101,7 @@ export function play(name: string, { bus = effects, slot, when = 0, offset = 0, 
     src.loopStart = s.start + (name.endsWith('-loop') ? loopPadding : 0)
     src.loopEnd = name.endsWith('-loop') ? s.buffer.duration - loopPadding : s.buffer.duration
   }
-  env.gain.value = (levels[name] ?? 0.1) / s.rms
+  env.gain.value = (levels[name] ?? (bus === music ? trackLevel : 0.1)) / s.rms
   src.connect(env).connect(bus)
   src.start(Math.max(when, ctx.currentTime), (loop ? src.loopStart : s.start) + offset)
   const v = { src, env }

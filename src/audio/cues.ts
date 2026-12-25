@@ -2,7 +2,7 @@
 import { Gun } from '../game/weapons'
 import { Slot, ctx, cue, enabled, fade, notes, play, slots, tone } from './mixer'
 
-// 枪声合成音。初始步枪暂无录音；S、M、L 在录音未就绪时也用这里的声音。
+// 枪声合成音。只在录音未就绪时使用。
 function synthShot(gun: Gun) {
   if (gun === Gun.laser) {
     tone(1580, 170, 0.17, 0.068, 'sawtooth')
@@ -81,7 +81,6 @@ export function gunshot(gun: Gun, interval: number, streak: number) {
     const now = ctx.currentTime
     if (streak >= burstFrom ? machineBurst(now, interval) : machineShot(now)) return
   }
-  // TODO: 补录 初始步枪枪声 shot-rifle.mp3，补上后删掉这里的合成音。
   cue(shots[gun] ?? 'shot-rifle', () => synthShot(gun), Slot.gun)
 }
 // 以下是暂无录音、只用合成音的事件。补录时按 TODO 里的文件名放进 assets/audio/，
@@ -90,9 +89,6 @@ export function gunshot(gun: Gun, interval: number, streak: number) {
 // 而且没有走 cue()，补录时要先起好录音名并改用 cue()，否则放进文件也不会播放。
 // TODO: 补录跳跃 jump.mp3。
 export const jump = () => cue('jump', () => tone(240, 800, 0.16))
-// TODO: 补录落地 land.mp3 和落水 land-water.mp3。
-export const land = (water: boolean) =>
-  cue(water ? 'land-water' : 'land', () => tone(water ? 1800 : 320, 90, 0.09, 0.09, 'noise'))
 // TODO: 补录巡逻兵开火 enemy-shot.mp3 和无人机开火 drone-shot.mp3。
 export const enemyShot = () => cue('enemy-shot', () => tone(175, 74, 0.13, 0.02))
 export const droneShot = () => cue('drone-shot', () => tone(730, 180, 0.14, 0.026))
@@ -106,22 +102,42 @@ export const impact = (metal: boolean) =>
   })
 // TODO: 补录打中堡垒核心弱点的提示音 hit-core.mp3。
 export const coreHit = () => cue('hit-core', () => tone(1580, 2100, 0.08, 0.026, 'sine'))
-// TODO: 补录爆炸 explosion.mp3，建议准备 explosion-1、explosion-2 等多个变体。
-export const explosion = () =>
-  cue('explosion', () => {
-    tone(112, 24, 0.36, 0.2, 'triangle')
-    tone(1900, 70, 0.42, 0.38, 'noise')
-  })
 // TODO: 补录界面按钮音 click.mp3。
 export const pageCue = () => cue('click', () => tone(660, 990, 0.12))
-export const selectCue = (duo: boolean) =>
-  cue('select', () => notes(duo ? [988, 1480] : [1175, 1568], 0.038), Slot.ui)
 // 剧情页：打字时的轻微电台噪点，换句时的短提示音。
 export const typeCue = () => cue('type', () => tone(1500 + Math.random() * 500, 1100, 0.022, 0.01), Slot.type)
 export const lineCue = () => cue('line', () => notes([880, 1320], 0.03), Slot.ui)
 export const startCue = () => cue('start', () => notes([523, 784, 1047, 1568], 0.064), Slot.ui)
 
 // 以下事件已有录音，合成音只在录音未就绪时使用。
+export const selectCue = (duo: boolean) =>
+  cue('select', () => notes(duo ? [988, 1480] : [1175, 1568], 0.038), Slot.ui)
+// 落地。落水按用户要求不出声。
+export const land = () => cue('land', () => tone(320, 90, 0.09, 0.09, 'noise'))
+// 几处同时爆炸只响一声，不叠在一起变得刺耳。
+let lastExplosion = -1
+export const explosion = () => {
+  if (!ctx || (ctx.currentTime >= lastExplosion && ctx.currentTime - lastExplosion < 0.06)) return
+  lastExplosion = ctx.currentTime
+  cue('explosion', () => {
+    tone(112, 24, 0.36, 0.2, 'triangle')
+    tone(1900, 70, 0.42, 0.38, 'noise')
+  })
+}
+// 喷火：第二关喷火兵和炉渣、第六关的火焰机关。
+export const blaze = () =>
+  cue('blaze', () => {
+    tone(780, 260, 1, 0.16, 'noise')
+    tone(92, 58, 0.9, 0.06, 'sawtooth')
+  })
+// 第七关神经束放电。录音按放电时长截短。
+export const beam = () =>
+  cue('beam', () => {
+    tone(2100, 1250, 0.16, 0.035, 'sawtooth')
+    tone(3200, 900, 0.1, 0.05, 'noise')
+  })
+// 抛射物划过：第四关扔来的车、第五关落下的迫击炮弹。
+export const whoosh = () => cue('whoosh', () => tone(1400, 380, 0.5, 0.07, 'noise'))
 export const playerDeath = () => cue('player-death', () => tone(410, 54, 0.28, 0.08, 'sawtooth'))
 export const pickup = (heal: boolean) => cue(heal ? 'pickup-heal' : 'pickup-weapon', () => tone(530, 1500, 0.22), Slot.pickup)
 export const bossHit = () => cue('hit-boss', () => impact(true), Slot.bossHit)
@@ -150,14 +166,10 @@ export function rustle() {
   tone(3100, 1500, 0.2, 0.07, 'noise')
   tone(2300, 3400, 0.26, 0.05, 'noise')
 }
-// 第二关：点亮火种、喷火、坠入钢水。
+// 第二关：点亮火种、坠入钢水。
 export function ignite() {
   tone(1900, 3300, 0.12, 0.06, 'noise')
   tone(240, 420, 0.5, 0.025, 'triangle')
-}
-export function blaze() {
-  tone(780, 260, 1, 0.16, 'noise')
-  tone(92, 58, 0.9, 0.06, 'sawtooth')
 }
 export function sizzle() {
   tone(3400, 700, 0.8, 0.14, 'noise')
@@ -204,13 +216,9 @@ export function engine() {
   tone(46, 92, 0.95, 0.11, 'sawtooth')
   tone(260, 540, 0.8, 0.06, 'noise')
 }
-// 第六关：激光充能与射出、触手挥动、巨口吸气。
+// 第六关：机关充能、触手挥动、巨口吸气。
 export function charge() {
   tone(420, 1900, 0.42, 0.03, 'sine')
-}
-export function beam() {
-  tone(2100, 1250, 0.16, 0.035, 'sawtooth')
-  tone(3200, 900, 0.1, 0.05, 'noise')
 }
 export function lash() {
   tone(180, 520, 0.34, 0.05, 'triangle')

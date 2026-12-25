@@ -493,7 +493,7 @@ export class CityRun extends RouteRun {
       age: 0,
       target,
     })
-    sfx.stomp()
+    sfx.whoosh()
   }
   private updateCars(dt: number) {
     this.cars = this.cars.filter(car => {

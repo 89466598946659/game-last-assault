@@ -47,19 +47,24 @@ function measure(buffer: AudioBuffer, loop: boolean): Sample {
 const groups = new Map<string, Sample[]>()
 const last = new Map<string, Sample>()
 
-export async function loadSamples(onLoaded: (group: string) => void) {
+const requested = new Set<string>()
+// 载入选中的录音，已载入或正在载入的跳过，失败的下次可以重试。
+export async function loadSamples(wanted: (name: string) => boolean, onLoaded: (group: string) => void) {
   // 离线音频上下文可以在首次点击解锁声音之前完成解码。
   const decoder = new OfflineAudioContext(1, 1, 44100)
   await Promise.all(
     Object.entries(files).map(async ([path, url]) => {
       const name = path.slice(path.lastIndexOf('/') + 1, -'.mp3'.length)
+      if (requested.has(name) || !wanted(name)) return
+      requested.add(name)
       try {
         const buffer = await decoder.decodeAudioData(await read(url))
         const group = name.replace(/-\d+$/, '')
         groups.set(group, [...(groups.get(group) ?? []), measure(buffer, name.endsWith('-loop'))])
         onLoaded(group)
       } catch (error) {
-        console.warn(`音效 ${name} 加载失败，使用合成音`, error)
+        requested.delete(name)
+        console.warn(`录音 ${name} 加载失败`, error)
       }
     }),
   )

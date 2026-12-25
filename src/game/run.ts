@@ -537,7 +537,7 @@ export abstract class Run {
     this.award(b, points)
     return true
   }
-  // 首领炮口与核心的命中声相同。
+  // 首领炮口、核心与固定炮台的命中声相同。
   private bossHitSound() {
     sfx.bossHit()
     sfx.coreHit()
@@ -556,7 +556,7 @@ export abstract class Run {
     // 判定框上沿含炮管高度，站立平射（枪口在脚底上方约 31 像素）也能命中。
     const t = this.turrets.find(t => t.life > 0 && Math.abs(t.x - b.x) <= 15 && b.y >= t.y - 34 && b.y <= t.y)
     if (!t) return false
-    if (this.strike(t, b, turretSpec.points)) this.burst(t.x, t.y - 15, 32)
+    if (this.strike(t, b, turretSpec.points, this.bossHitSound)) this.burst(t.x, t.y - 15, 32)
     return true
   }
   protected hitDrone(b: Bullet) {
@@ -710,7 +710,7 @@ export abstract class Run {
       const splash = player.floor === this.waterline
       player.landing = 0.067
       this.debris(player.x, splash ? waterSurface : player.y - 2, splash ? 'water' : 'dust')
-      sfx.land(splash)
+      if (!splash) sfx.land()
     }
     if (player.floor) {
       player.vy = 0

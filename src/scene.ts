@@ -310,7 +310,7 @@ export class Assault extends Phaser.Scene {
     reset()
     closeBriefing()
     titleMusic(false)
-    soundtrack(true, true)
+    soundtrack(true, this.stage)
     this.resume()
     startCue()
   }

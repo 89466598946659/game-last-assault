@@ -1,3 +1,4 @@
+import { loadTrack } from './audio'
 import { hero, partnerBody, prepareActors, prepareCover } from './render/actors'
 import { prepareAftermath } from './render/aftermath'
 import { cover, load, once } from './render/art'
@@ -39,9 +40,10 @@ const jobs = stages.map((stage, i) =>
     ready.add(i + 1)
   }),
 )
-// 载入一关所需的全部素材，含共用部分。
+// 载入一关所需的全部素材，含共用部分。配乐同时下载，但不必等它。
 export function prepareStage(stage: number) {
   stageAt(stage)
+  loadTrack(stage)
   return jobs[stage - 1]()
 }
 // 不传关卡时只看共用素材。
