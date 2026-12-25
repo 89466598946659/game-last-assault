@@ -50,6 +50,9 @@ import {
 const shellSpeed = 330
 const burstSpeed = 128
 const maxBeasts = 2
+// 惊动冰原兽的横向距离。隆起的 0.6 秒里人能跑约 85 像素，拦路的要早些惊动，跃出时才不会贴在脚边。
+// 身后型等人走过 45 像素才钻出。
+const wake = { ahead: 150, behind: [45, 100] } as const
 // 每个阶段依次使用的招式。
 const routines: readonly (readonly Move[])[] = [
   ['cannon', 'burst'],
@@ -199,7 +202,7 @@ export class TundraRun extends RouteRun {
       const target = this.target(b.x)
       const dx = target.x - b.x
       if (b.state === 'hide') {
-        if (active >= maxBeasts || !target.active || Math.abs(dx) > 100 || (b.behind && dx < 45)) continue
+        if (active >= maxBeasts || !target.active || (b.behind ? dx < wake.behind[0] || dx > wake.behind[1] : Math.abs(dx) > wake.ahead)) continue
         active++
         b.state = 'rise'
         b.wait = beastSpec.rise
