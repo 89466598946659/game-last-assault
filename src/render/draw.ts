@@ -3,7 +3,7 @@ import { barrelWidth } from '../game/geometry'
 import { RouteRun } from '../game/route'
 import type { Run } from '../game/run'
 import { GuardKind } from '../game/units'
-import { Gun, bulletRadius, enemyBulletRadius } from '../game/weapons'
+import { Gun, bulletRadius, enemyBulletRadius, spreadGrowth, spreadRadii } from '../game/weapons'
 import { stageAt } from '../stages'
 import type { StageDef } from '../stages/types'
 import { soldier } from './actors'
@@ -17,15 +17,17 @@ import { drawBarrel, drawSupply, drawTransport } from './props'
 import { danger, teamColors } from './theme'
 
 // 每帧绘制：公共单位在这里按层次画，各关独有的部分由 StageDef 的绘制方法完成。
-const enemyShot = projectile(teamColors.enemy.shot, enemyBulletRadius, true)
-export const playerShots = (color: string) => ({
-  B: projectile(color, bulletRadius.B),
-  M: bubble(color, bulletRadius.M),
-  S: bubble(color, bulletRadius.S),
-  L: laserBeam(color),
+const enemyShot = projectile(teamColors.enemy.shot, teamColors.enemy.outline, enemyBulletRadius)
+export const playerShots = ({ shot, outline }: { shot: string; outline: string }) => ({
+  B: projectile(shot, outline, bulletRadius.B),
+  M: bubble(shot, bulletRadius.M),
+  S: spreadRadii.map(r => bubble(shot, r)),
+  L: laserBeam(shot),
 })
-const blue = playerShots(teamColors.hero.shot)
-const gold = playerShots(teamColors.partner.shot)
+// S 的弹丸飞了 age 秒时的贴图。
+export const spreadShot = (sizes: HTMLCanvasElement[], age: number) => sizes[Math.min(sizes.length - 1, Math.floor(age / spreadGrowth))]
+const blue = playerShots(teamColors.hero)
+const gold = playerShots(teamColors.partner)
 // 战后演出盖住整个画面所需的时间，此后不再画战场。
 const revealFade = 0.34
 
@@ -200,28 +202,32 @@ function drawBlasts(c: Pen, g: Run) {
 function drawBullets(c: Pen, g: Run) {
   for (const b of g.bullets) {
     // 刚出膛、还在枪口火光范围内的玩家子弹先不画，看起来像从火光里飞出来。
-    if (!b.enemy && Math.hypot(b.x - b.ox, b.y - b.oy) < 12) continue
+    const flown = Math.hypot(b.x - b.ox, b.y - b.oy)
+    if (!b.enemy && flown < 12) continue
     if (b.enemy) {
       c.drawImage(enemyShot, b.x - 8, b.y - 8, 16, 16)
       continue
     }
     const palette = b.partner ? gold : blue
     if (b.gun === Gun.laser) {
-      const length = Math.min(42, Math.hypot(b.x - b.ox, b.y - b.oy))
+      const length = Math.min(42, flown)
       c.save()
       c.translate(b.x, b.y)
       c.rotate(Math.atan2(b.vy, b.vx))
       c.drawImage(palette.L, -length, -5, length, 10)
       c.restore()
-    } else c.drawImage(palette[b.gun], b.x - 8, b.y - 8, 16, 16)
+    } else {
+      const image = b.gun === Gun.spread ? spreadShot(palette.S, flown / Math.hypot(b.vx, b.vy)) : palette[b.gun]
+      c.drawImage(image, b.x - 8, b.y - 8, 16, 16)
+    }
   }
 }
 // 受击一侧的屏幕边缘泛红。
 function drawHurtEdge(c: Pen, g: Run) {
   if (g.hurt <= 0) return
   const edge = g.hurtX < W / 2 ? 0 : W
-  const tint = c.createLinearGradient(edge, 0, edge === 0 ? 78 : W - 78, 0)
-  tint.addColorStop(0, `rgba(245,57,30,${g.hurt * 2.2})`)
+  const tint = c.createLinearGradient(edge, 0, edge === 0 ? 56 : W - 56, 0)
+  tint.addColorStop(0, `rgba(245,57,30,${g.hurt * 1.6})`)
   tint.addColorStop(1, '#df2d1400')
   c.fillStyle = tint
   c.fillRect(0, 0, W, H)

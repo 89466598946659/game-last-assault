@@ -29,10 +29,10 @@ import {
   wardenSpec,
 } from '../game/units'
 import { SOLID } from '../game/layout'
-import { Gun, Supply, baseBulletSpeed, boostedBulletSpeed, spread, weapons } from '../game/weapons'
+import { Gun, Supply, baseBulletSpeed, boostedBulletSpeed, boostedRifleInterval, spread, weapons } from '../game/weapons'
 import { muzzle, soldier, type Pose } from '../render/actors'
 import type { Pen } from '../render/art'
-import { playerShots } from '../render/draw'
+import { playerShots, spreadShot } from '../render/draw'
 import { drawBunker, drawDrone, drawFort, drawTurret } from '../render/machines'
 import { drawBarrel, drawPlatform, drawSupply, drawTransport } from '../render/props'
 import { teamColors } from '../render/theme'
@@ -120,7 +120,7 @@ function fadeRight(c: Pen, edge: number, width: number) {
   c.fillRect(0, 0, 1000, 1000)
 }
 
-const shots = playerShots(teamColors.hero.shot)
+const shots = playerShots(teamColors.hero)
 // 主角站立开火，按各武器的弹道画出几发子弹。只示意弹形与扇面，不画拖尾。
 function firing(gun: Gun | typeof Supply.rapid) {
   return () =>
@@ -132,8 +132,8 @@ function firing(gun: Gun | typeof Supply.rapid) {
         c.drawImage(image, m.x + d * Math.cos(angle) - 8, m.y + d * Math.sin(angle) - 8, 16, 16)
       if (gun === Gun.rifle) for (const d of [22, 50, 78, 106]) dot(shots.B, d)
       if (gun === Supply.rapid) for (const d of [22, 56, 90, 124]) dot(shots.B, d)
-      if (gun === Gun.machine) for (const d of [20, 38, 56, 74, 92, 110]) dot(shots.M, d)
-      if (gun === Gun.spread) for (const a of spread) for (const d of [26, 50, 74]) dot(shots.S, d, a)
+      if (gun === Gun.machine) for (const d of [22, 44, 66, 88, 110]) dot(shots.M, d)
+      if (gun === Gun.spread) for (const a of spread) for (const d of [26, 50, 74]) dot(spreadShot(shots.S, d / baseBulletSpeed), d, a)
       if (gun === Gun.laser)
         for (const d of [64, 124]) c.drawImage(shots.L, m.x + d - 42, m.y - 5, 42, 10)
     })
@@ -185,7 +185,7 @@ const every = (n: number) => `每 ${n} 秒`
 const speed = String(baseBulletSpeed)
 // 武器和首领的数值横条，以同类最高值为满格。
 const harm = (gun: Gun): [string, string, number] => ['单发伤害', String(weapons[gun].damage), weapons[gun].damage / weapons.L.damage]
-const pace = (gun: Gun): [string, string, number] => ['射速', `${secs(weapons[gun].interval)}一发`, weapons.M.interval / weapons[gun].interval]
+const pace = (gun: Gun): [string, string, number] => ['射速', `${secs(weapons[gun].interval, 2)}一发`, weapons.M.interval / weapons[gun].interval]
 const flight: [string, string, number] = ['弹速', speed, baseBulletSpeed / boostedBulletSpeed]
 const vitality = (hp: { solo: number; duo: number }): [string, string, number][] => [
   ['单人血量', String(hp.solo), hp.solo / bossHp.eve.duo],
@@ -220,7 +220,7 @@ export const sections: Section[] = [
         backdrop: frontier,
         stats: [harm('B'), pace('B'), flight, ['弹丸', '小号圆弹']],
         text: '破晓小队的制式步枪。按住射击键自动连发，八个方向都能瞄准。阵亡复活后会恢复为这把枪。',
-        tips: ['斜上、斜下的弹道与水平线夹角 40°，适合打高台守卫和无人机。', '地面按住下可以趴射，空中按下可以俯射。'],
+        tips: ['斜上、斜下的弹道与水平线夹角 45°，适合打高台守卫和无人机。', '地面按住下可以趴射，空中按下可以俯射。'],
       },
       {
         name: '速射机枪',
@@ -228,9 +228,9 @@ export const sections: Section[] = [
         tag: '武器箱 M',
         art: firing(Gun.machine),
         backdrop: frontier,
-        stats: [harm('M'), pace('M'), flight, ['弹丸', '大号圆弹']],
-        text: '射速最快的武器，大号弹丸的伤害是步枪的两倍。按住不放就是一道火线，正面压制和打堡垒核心都很可靠。',
-        tips: ['拾取 R 后连发间隔延长到 0.10 秒，弹速提高到 360。'],
+        stats: [harm('M'), ['射速', '每秒 8 发', 1], flight, ['弹丸', '大号圆弹']],
+        text: '射速最快的武器，大号弹丸的伤害是步枪的两倍。按住不放时每打 7 发略停一下，正面压制和打堡垒核心都很可靠。',
+        tips: ['松开再按会重新起一组，不用等停顿。'],
       },
       {
         name: '散射枪',
@@ -238,9 +238,9 @@ export const sections: Section[] = [
         tag: '武器箱 S',
         art: firing(Gun.spread),
         backdrop: frontier,
-        stats: [harm('S'), ['点射', `${spread.length} 发扇面`], ['按住', `${every(weapons.S.interval)} 3 发`], flight],
-        text: '点射一次打出 6 发大角度扇面，上下两路敌人都能照顾到。按住后收束成 3 发窄扇面，两轮之间交替补射 1 发或 2 发，补射正好穿过主弹道的空隙。',
-        tips: ['贴近目标时多发同时命中，爆发伤害最高。'],
+        stats: [harm('S'), ['扇面', `${spread.length} 发`], ['同屏', `最多 ${weapons.S.slots} 发`], flight],
+        text: '一次打出 5 发大角度扇面，上下两路敌人都能照顾到，弹丸越飞越大。按住会连续开火，同屏打满后，有弹丸飞出画面或命中才能补上，先补中间再补两侧。',
+        tips: ['越贴近目标，弹丸腾得越快，火力越猛。'],
       },
       {
         name: '激光枪',
@@ -258,8 +258,8 @@ export const sections: Section[] = [
         tag: '强化 R',
         art: firing(Supply.rapid),
         backdrop: frontier,
-        stats: [['弹速', `${speed} → ${boostedBulletSpeed}`, 1], ['B 连发', secs(weapons.B.boostedInterval, 2)], ['M 连发', secs(weapons.M.boostedInterval, 2)], ['S 每轮', secs(weapons.S.boostedInterval, 2)]],
-        text: '不是新武器，而是给当前武器换装的高速弹药。子弹飞得更快、更早命中，连发间隔略微延长。换枪时保留，重复拾取不叠加，阵亡后失效。',
+        stats: [['弹速', `${speed} → ${boostedBulletSpeed}`, 1], ['B 连发', secs(boostedRifleInterval, 2)], ['M、S 射速', '不变']],
+        text: '不是新武器，而是给当前武器换装的高速弹药。子弹飞得更快、更早命中，步枪的连发间隔略微延长。换枪时保留，重复拾取不叠加，阵亡后失效。',
       },
     ],
   },

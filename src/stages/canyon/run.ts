@@ -31,8 +31,6 @@ import {
   viewAt,
 } from './layout'
 
-// 脚底低于画面顶部这么多像素即坠亡。画面外的下一层在 287，不会先踩到它。
-const fallLine = H + 12
 // 增援的箭头预警时间。
 const raidWarning = 1
 // 夜枭齐射前锁定落点的时间。
@@ -228,7 +226,7 @@ export class CanyonRun extends Run {
     this.climb(dt)
     const safe = this.footholdAt(this.tier)
     for (const p of this.players) {
-      if (!p.active || p.y < this.camY + fallLine) continue
+      if (!p.active || !this.offBottom(p)) continue
       // 失足坠落和被队友带走的镜头甩下都算，不受复活保护。
       p.protection = 0
       this.damage(p)
@@ -267,7 +265,7 @@ export class CanyonRun extends Run {
         return { x: mover ? deck.x + deck.w / 2 : x, y: deck.y, cost: Math.abs(x - goal) + (mover ? W : 0) + (free === undefined ? W : 0) }
       })
       // 离画面底部太近的岩台，镜头稍一上移就会把人甩下。
-      .filter((s, i) => !i || s.y < this.camY + fallLine - rise)
+      .filter((s, i) => !i || s.y < this.camY + H - rise)
     this.settle(player, spots)
     // 落脚处的裂台先恢复完整，不会一复活就塌。
     for (const c of this.crumbles) if (c.deck.y >= player.y - 1 && c.deck.y < player.y + rise + 1) this.mend(c)
@@ -520,8 +518,7 @@ export class CanyonRun extends Run {
     const dy = y - b.y
     if (Math.hypot(dx, dy) < coreRadius) {
       // 护盖合着时只挡弹。
-      if (this.hatch <= 0.5) sfx.impact(true)
-      else this.hitBoss(b.damage, x, y)
+      if (this.hatch > 0.5) this.hitBoss(b.damage, x, y)
       if (!this.boss)
         for (const d of this.drones.splice(0)) this.burst(d.x, d.y)
       return true
@@ -534,9 +531,7 @@ export class CanyonRun extends Run {
       this.hitBossGun(this.guns[i], b, x + owlSides[i] * owlGuns.x, y + owlGuns.y)
       return true
     }
-    if (((b.x - x) / 72) ** 2 + ((b.y - y + 9) / 22) ** 2 > 1) return false
     // 机身只挡弹，不扣血。
-    sfx.impact(true)
-    return true
+    return ((b.x - x) / 72) ** 2 + ((b.y - y + 9) / 22) ** 2 <= 1
   }
 }

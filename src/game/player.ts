@@ -30,10 +30,8 @@ export class Player {
   // 抓着吊索，只在撤离时使用。
   hang = false
   cooldown = 0
-  spreadRounds = 0
   // 按住开火以来 M 已连射的发数，松开、重按或换枪后清零。
   streak = 0
-  followUpThreshold = 0
   protection = spawnProtection
   respawn = 0
   // 通关后跑进门里的进度，1 为完全消失在门内。

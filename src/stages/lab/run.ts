@@ -214,7 +214,7 @@ export class LabRun extends LegRun {
       if (!p.active) continue
       // 原地起跳时头脚会短暂越过画面顶部，落回来就没事。站在画面外的楼板上，或整个人远远落在上方，才算被甩下。
       const above = this.leg === 'shaft' && p.y < this.camY + (p.floor ? 4 : -deckGap)
-      const below = this.leg === 'well' && p.y > this.camY + H + 12
+      const below = this.leg === 'well' && this.offBottom(p)
       const pool = this.leg === 'hall' && p.y > hallY + 26
       const drowned = this.leg === 'well' && p.y > this.fluidY + 6
       if (!above && !below && !pool && !drowned) continue
@@ -708,9 +708,7 @@ export class LabRun extends LegRun {
       this.hitBossGun(this.guns[i], b, b.x, b.y)
       return true
     }
-    if (b.x < hullX) return false
-    sfx.impact(false)
-    return true
+    return b.x >= hullX
   }
   private popSac(sac: { x: number; y: number }) {
     this.burst(sac.x, sac.y, 16)

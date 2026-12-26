@@ -282,9 +282,10 @@ const wound = (() => {
   canvas.height = 135
   const c = canvas.getContext('2d')!
   const glow = c.createRadialGradient(120, 67, 28, 120, 67, 128)
+  // 只压四角，画面中间保持清楚，免得盖住敌弹。
   glow.addColorStop(0, '#b0100000')
-  glow.addColorStop(0.45, '#b010003a')
-  glow.addColorStop(1, '#8a0800f0')
+  glow.addColorStop(0.62, '#b0100000')
+  glow.addColorStop(1, '#8a080090')
   c.fillStyle = glow
   c.fillRect(0, 0, 240, 135)
   return canvas

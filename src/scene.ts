@@ -10,7 +10,6 @@ import {
   musicOn,
   pageCue,
   selectCue,
-  settleHold,
   soundtrack,
   stageClear,
   storyMusic,
@@ -448,7 +447,6 @@ export class Assault extends Phaser.Scene {
     const g = this.run
     if (this.mode === Mode.title) g.time += delta / 1000
     if (this.mode !== Mode.play) return
-    settleHold()
     if (g.boss && g.inFort) bossMusic()
     this.elapsed += Math.min(maxCatchUp, delta / 1000)
     while (this.elapsed >= timestep) {

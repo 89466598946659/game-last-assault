@@ -1,4 +1,5 @@
-import { clamp01 } from '../game/constants'
+import { H, clamp01, waterSurface } from '../game/constants'
+import type { Player } from '../game/player'
 import { GuardKind } from '../game/units'
 import { drawFlash } from './effects'
 import { brighten, cut, load, picture, texture, type Pen } from './art'
@@ -110,15 +111,14 @@ export const hero: Actor = {
     [885, 833, 1236, 1246, 1038, 1223, 943],
   ],
 }
+// 正上、正下瞄准。图集右侧的两张斜射图双腿是跨步，不再使用。
 const aim: Actor = {
   image: picture(new URL('../../assets/actors/aim.webp', import.meta.url), 1254),
   size: 0.074,
   partner: false,
   frames: [
     [205, 0, 440, 660, 316, 374, 7],
-    [645, 85, 1140, 645, 876, 1124, 102],
     [165, 692, 466, 1176, 312, 335, 1168],
-    [660, 692, 1145, 1148, 868, 1120, 950],
   ],
 }
 export const partnerBody: Actor = {
@@ -143,12 +143,29 @@ const partnerAim: Actor = {
   partner: true,
   frames: [
     [170, 0, 440, 662, 316, 374, 7],
-    [645, 85, 1140, 643, 876, 1124, 102],
     [160, 670, 466, 1176, 312, 335, 1168],
-    [660, 675, 1145, 1145, 868, 1120, 950],
   ],
 }
-// 斜射跑动图集：上排斜上、下排斜下，各四个步态。静止时用瞄准图集，腾空用下面的腾空图集。
+// 站定斜射图集：斜上、斜下。由斜射跑动图的上半身接站立图的双腿拼成，靠墙斜射时才不像在跑。
+const heroStand: Actor = {
+  image: picture(new URL('../../assets/actors/hero-stand.webp', import.meta.url), 880),
+  size: 0.092,
+  partner: false,
+  frames: [
+    [90, 0, 360, 425, 170, 344, 6],
+    [530, 10, 805, 425, 610, 788, 197],
+  ],
+}
+const partnerStand: Actor = {
+  image: picture(new URL('../../assets/actors/partner-stand.webp', import.meta.url), 880),
+  size: 0.092,
+  partner: true,
+  frames: [
+    [80, 0, 360, 425, 170, 345, 6],
+    [530, 10, 795, 425, 610, 780, 207],
+  ],
+}
+// 斜射跑动图集：上排斜上、下排斜下，各四个步态。静止时用上面的站定图集，腾空用下面的腾空图集。
 const heroRun: Actor = {
   image: picture(new URL('../../assets/actors/hero-diagonal.webp', import.meta.url), 1774),
   size: 0.092,
@@ -201,7 +218,7 @@ const partnerAir: Actor = {
     [768, 0, 1152, 336, 912, 933, 8],
   ],
 }
-const actors = [hero, ...uniforms.flat(), ...crowd, aim, partnerBody, partnerAim, heroRun, partnerRun, heroAir, partnerAir]
+const actors = [hero, ...uniforms.flat(), ...crowd, aim, partnerBody, partnerAim, heroStand, partnerStand, heroRun, partnerRun, heroAir, partnerAir]
 // 只处理缓存中的布料色域，避免改变皮肤、枪械和透明遮罩。
 function uniform(ctx: Pen, partner: boolean) {
   const pixels = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height)
@@ -437,8 +454,8 @@ function framing(angle: number, p: Pose): [Actor, number] {
     }
     const steep = Math.abs(angle) >= 1.2
     if (p.air !== undefined && !(steep && angle > 0)) return [p.partner ? partnerAir : heroAir, steep ? 2 : angle > 0 ? 1 : 0]
-    actor = p.partner ? partnerAim : aim
-    frame = (angle > 0 ? 2 : 0) + (steep ? 0 : 1)
+    actor = steep ? (p.partner ? partnerAim : aim) : p.partner ? partnerStand : heroStand
+    frame = angle > 0 ? 1 : 0
   }
   return [actor, frame]
 }
@@ -457,6 +474,20 @@ export function muzzle(x: number, y: number, dir: number, angle: number, p: Pose
   return {
     x: x + dir * ((mx - pivot) * s - (p.kick ?? 0) * 0.8),
     y: y + (p.landing ? 0.6 : 0) + (my - b) * s,
+  }
+}
+// 河水盖在人物身上。水面以下的身体再半透明补画一遍，趴进水里也找得到自己。在河水之后画。
+export function drawWaders(c: Pen, g: { players: readonly Player[]; time: number }) {
+  for (const p of g.players) {
+    if (!p.active || p.y <= waterSurface || p.faded(g.time)) continue
+    c.save()
+    c.beginPath()
+    c.rect(p.x - 60, waterSurface + 1, 120, H - waterSurface)
+    c.clip()
+    // 站着时上身露在水面外，双腿只淡淡透出，免得像站在水面上。
+    c.globalAlpha = p.low ? 0.65 : 0.2
+    soldier(c, p.x, p.y, p.dir, p.angle, p.pose(g.time))
+    c.restore()
   }
 }
 // 受击遮罩按两倍逻辑分辨率缓存，避免细枪管在缩小时消失。

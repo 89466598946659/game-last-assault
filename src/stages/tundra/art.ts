@@ -1,11 +1,13 @@
 import { H, W, clamp01, groundY, scale } from '../../game/constants'
 import { fortSink } from '../../game/geometry'
-import { BRIDGE, SOLID, type Platform } from '../../game/layout'
+import { BRIDGE, SOLID, toPlatforms, type Platform } from '../../game/layout'
 import { beastSpec, type BossGun } from '../../game/units'
-import { box, cliffs, cut, deepen, glare, load, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import { drawWaders } from '../../render/actors'
+import { box, cut, deepen, glare, load, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
 import { drawWater } from '../../render/effects'
 import { grain, heatGlow, iceChips, snowflakes } from '../../render/grains'
 import { coreFlash } from '../../render/machines'
+import { mesas, riverbanks } from '../../render/outcrop'
 import { drawPlatform } from '../../render/props'
 import { drawGlare, drawGunDamage, hitGlow, plume } from '../../render/sites'
 import { blizzard, cave, gate, ice, icicleShake, lakes, tundraLayout } from './layout'
@@ -192,6 +194,8 @@ function drawGate(c: Pen, x: number, y: number, open: number) {
 }
 
 let snowfield: HTMLCanvasElement
+let hills: ReturnType<typeof mesas>
+let banks: ReturnType<typeof riverbanks>
 let cavern: HTMLCanvasElement
 let snowcap: HTMLCanvasElement
 let mouth: HTMLCanvasElement
@@ -275,6 +279,8 @@ export async function prepareTundra() {
     cut(c, frost, 0, 90, 1536, 338, 0, 0, 276, 60.8)
     deepen(c, 276, 38, 62, 0.8, l => cut(l, frost, 0, 240, 1536, 188, 0, 0, 276, 62))
   })
+  hills = mesas(toPlatforms(tundraLayout.terrain), (c, x, y, w) => pave(c, snowfield, x, y - 1.4, w, x, x + w))
+  banks = riverbanks(toPlatforms(tundraLayout.terrain), lakes, 1.4, (c, x, y, w) => pave(c, snowfield, x, y, w, x, x + w))
   // 每段冰面单独预绘，两端渐隐到积雪里；连到关底的一端不收边。
   const sheet = seamless(206, 36, 24, c => {
     c.imageSmoothingQuality = 'high'
@@ -394,20 +400,21 @@ export function tundraPlatform(c: Pen, p: Platform, g: TundraRun) {
     return
   }
   if (p.type !== SOLID) {
-    drawPlatform(c, p.x, p.y, p.w, false)
+    drawPlatform(c, p.x, p.y, p.w, false, 'frosty')
     c.drawImage(snowcap, 0, 0, p.w * scale, snowcap.height, p.x, p.y - 1.4, p.w, 5)
     return
   }
   const left = Math.max(p.x, g.cam - 8)
   const right = Math.min(p.x + p.w, g.cam + W + 8)
-  pave(c, snowfield, p.x, p.y - 1.4, p.w, left, right)
-  if (p.y < 200) cliffs(c, p.x, p.y, p.w)
+  pave(c, snowfield, p.x, (hills.base(p) ?? p.y) - 1.4, p.w, left, right)
   ice.forEach(([x, w], i) => {
     if (x >= p.x && x < p.x + p.w && x < right && x + w > left) c.drawImage(glaze[i], x, p.y - 1, w, 36)
   })
 }
 
 export function tundraMachinery(c: Pen, g: TundraRun) {
+  hills.draw(c, g.cam, W)
+  banks.draw(c, g.cam, W)
   for (const i of g.icicles) if (i.x > g.cam - 20 && i.x < g.cam + W + 20) drawIcicle(c, i)
   for (const b of g.beasts) {
     if (b.life <= 0 || b.x < g.cam - 40 || b.x > g.cam + W + 40) continue
@@ -607,6 +614,8 @@ export function tundraVeil(c: Pen, g: TundraRun) {
 // 预警和炮弹画在雪幕之上，暴雪中也看得清。
 export function tundraForeground(c: Pen, g: TundraRun) {
   for (const [x, w] of lakes) if (x + w > g.cam && x < g.cam + W) drawWater(c, x, w, g.time)
+  drawWaders(c, g)
+  banks.submerged(c, g.cam, W)
   if (g.finale) return
   if (!g.inFort) return
   const m = g.tank

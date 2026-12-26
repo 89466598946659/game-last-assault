@@ -1,7 +1,8 @@
 import { barrelHeight, barrelWidth } from '../game/geometry'
-import { BRIDGE, STEEL } from '../game/layout'
+import { scale } from '../game/constants'
+import { BRIDGE } from '../game/layout'
 import { Supply } from '../game/weapons'
-import { cut, load, picture, texture, type Pen } from './art'
+import { cut, load, picture, texture, tint, type Pen } from './art'
 
 type Tile = HTMLCanvasElement
 
@@ -26,11 +27,56 @@ function weaponCase(base: Tile, letter: string) {
 const transport = picture(new URL('../../assets/actors/transport.webp', import.meta.url))
 let barrel: Tile
 let supplies: Record<Supply, Tile>
-const platforms = new Map<number, Tile>()
+// 钢架外观：lit 为原图的青色灯条，其余关卡熄掉灯条。mossy 长苔藓，rusty 偏锈红，frosty 偏冷。
+export type Finish = 'lit' | 'mossy' | 'rusty' | 'frosty'
+const casts: Partial<Record<Finish, string>> = { mossy: '#2c3a1a38', rusty: '#5a240c4a', frosty: '#1c3c5c50' }
+const platformHeight = 15
+const mossHeight = 13
+let steelwork: { lit: Tile; bare: Tile }
+let moss: HTMLImageElement
+const platforms = new Map<string, Tile>()
 const decks = new Map<number, Tile>()
 const towers = new Map<number, Tile>()
 // 桥塔压在两岸上，即使端部踏板坍塌也有支撑。原图塔身约占全宽的 5%。
 const towerWidth = (span: number) => Math.round(span / 0.9)
+
+// 熄掉灯条：青色像素换成同等明暗的深色钢面，铆钉和锈迹不变。
+function unlit(source: Tile) {
+  const canvas = document.createElement('canvas')
+  canvas.width = source.width
+  canvas.height = source.height
+  const c = canvas.getContext('2d', { willReadFrequently: true })!
+  c.drawImage(source, 0, 0)
+  const pixels = c.getImageData(0, 0, canvas.width, canvas.height)
+  const d = pixels.data
+  for (let i = 0; i < d.length; i += 4) {
+    const excess = Math.min(1, Math.max(0, (Math.min(d[i + 1], d[i + 2]) - d[i] - 6) / 34))
+    if (!excess) continue
+    const dark = 16 + d[i + 1] * 0.1
+    d[i] += (dark * 1.15 - d[i]) * excess
+    d[i + 1] += (dark - d[i + 1]) * excess
+    d[i + 2] += (dark * 0.92 - d[i + 2]) * excess
+  }
+  c.putImageData(pixels, 0, 0)
+  return canvas
+}
+// 同宽同外观的钢架共用一张贴图。苔藓按宽度从素材的不同位置取，各块不重样。
+function platformTile(w: number, finish: Finish) {
+  const key = `${finish}${w}`
+  let tile = platforms.get(key)
+  if (tile) return tile
+  tile = texture(w, finish === 'mossy' ? platformHeight + 3 : platformHeight, c => {
+    c.imageSmoothingQuality = 'high'
+    c.drawImage(finish === 'lit' ? steelwork.lit : steelwork.bare, 0, 0, w, platformHeight)
+    const cast = casts[finish]
+    if (cast) tint(c, w, platformHeight, cast)
+    if (finish !== 'mossy') return
+    const span = w * 5.6
+    cut(c, moss, (w * 37) % (1536 - span), 0, span, 266, 0.5, 0.6, w - 1, mossHeight)
+  })
+  platforms.set(key, tile)
+  return tile
+}
 
 export async function prepareProps(
   terrain: readonly { type: number; w: number }[],
@@ -41,7 +87,8 @@ export async function prepareProps(
   const kit = picture(new URL('../../assets/props/medkit.webp', import.meta.url), 1402)
   const steel = picture(new URL('../../assets/props/platform.webp', import.meta.url), 2172)
   const bridge = picture(new URL('../../assets/props/bridge.webp', import.meta.url))
-  await load(drum, ammo, kit, steel, bridge, transport)
+  moss = picture(new URL('../../assets/props/moss.webp', import.meta.url), 1536)
+  await load(drum, ammo, kit, steel, bridge, transport, moss)
   barrel = crop(drum, 124, 32, 836, 1387, barrelWidth, barrelHeight)
   const base = crop(ammo, 26, 80, 1404, 920, 26, 19)
   supplies = {
@@ -51,8 +98,9 @@ export async function prepareProps(
     L: weaponCase(base, 'L'),
     H: crop(kit, 10, 28, 1388, 1070, 25, 20),
   }
+  const lit = crop(steel, 10, 240, 2152, 266, 160, platformHeight * 1.4)
+  steelwork = { lit, bare: unlit(lit) }
   for (const { type, w } of terrain) {
-    if (type === STEEL && !platforms.has(w)) platforms.set(w, crop(steel, 10, 240, 2152, 266, w, 15))
     // 取桥面两个铆接点之间的重复单元，踏板倒计时互相独立。
     if (type === BRIDGE && !decks.has(w)) decks.set(w, crop(bridge, 305, 632, 467, 58, w, 11))
   }
@@ -81,9 +129,13 @@ export function drawBridge(c: Pen, x: number, y: number, w: number, time: number
   }
 }
 
-export function drawPlatform(c: Pen, x: number, y: number, w: number, bridge: boolean) {
-  if (bridge) c.drawImage(decks.get(w)!, x, y, w, 11)
-  else c.drawImage(platforms.get(w)!, x, y, w, 15)
+export function drawPlatform(c: Pen, x: number, y: number, w: number, bridge: boolean, finish: Finish = 'lit') {
+  if (bridge) {
+    c.drawImage(decks.get(w)!, x, y, w, 11)
+    return
+  }
+  const tile = platformTile(w, finish)
+  c.drawImage(tile, x, y, w, tile.height / scale)
 }
 
 export function drawBarrel(c: Pen, x: number, y: number) {

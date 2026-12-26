@@ -7,6 +7,8 @@ export const turretReach = 22
 export const turretSide = 24
 export const turretTop = 33
 export const turretCap = 16
+// 趴下时离土墙的最小距离：身体和枪前后各伸出约 22 像素，岩壁画面还会向外鼓出约 6 像素。
+export const proneReach = 28
 // 地堡炮嵌在地面下方，炮耳到地表的深度和炮管长度。
 export const bunkerDepth = 28
 export const bunkerReach = 20

@@ -4,7 +4,7 @@ import { SOLID, type Platform } from '../../game/layout'
 import { larvaSpec } from '../../game/units'
 import { soldier } from '../../render/actors'
 import {
-  aftermath, box, cliffs, cut, glare, load, once, oval, pave, picture, seamless, spriteSet, texture, wellWall, type Crop, type Pen,
+  aftermath, box, brighten, cut, glare, load, once, oval, pave, picture, seamless, spriteSet, texture, wellWall, type Crop, type Pen,
 } from '../../render/art'
 import { flameJet, flames, heatGlow } from '../../render/grains'
 import { drawIncoming } from '../../render/hud'
@@ -81,6 +81,11 @@ let wall: HTMLCanvasElement
 let hallway: HTMLCanvasElement
 let girder: HTMLCanvasElement
 let plating: HTMLCanvasElement
+// 高出地板的机座正面，以及液池两侧的槽壁。
+let casing: HTMLCanvasElement
+let post: HTMLCanvasElement
+const postWidth = 7
+const poolDepth = 60
 let limb: HTMLCanvasElement
 // 触手受击时叠加的亮图：肢节和前端各一张，提亮方式相同，整条一起亮。
 let struckLimb: HTMLCanvasElement
@@ -123,6 +128,18 @@ export async function prepareLab() {
     c.imageSmoothingQuality = 'high'
     cut(c, corridor, 20, 604, 1620, 156, 0, 0, platingWidth + 20, 60)
     cut(c, corridor, 320, 604, 1620, 156, 0, 60, platingWidth + 20, 60)
+  })
+  // 墙板原图太暗，机座叠加一遍提亮，和背后的走廊分开。
+  casing = seamless(platingWidth, 60, 20, c => {
+    c.imageSmoothingQuality = 'high'
+    cut(c, corridor, 320, 604, 1620, 156, 0, 0, platingWidth + 20, 60)
+    brighten(c, 1.9)
+  })
+  // 立柱：横梁贴图转成竖向。
+  post = texture(postWidth, 80, c => {
+    c.imageSmoothingQuality = 'high'
+    c.rotate(Math.PI / 2)
+    cut(c, labware, 480, 581, 420, 52, 0, -postWidth, 80, postWidth)
   })
   // 触手的一段，两端裁掉圆头，方便首尾相接。
   limb = texture(limbWidth, limbHeight, c => {
@@ -197,6 +214,7 @@ export function labBackground(c: Pen, g: LabRun) {
   }
 }
 export function labScenery(c: Pen, g: LabRun) {
+  if (g.leg === 'hall') for (const [x, w] of pools) if (x + w > g.cam && x < g.cam + W) tank(c, x, w)
   for (const v of g.vats) {
     if (v.x < g.cam - 30 || v.x > g.cam + W + 30) continue
     const breaking = v.age >= 0 && v.age < larvaSpec.hatch
@@ -233,6 +251,61 @@ function slab(c: Pen, x: number, y: number, w: number) {
     box(c, at, y, 3, 0.8, '#8d999e')
   }
 }
+// 机座：立在地板上的箱体，正面墙板、两侧立柱、底部贴地的阴影。
+function plinth(c: Pen, { x, y, w }: Platform) {
+  const top = y + girderHeight - 1
+  const tall = hallY - top
+  c.save()
+  c.beginPath()
+  c.rect(x, top, w, tall)
+  c.clip()
+  // 墙板的接缝落在箱体底部，上下两层机座错开花纹。
+  for (let at = hallY - 60; at > top - 60; at -= 60) pave(c, casing, x, at, w, x, x + w)
+  const shade = c.createLinearGradient(0, top, 0, hallY)
+  shade.addColorStop(0, '#02060ab8')
+  shade.addColorStop(Math.min(0.9, 7 / tall), '#02060a28')
+  shade.addColorStop(1, '#02060a78')
+  c.fillStyle = shade
+  c.fillRect(x, top, w, tall)
+  for (const at of [x, x + w - postWidth]) {
+    box(c, at === x ? at + postWidth : at - 1.6, top, 1.6, tall, '#02060a90')
+    c.drawImage(post, 0, 0, post.width, tall * scale, at, top, postWidth, tall)
+  }
+  c.restore()
+  slab(c, x, y, w)
+  box(c, x - 2, hallY - 1.2, w + 4, 1.8, '#02060a99')
+}
+// 液池的槽：后壁在人物身后，槽壁和沿口在液体前面。
+function tank(c: Pen, x: number, w: number) {
+  pave(c, casing, x, hallY + 2, w, x, x + w)
+  const shade = c.createLinearGradient(0, hallY, 0, hallY + poolDepth)
+  shade.addColorStop(0, '#02060a50')
+  shade.addColorStop(0.25, '#02060a90')
+  shade.addColorStop(1, '#02060ae0')
+  c.fillStyle = shade
+  c.fillRect(x, hallY, w, poolDepth)
+  box(c, x, hallY, w, 1.4, '#6f7d83')
+  box(c, x, hallY + 1.4, w, 2.2, '#02060ab0')
+}
+function tankRim(c: Pen, x: number, w: number) {
+  for (const side of [0, 1]) {
+    const edge = side ? x + w : x
+    const dir = side ? -1 : 1
+    // 液体贴着槽壁处变暗，槽壁朝里的一面映着绿光。
+    const shade = c.createLinearGradient(edge + dir * postWidth * 0.6, 0, edge + dir * 20, 0)
+    shade.addColorStop(0, '#010d0cd0')
+    shade.addColorStop(1, '#010d0c00')
+    c.fillStyle = shade
+    c.fillRect(side ? edge - 20 : edge, hallY + 13, 20, poolDepth)
+    c.drawImage(post, edge - postWidth * 0.4 - (side ? postWidth * 0.2 : 0), hallY + 0.5, postWidth, poolDepth)
+    box(c, side ? edge - postWidth * 0.6 : edge + postWidth * 0.6 - 0.6, hallY + 16, 0.6, poolDepth, '#4fe0b466')
+  }
+  const deep = c.createLinearGradient(0, hallY + 24, 0, hallY + 55)
+  deep.addColorStop(0, '#010d0c00')
+  deep.addColorStop(1, '#010d0cd8')
+  c.fillStyle = deep
+  c.fillRect(x, hallY + 24, w, poolDepth - 24)
+}
 export function labPlatform(c: Pen, p: Platform, g: LabRun) {
   if (p.x >= liftX && p.y === floorY) {
     // 货梯，梯板下的机械结构随镜头固定不动。
@@ -244,6 +317,10 @@ export function labPlatform(c: Pen, p: Platform, g: LabRun) {
     slab(c, p.x, p.y, p.w)
     return
   }
+  if (p.y < hallY) {
+    plinth(c, p)
+    return
+  }
   const left = Math.max(p.x, g.cam)
   const right = Math.min(p.x + p.w, g.cam + W)
   pave(c, plating, p.x, p.y + 10, p.w, left, right)
@@ -252,7 +329,6 @@ export function labPlatform(c: Pen, p: Platform, g: LabRun) {
   depth.addColorStop(1, '#02060ac0')
   c.fillStyle = depth
   c.fillRect(left, p.y + 10, Math.max(0, right - left), 120)
-  if (p.y < hallY || p.w < 1010) cliffs(c, p.x, p.y, p.w, g.camY + H)
   c.save()
   c.beginPath()
   c.rect(left, p.y - 1, Math.max(0, right - left), girderHeight + 2)
@@ -600,12 +676,14 @@ function culture(c: Pen, x: number, y: number, w: number, depth: number, time: n
   c.rect(x, y - 40, w, depth + 40)
   c.clip()
   // 液体自身发光，映亮上方的井壁。
-  const halo = c.createLinearGradient(0, y - 34, 0, y)
+  // 小池子只映亮槽口以内，不在走廊墙上留下方形光块。
+  const reach = size < 1 ? 13 : 34
+  const halo = c.createLinearGradient(0, y - reach, 0, y)
   halo.addColorStop(0, '#1fd69a00')
   halo.addColorStop(1, '#1fd69a2e')
   c.globalCompositeOperation = 'lighter'
   c.fillStyle = halo
-  c.fillRect(x, y - 34, w, 34)
+  c.fillRect(x, y - reach, w, reach)
   c.globalCompositeOperation = 'source-over'
   // 靠里的一排浪略高略暗，与前排错开，看得出液面有纵深。
   const back = y - 3.2 * size
@@ -677,7 +755,11 @@ function culture(c: Pen, x: number, y: number, w: number, depth: number, time: n
   c.restore()
 }
 export function labForeground(c: Pen, g: LabRun) {
-  if (g.camY > hallY - H - 40) for (const [x, w] of pools) if (x + w > g.cam && x < g.cam + W) culture(c, x, hallY + 16, w, 60, g.time, 0.4)
+  if (g.camY > hallY - H - 40) for (const [x, w] of pools) {
+    if (x + w <= g.cam || x >= g.cam + W) continue
+    culture(c, x, hallY + 16, w, 60, g.time, 0.4)
+    tankRim(c, x, w)
+  }
   if ((g.leg === 'well' || (g.leg === 'lift' && g.cam < liftX)) && g.fluidY < g.camY + H + 4)
     culture(c, Math.max(wellX, g.cam), g.fluidY, liftX - Math.max(wellX, g.cam), g.camY + H - g.fluidY + 4, g.time)
 }

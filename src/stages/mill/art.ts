@@ -569,7 +569,7 @@ export function millPlatform(c: Pen, p: Platform, g: MillRun) {
     deck(c, p.x, p.y, p.w, g.cam)
     if (p.y < groundY || pools.some(([x, w]) => x === p.x + p.w || x + w === p.x)) cliffs(c, p.x, p.y, p.w)
   } else if (p.y === slingY) drawSling(c, p, g)
-  else drawPlatform(c, p.x, p.y, p.w, false)
+  else drawPlatform(c, p.x, p.y, p.w, false, 'rusty')
 }
 export function millLine(c: Pen, g: MillRun) {
   for (const [x, w, speed] of belts)

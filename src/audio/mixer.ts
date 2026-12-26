@@ -28,9 +28,7 @@ const trackLevel = 0.1
 // 声音槽位：同一槽位同时只保留一个声音。
 export const Slot = {
   gun: 'gun',
-  hold: 'hold',
   gun2: 'gun2',
-  hold2: 'hold2',
   ui: 'ui',
   type: 'type',
   pickup: 'pickup',
@@ -53,7 +51,6 @@ const levels: Record<string, number> = {
   'shot-rifle': 0.09,
   'shot-spread': 0.11,
   'shot-machine': 0.1,
-  'shot-machine-burst': 0.1,
   'shot-laser': 0.11,
   'pickup-weapon': 0.09,
   'pickup-heal': 0.09,
@@ -71,7 +68,8 @@ const levels: Record<string, number> = {
   select: 0.07,
   click: 0.11,
   blaze: 0.08,
-  beam: 0.09,
+  // 音调低，又与心跳和首领配乐同时响，要比别的音效大才听得见。
+  beam: 0.2,
   whoosh: 0.07,
   type: 0.02,
   'enemy-shot': 0.05,
@@ -124,11 +122,6 @@ export function fade(v: Voice | undefined, time = 0.012) {
   } catch {
     // 已经停止。
   }
-}
-// 淡出两名玩家的 M 连发循环。
-export function endHold(time?: number) {
-  fade(slots.hold, time)
-  fade(slots.hold2, time)
 }
 interface PlayOptions {
   bus?: GainNode

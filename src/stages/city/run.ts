@@ -602,11 +602,7 @@ export class CityRun extends RouteRun {
     const dx = core.x - b.x
     const dy = core.y - b.y
     if (Math.hypot(dx, dy) < coreSize) {
-      if (this.entering) {
-        sfx.impact(true)
-        return true
-      }
-      this.hitBoss(b.damage, core.x, core.y)
+      if (!this.entering) this.hitBoss(b.damage, core.x, core.y)
       return true
     }
     // 朝着核心飞的子弹放行，等它实际到达。
@@ -619,13 +615,11 @@ export class CityRun extends RouteRun {
       this.hitBossGun(this.guns[i], b, elbow.x, elbow.y)
       return true
     }
-    const solid =
+    return (
       segmentDistance(b.x, b.y, chest, neck) < 21 ||
       segmentDistance(b.x, b.y, hip, chest) < 15 ||
       legs.some(leg => Math.min(segmentDistance(b.x, b.y, leg.hip, leg.knee), segmentDistance(b.x, b.y, leg.knee, leg.ankle)) < 8)
-    if (!solid) return false
-    sfx.impact(true)
-    return true
+    )
   }
 }
 

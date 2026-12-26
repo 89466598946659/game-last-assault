@@ -1,13 +1,14 @@
 import { H, W, groundY, scale } from '../../game/constants'
-import { SOLID, BRIDGE, type Platform } from '../../game/layout'
+import { SOLID, BRIDGE, toPlatforms, type Platform } from '../../game/layout'
 import { stalkerSpec } from '../../game/units'
-import { soldier } from '../../render/actors'
+import { drawWaders, soldier } from '../../render/actors'
 import { box, cut, load, oval, pave, picture, poseSheet, seamless, texture, type Pen } from '../../render/art'
 import { drawWater } from '../../render/effects'
 import { drawFort } from '../../render/machines'
+import { mesas, riverbanks } from '../../render/outcrop'
 import { drawBridge, drawPlatform } from '../../render/props'
 import { drawSites, plume, type Site } from '../../render/sites'
-import { inMeadow, meadows, rivers } from './layout'
+import { inMeadow, jungleLayout, meadows, rivers } from './layout'
 import type { JungleRun, Stalker } from './run'
 
 const jungle = picture(new URL('../../../assets/scenery/jungle.webp', import.meta.url))
@@ -35,6 +36,9 @@ const sites: readonly Site[] = [
 ]
 
 let backdrop: HTMLCanvasElement
+let soil: HTMLCanvasElement
+let hills: ReturnType<typeof mesas>
+let banks: ReturnType<typeof riverbanks>
 // 高草贴图。前排盖住人物下半身，后排在人物身后；底边略低于地面。
 const grassTile = 112
 const front = 25
@@ -73,6 +77,18 @@ export async function prepareJungle() {
     c.fillStyle = fade
     c.fillRect(0, 0, tuftWidth, height)
   })
+  // 长满苔藓的岩层，越深越暗。
+  soil = seamless(242, 154, 24, c => {
+    c.imageSmoothingQuality = 'high'
+    c.drawImage(rock, 0, 0, rock.width, rock.height, 0, 0, 266, 164)
+    const shade = c.createLinearGradient(0, 0, 0, 84)
+    shade.addColorStop(0, '#1e301612')
+    shade.addColorStop(1, '#06181bdd')
+    c.fillStyle = shade
+    c.fillRect(0, 0, 266, 154)
+  })
+  hills = mesas(toPlatforms(jungleLayout.terrain), (c, x, y, w) => pave(c, soil, x, y, w, x, x + w))
+  banks = riverbanks(toPlatforms(jungleLayout.terrain), rivers, 0, (c, x, y, w) => pave(c, soil, x, y, w, x, x + w))
   tuft = clump(56, 390, front)
   bush = clump(644, 334, back)
   backdrop = texture(576, H, (c) => {
@@ -97,29 +113,6 @@ export function jungleBackground(c: Pen, { cam, camEnd, time }: JungleRun) {
     c.arc(x, y, 0.24 + (i % 3) * 0.12, 0, Math.PI * 2)
     c.fill()
   }
-}
-
-const tiles = new Map<number, HTMLCanvasElement>()
-function ground(c: Pen, x: number, y: number, w: number) {
-  let tile = tiles.get(w)
-  if (!tile) {
-    tile = texture(w, 154, ctx => paintRock(ctx, w))
-    tiles.set(w, tile)
-  }
-  c.drawImage(tile, x, y, w, 154)
-}
-
-function paintRock(c: Pen, w: number) {
-  const width = 242
-  for (let left = 0; left < w; left += width) {
-    const span = Math.min(width, w - left)
-    c.drawImage(rock, 0, 0, (rock.width * span) / width, rock.height, left, 0, span, 154)
-  }
-  const shade = c.createLinearGradient(0, 0, 0, 84)
-  shade.addColorStop(0, '#1e301612')
-  shade.addColorStop(1, '#06181bdd')
-  c.fillStyle = shade
-  c.fillRect(0, 0, w, 154)
 }
 
 const visible = (g: JungleRun, x: number, w: number) => x + w >= g.cam && x <= g.cam + W
@@ -176,6 +169,8 @@ export function drawStalker(c: Pen, s: Pick<Stalker, 'x' | 'y' | 'state' | 'face
   c.restore()
 }
 export function jungleMachinery(c: Pen, g: JungleRun) {
+  hills.draw(c, g.cam, W)
+  banks.draw(c, g.cam, W)
   for (const s of g.stalkers) if (s.life > 0 && visible(g, s.x - 30, 60)) drawStalker(c, s)
 }
 // 前排草在人物之前、子弹之后。
@@ -199,12 +194,15 @@ export function jungleVeil(c: Pen, g: JungleRun) {
     c.restore()
   }
 }
-export function junglePlatform(c: Pen, p: Platform) {
-  if (p.type === SOLID) ground(c, p.x, p.y, p.w)
-  else drawPlatform(c, p.x, p.y, p.w, p.type === BRIDGE)
+export function junglePlatform(c: Pen, p: Platform, g: JungleRun) {
+  // 地台先铺脚下的地面，岩壁由 hills 统一画。
+  if (p.type === SOLID) pave(c, soil, p.x, hills.base(p) ?? p.y, p.w, Math.max(p.x, g.cam - 8), Math.min(p.x + p.w, g.cam + W + 8))
+  else drawPlatform(c, p.x, p.y, p.w, p.type === BRIDGE, 'mossy')
 }
 export function jungleWater(c: Pen, g: JungleRun) {
   for (const [x, w] of rivers) if (visible(g, x, w)) drawWater(c, x, w, g.time)
+  drawWaders(c, g)
+  banks.submerged(c, g.cam, W)
 }
 export function jungleBoss(c: Pen, g: JungleRun) {
   if (g.cam + W <= g.layout.bossX) return

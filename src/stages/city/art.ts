@@ -1,16 +1,18 @@
 import { H, W, groundY } from '../../game/constants'
 import { fortSink } from '../../game/geometry'
-import { BRIDGE, SOLID, type Platform } from '../../game/layout'
+import { BRIDGE, SOLID, toPlatforms, type Platform } from '../../game/layout'
 import { spitterSpec } from '../../game/units'
-import { box, cliffs, cut, deepen, dusk, fallShadow, glare, load, oval, pave, picture, poseSheet, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import { drawWaders } from '../../render/actors'
+import { box, cut, deepen, dusk, fallShadow, glare, load, oval, pave, picture, poseSheet, seamless, struck, texture, tint, type Pen } from '../../render/art'
 import { drawWater, ember } from '../../render/effects'
 import { drawIncoming } from '../../render/hud'
 import { coreFlash } from '../../render/machines'
 import { ashes, grain, heatGlow, puff, rubbleChips, slime } from '../../render/grains'
+import { mesas, riverbanks } from '../../render/outcrop'
 import { drawBridge, drawPlatform } from '../../render/props'
 import { drawGlare, drawGunDamage, drawSites, plume, type Site } from '../../render/sites'
 import { colossusPose, coreSize, moves, spineBend, type ColossusPose } from './colossus'
-import { floods, slabWarning, slabWidth } from './layout'
+import { cityLayout, floods, slabWarning, slabWidth } from './layout'
 import { slabY, type CityRun } from './run'
 
 const skyline = picture(new URL('../../../assets/scenery/city.webp', import.meta.url))
@@ -85,6 +87,11 @@ const sites: readonly Site[] = [
 ]
 
 let ground: HTMLCanvasElement
+let hills: ReturnType<typeof mesas>
+let banks: ReturnType<typeof riverbanks>
+// 悬空平台是断裂的预制楼板，按宽度预绘。
+const slabs = new Map<number, HTMLCanvasElement>()
+const slabHeight = 17
 let struckCar: HTMLCanvasElement
 export async function prepareCity() {
   await load(skyline, street, road, mutants, giant)
@@ -125,6 +132,17 @@ export async function prepareCity() {
     c.fillRect(0, 0, 276, 59)
     deepen(c, 276, 34, 62, 0.5, l => cut(l, road, 0, 118, 1536, 212, 0, 0, 276, 62))
   })
+  const terrain = toPlatforms(cityLayout.terrain)
+  hills = mesas(terrain, (c, x, y, w) => pave(c, ground, x, y - 1, w, x, x + w))
+  banks = riverbanks(terrain, floods, 1, (c, x, y, w) => pave(c, ground, x, y, w, x, x + w))
+  for (const { type, w } of terrain) {
+    if (type === SOLID || type === BRIDGE || slabs.has(w)) continue
+    slabs.set(w, texture(w, slabHeight, c => {
+      c.imageSmoothingQuality = 'high'
+      const [x, y, sw, sh] = props.slab
+      cut(c, street, x, y, sw, sh, 0, 0, w, slabHeight)
+    }))
+  }
   limbs = {
     torso: limb([112, 0, 368, 522], torsoSize),
     upperArm: limb([652, 24, 272, 468], 0.105),
@@ -176,16 +194,21 @@ export function cityPlatform(c: Pen, p: Platform, g: CityRun) {
     slabBody(c, p.x, p.y)
     return
   }
+  if (p.type === BRIDGE) {
+    drawPlatform(c, p.x, p.y, p.w, true)
+    return
+  }
   if (p.type !== SOLID) {
-    drawPlatform(c, p.x, p.y, p.w, p.type === BRIDGE)
+    c.drawImage(slabs.get(p.w)!, p.x, p.y - 1, p.w, slabHeight)
     return
   }
   // 路面碎石略高出碰撞面。
-  pave(c, ground, p.x, p.y - 1, p.w, Math.max(p.x, g.cam), Math.min(p.x + p.w, g.cam + W))
-  if (p.y < 200) cliffs(c, p.x, p.y, p.w)
+  pave(c, ground, p.x, (hills.base(p) ?? p.y) - 1, p.w, Math.max(p.x, g.cam), Math.min(p.x + p.w, g.cam + W))
 }
 export function cityWater(c: Pen, g: CityRun) {
   for (const [x, w] of floods) if (x + w > g.cam && x < g.cam + W) drawWater(c, x, w, g.time)
+  drawWaders(c, g)
+  banks.submerged(c, g.cam, W)
 }
 
 // 沿落点范围倾泻的灰雾，由大小不一的尘团叠成，左右边缘与楼板对齐。
@@ -211,6 +234,8 @@ function slabBody(c: Pen, x: number, y: number) {
   c.drawImage(tiles.slab, x, y - 1, slabWidth, heightOf('slab'))
 }
 export function cityMachinery(c: Pen, g: CityRun) {
+  hills.draw(c, g.cam, W)
+  banks.draw(c, g.cam, W)
   for (const slab of g.slabs) {
     if (slab.x + slabWidth < g.cam || slab.x > g.cam + W || slab.age < 0) continue
     if (slab.deck.timer < 0) continue

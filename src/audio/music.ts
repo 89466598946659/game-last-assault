@@ -1,5 +1,5 @@
 // 首页开场曲与战斗配乐。
-import { Slot, bossTrack, ctx, dropFinale, endHold, endingTrack, fade, gameOverTrack, intros, music, play, slots, stageTrack, storyTrack, titleTrack, unlock, type Voice } from './mixer'
+import { Slot, bossTrack, ctx, dropFinale, endingTrack, fade, gameOverTrack, intros, music, play, slots, stageTrack, storyTrack, titleTrack, unlock, type Voice } from './mixer'
 import { loadSamples, ready } from './samples'
 
 export let musicOn = true
@@ -103,10 +103,7 @@ export function soundtrack(active: boolean, stage?: number) {
     fade(track, 0.03)
     track = undefined
   }
-  if (!active) {
-    endHold(0.02)
-    return
-  }
+  if (!active) return
   if (stage) {
     offset = 0
     fade(slots[Slot.ui])

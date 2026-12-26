@@ -259,6 +259,7 @@ export abstract class RouteRun extends Run {
     this.scorch(barrel.x, barrel.y, barrelBlast, b)
     return true
   }
+  // 各首领的外壳、合着的护盾和肉壁只挡弹、不出声，与魂斗罗一致：听到命中声就是扣到了血。
   // 首领外壳挡下所有子弹，只有圆形核心会扣血，炮口可单独击毁。
   protected hitArmor(b: Bullet, dt: number): boolean {
     const { bossX } = this.layout
@@ -284,10 +285,7 @@ export abstract class RouteRun extends Run {
     const armorTop = b.vy < 0 ? groundY + fortGuns.upper + 7 : groundY - 120
     if (!this.inFort || b.x < bossX || b.y <= armorTop || b.y > groundY) return false
     const halfChord = Math.sqrt(Math.max(0, coreRadius ** 2 - offset ** 2))
-    if (Math.abs(offset) > coreRadius || along < -halfChord) {
-      sfx.impact(true)
-      return true
-    }
+    if (Math.abs(offset) > coreRadius || along < -halfChord) return true
     if (along - halfChord > speed * dt) return false
     this.hitBoss(b.damage, x, y)
     return true

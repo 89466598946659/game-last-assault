@@ -485,9 +485,7 @@ export class TundraRun extends RouteRun {
       this.hitBossGun(this.guns[1], b, m.x + machineGun.x, groundY + machineGun.y)
       return true
     }
-    if (!armor.some(([l, t, r, bottom]) => x >= l && x <= r && y >= t && y <= bottom)) return false
-    sfx.impact(true)
-    return true
+    return armor.some(([l, t, r, bottom]) => x >= l && x <= r && y >= t && y <= bottom)
   }
 }
 

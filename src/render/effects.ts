@@ -118,8 +118,8 @@ export function drawBlast(c: Pen, x: number, y: number, size: number, progress: 
   c.restore()
 }
 
-// 圆形弹芯、炽热内圈和散射光共用一张小贴图，不沿飞行方向拖尾。
-export function projectile(color: string, radius: number, enemy = false) {
+// 圆形弹芯、炽热内圈、深色描边和散射光共用一张小贴图，不沿飞行方向拖尾。敌我画法相同，只换颜色。
+export function projectile(color: string, outline: string, radius: number) {
   return texture(16, 16, c => {
     const light = c.createRadialGradient(8, 8, 0, 8, 8, 8)
     const rim = radius / 8
@@ -132,13 +132,11 @@ export function projectile(color: string, radius: number, enemy = false) {
     light.addColorStop(1, color + '00')
     c.fillStyle = light
     c.fillRect(0, 0, 16, 16)
-    if (enemy) {
-      c.beginPath()
-      c.arc(8, 8, radius, 0, Math.PI * 2)
-      c.strokeStyle = '#38070e'
-      c.lineWidth = 0.75
-      c.stroke()
-    }
+    c.beginPath()
+    c.arc(8, 8, radius, 0, Math.PI * 2)
+    c.strokeStyle = outline
+    c.lineWidth = 0.75
+    c.stroke()
   })
 }
 

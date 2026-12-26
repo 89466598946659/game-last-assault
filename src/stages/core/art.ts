@@ -7,6 +7,7 @@ import {
 } from '../../render/art'
 import { heatGlow } from '../../render/grains'
 import { coreFlash } from '../../render/machines'
+import { shores } from '../../render/outcrop'
 import { drawTransport } from '../../render/props'
 import { plume } from '../../render/sites'
 import { drawLarva, drawSpore, prepareSpecimens } from '../lab/art'
@@ -62,6 +63,7 @@ let throat: HTMLCanvasElement
 let soil: HTMLCanvasElement
 let depths: HTMLCanvasElement
 let acid: HTMLCanvasElement
+let banks: ReturnType<typeof shores>
 let surge: HTMLCanvasElement
 let haze: HTMLCanvasElement
 let door: HTMLCanvasElement
@@ -153,6 +155,10 @@ export async function prepareCore() {
     fade.addColorStop(1, '#0a0308e8')
     c.fillStyle = fade
     c.fillRect(0, 0, soilWidth + 18, soilHeight)
+  })
+  banks = shores(pits, groundY - 2, H - groundY + 2, (c, x, _, w) => {
+    pave(c, soil, x, groundY - 2, w, x, x + w)
+    pave(c, depths, x, groundY + soilHeight - 3, w, x, x + w)
   })
   door = texture(doorWidth, doorHeight, c => {
     c.imageSmoothingQuality = 'high'
@@ -773,6 +779,7 @@ function drawAcid(c: Pen, x: number, w: number, time: number) {
 export function coreForeground(c: Pen, g: CoreRun) {
   if (g.leg === 'route') {
     for (const [x, w] of pits) if (x < g.cam + W && x + w > g.cam) drawAcid(c, x, w, g.time)
+    banks(c, g.cam, W)
     return
   }
   if (g.leg !== 'escape') return

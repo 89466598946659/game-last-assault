@@ -2,6 +2,7 @@ import * as sfx from '../audio'
 import { idle, read, type Input } from '../input'
 import { muzzle, playerCadence, touches } from '../render/actors'
 import {
+  H,
   W,
   climbLine,
   collapseDelay,
@@ -27,7 +28,7 @@ import {
   waterY,
 } from './constants'
 import {
-  bunkerDepth, bunkerReach, clearLength, sinkDuration, sinkStart, turretCap, turretPivot, turretReach, turretSide, turretTop,
+  bunkerDepth, bunkerReach, clearLength, proneReach, sinkDuration, sinkStart, turretCap, turretPivot, turretReach, turretSide, turretTop,
 } from './geometry'
 import { SOLID, STEEL, BRIDGE, type Hint, type Platform } from './layout'
 import { Player } from './player'
@@ -37,11 +38,12 @@ import {
   Supply,
   baseBulletSpeed,
   boostedBulletSpeed,
+  boostedRifleInterval,
   diagonalAngle,
   enemyBulletPace,
   enemyBulletRadius,
-  focusedSpread,
-  followUps,
+  machineBurst,
+  machinePause,
   spread,
   weapons,
 } from './weapons'
@@ -259,7 +261,7 @@ export abstract class Run {
     const goal = Math.min(this.tetheredEnd(lead, end), lead.x - (this.mate(lead) ? duoLeadX : leadX))
     const move = Math.max(0, Math.min(goal - this.cam, maxScroll * dt))
     this.cam += move
-    // 玩家子弹随镜头平移，按屏幕坐标飞行：跑动中斜射在画面上仍是 40 度，不会被卷轴拉陡。
+    // 玩家子弹随镜头平移，按屏幕坐标飞行：跑动中斜射在画面上仍是 45 度，不会被卷轴拉陡。
     for (const b of this.bullets)
       if (!b.enemy) {
         b.x += move
@@ -272,6 +274,11 @@ export abstract class Run {
     for (const p of this.players)
       if (p.active && p.vy < 0) goal = Math.min(goal, Math.max(top, p.y - (this.mate(p) ? duoClimbLine : climbLine)))
     this.camY = Math.max(goal, this.camY - maxScroll * dt)
+  }
+
+  // 上下推进的路段里脚出了画面底边。不留余量，否则能站在画面外的平台上不死。
+  protected offBottom(player: Player) {
+    return player.y >= this.camY + H
   }
 
   // ───── 特效与伤害 ─────
@@ -341,7 +348,6 @@ export abstract class Run {
     if (!player.active || player.protection > 0) return
     if (player.floor === this.waterline && player.low) return
     player.lives--
-    player.spreadRounds = 0
     player.gun = Gun.rifle
     player.boosted = false
     player.respawn = respawnDelay
@@ -754,7 +760,6 @@ export abstract class Run {
 
   // ───── 玩家动作 ─────
   private move(player: Player, input: Input, dt: number) {
-    const previousCooldown = player.cooldown
     player.cooldown = input.fire ? Math.max(-dt, player.cooldown - dt) : Math.max(0, player.cooldown - dt)
     player.kick = Math.max(0, player.kick - dt * 10)
     player.landing = Math.max(0, player.landing - dt)
@@ -773,7 +778,7 @@ export abstract class Run {
     if (player.floor === this.waterline) this.notify('↑  跳上河岸', 0.3)
     else if (player.floor && this.platforms.some(p => p.type === SOLID && p.x === player.x + 5 && p.y > player.y - 100))
       this.notify('↑  跳上高台', 0.4)
-    this.fire(player, input, previousCooldown, dt)
+    this.fire(player, input, dt)
   }
   private jump(player: Player, input: Input, dt: number) {
     if (input.jump) player.buffer = 0.13
@@ -815,11 +820,30 @@ export abstract class Run {
       const right = p.x + p.w + 5
       if (player.x > left && player.x < right) player.x = from < p.x + p.w / 2 ? left : right
     }
+    if (player.low) this.stretch(player, dt)
     this.shoulder(player, from, dt)
     // 被墙或边界挡住后不保留惯性。
     if (player.x !== wanted) player.vx = 0
     // 松手后滑行，或被传送带、移动平台带着走时保持站姿，不播放跑步动作。
     player.moving = player.x !== from && input.x !== 0
+  }
+  // 趴下后身体变长，离土墙太近时平滑让开，免得腿和枪插进土里。脚下没有余地时不动。
+  private stretch(player: Player, dt: number) {
+    // 几像素的小台阶不算墙。
+    const walls = this.platforms.filter(p => p.type === SOLID && player.y > p.y + 6)
+    for (const wall of walls) {
+      const left = wall.x - proneReach
+      const right = wall.x + wall.w + proneReach
+      if (player.x <= left || player.x >= right) continue
+      const step = 90 * dt
+      const x = player.x < wall.x + wall.w / 2 ? Math.max(left, player.x - step) : Math.min(right, player.x + step)
+      const blocked = walls.some(p => p !== wall && x > p.x - proneReach && x < p.x + p.w + proneReach)
+      const footing =
+        player.floor === this.waterline ||
+        this.platforms.some(p => p.y === player.floor && p.timer < collapseDelay && x >= p.x && x <= p.x + p.w)
+      if (!blocked && footing && x >= this.leftEdge && x <= Math.min(this.rightEdge, this.leash(player))) player.x = x
+      return
+    }
   }
   // 完好的炮台挡路：从外侧走来时停在旁边，从下层跳进来或顶上滑落时被缓缓推出去。
   protected shoulder(player: Player, from: number, dt: number) {
@@ -874,40 +898,42 @@ export abstract class Run {
       sfx.pickup(medkit)
     }
   }
-  private fire(player: Player, input: Input, previousCooldown: number, dt: number) {
-    // 激光每次点按都立即重发，只撤掉当前玩家的旧光束。
+  private fire(player: Player, input: Input, dt: number) {
+    const spec = weapons[player.gun]
     const laser = player.gun === Gun.laser
     const scatter = player.gun === Gun.spread
-    if (!scatter || !input.fire || input.firePressed) player.spreadRounds = 0
-    if (player.gun !== Gun.machine || !input.fire || input.firePressed) player.streak = 0
-    // 连射主轮之间交替补 1、2 发。只在跨过半程时触发，补射不重置主轮冷却。
-    const followUp =
-      player.spreadRounds >= 2 &&
-      previousCooldown > player.followUpThreshold &&
-      player.cooldown <= player.followUpThreshold
-    const primary = laser ? input.firePressed : input.fire && player.cooldown <= epsilon
-    if (!primary && !followUp) return
+    const machine = player.gun === Gun.machine
+    if (!machine || !input.fire || input.firePressed) {
+      // 松开后重新起一组，不用等完组间停顿。
+      if (machine && player.streak % machineBurst === machineBurst - 1) player.cooldown -= machinePause - spec.interval
+      player.streak = 0
+    }
+    // 激光和散射每次点按都立即发射。
+    if (!(laser ? input.firePressed : input.fire && (player.cooldown <= epsilon || (scatter && input.firePressed)))) return
+    // 激光只撤掉当前玩家的旧光束。
     if (laser) this.bullets = this.bullets.filter(b => b.gun !== Gun.laser || b.partner !== player.partner)
+    const free = spec.slots - this.bullets.filter(b => !b.enemy && b.partner === player.partner).length
+    const carry = player.cooldown > -dt ? Math.min(0, player.cooldown) : 0
+    // 散射打不出时也照常计一次，隔一阵才成簇补上，不会腾出一个空位就补一发。
+    if (scatter) player.cooldown = spec.interval + carry
+    if (free <= 0) {
+      player.streak = 0
+      return
+    }
     player.kick = 1
     // 子弹从当前姿势的枪口射出（kick 已置 1，与本帧绘制的开火姿势一致）。
     const gun = muzzle(player.x, player.y, player.dir, player.angle, player.pose(this.time))
     const a = player.dir > 0 ? player.angle : Math.PI - player.angle
-    const spec = weapons[player.gun]
-    const interval = player.boosted ? spec.boostedInterval : spec.interval
-    let fan = [0]
-    if (followUp) fan = followUps[player.spreadRounds % 2]
-    else if (scatter) {
-      fan = player.spreadRounds === 0 ? spread : focusedSpread
-      player.spreadRounds++
-      // 按本轮开火时的间隔确定补射点，中途拾取 R 不改变本轮节奏。
-      player.followUpThreshold = interval / 2 + epsilon
-    }
     const speed = player.boosted ? boostedBulletSpeed : baseBulletSpeed
     this.rounds++
-    for (const d of fan) this.shoot(gun.x, gun.y, a + d, speed, false, player.gun, player.partner, this.rounds)
-    if (!followUp) player.cooldown = interval + (player.cooldown > -dt ? player.cooldown : 0)
+    for (const d of scatter ? spread.slice(0, free) : [0]) this.shoot(gun.x, gun.y, a + d, speed, false, player.gun, player.partner, this.rounds)
     player.streak++
-    sfx.gunshot(player.gun, interval, player.streak, player.partner)
+    if (!scatter) {
+      const paused = machine && player.streak % machineBurst === machineBurst - 1
+      const interval = paused ? machinePause : player.gun === Gun.rifle && player.boosted ? boostedRifleInterval : spec.interval
+      player.cooldown = interval + carry
+    }
+    sfx.gunshot(player.gun, player.partner)
   }
   private updateSparks(dt: number) {
     this.blasts = this.blasts.filter(b => {

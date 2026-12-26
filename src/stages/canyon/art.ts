@@ -231,7 +231,7 @@ function paintMover(c: Pen, { x, y, w }: Platform) {
     box(c, -2.4, -0.4, 4.8, 0.8, '#1a2126')
     c.restore()
   }
-  drawPlatform(c, x, y, w, false)
+  drawPlatform(c, x, y, w, false, 'mossy')
 }
 function paintPlatform(c: Pen, p: Platform, time: number) {
   const { x, y, w } = p
@@ -253,7 +253,7 @@ function paintPlatform(c: Pen, p: Platform, time: number) {
     return
   }
   if (p.type === SOLID || w === ledgeWidth.post || w === ledgeWidth.rest) {
-    drawPlatform(c, x, y, w, false)
+    drawPlatform(c, x, y, w, false, 'mossy')
     if (p.type === SOLID) {
       // 栈桥下是谷底的急流。水面贴图拉高到画面底部，不留空隙。
       c.translate(0, waterSurface)

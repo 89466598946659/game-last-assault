@@ -214,7 +214,7 @@ export class CoreRun extends LegRun {
       if (!p.active) continue
       const pit = this.leg === 'route' && p.y > groundY + 26
       const buried = this.leg === 'escape' && p.y > this.collapseY + 4
-      const below = this.leg === 'escape' && p.y > this.camY + H + 12
+      const below = this.leg === 'escape' && this.offBottom(p)
       if (!pit && !buried && !below) continue
       p.protection = 0
       this.damage(p)
@@ -668,9 +668,7 @@ export class CoreRun extends LegRun {
         this.wound(eye, b, x, y)
         return true
       }
-    const wall = b.x < left - 2 || b.x > right + 2 || (phase === 1 && b.y < groundY - cage.roof - gumDepth - 6)
-    if (wall) sfx.impact(false)
-    return wall
+    return b.x < left - 2 || b.x > right + 2 || (phase === 1 && b.y < groundY - cage.roof - gumDepth - 6)
   }
   protected hitBoss(damage: number, x: number, y: number) {
     if (this.boss > damage) {
@@ -855,10 +853,7 @@ export class CoreRun extends LegRun {
   protected hits(b: Bullet, _dt: number) {
     if (this.leg === 'cage') return this.hitPhage(b) || this.hitCage(b)
     if (this.leg === 'escape') return this.hitSpore(b, 4) || this.hitMembrane(b) || this.hitRubble(b)
-    if (this.hitLarva(b) || this.hitPhage(b) || this.hitHusk(b) || this.hitGulper(b) || this.hitGuard(b)) return true
-    if (!this.blocked(b)) return false
-    sfx.impact(false)
-    return true
+    return this.hitLarva(b) || this.hitPhage(b) || this.hitHusk(b) || this.hitGulper(b) || this.hitGuard(b) || this.blocked(b)
   }
   private hitPhage(b: Bullet) {
     const a = this.phages.find(a => a.life > 0 && Math.hypot(a.x - b.x, a.y - b.y) < 17)
