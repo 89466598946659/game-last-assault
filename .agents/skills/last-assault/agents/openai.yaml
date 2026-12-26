@@ -1,0 +1,4 @@
+interface:
+  display_name: "绝境突击 · 横版动作"
+  short_description: "开发和验证绝境突击的横版关卡、跑跳射击、镜头与首领战"
+  default_prompt: "使用 $last-assault 修改绝境突击的关卡或战斗，并验证受影响的操作。"

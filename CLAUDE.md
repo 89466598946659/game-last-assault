@@ -1,6 +1,6 @@
 # 绝境突击
 
-改关卡、战斗、镜头或图集前，先读 `.agents/skills/last-assault-phaser/SKILL.md`。目录结构见 `README.md`。
+改关卡、战斗、镜头或图集前，先读 `.agents/skills/last-assault/SKILL.md`。目录结构见 `README.md`。
 
 ## 图片素材
 

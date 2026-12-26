@@ -89,7 +89,3 @@ Define these before writing core code:
 
 - Engine selection: `../../references/engine-selection.md`
 - Phaser structure: `../../references/phaser-architecture.md`
-- Three.js structure: `../../references/three-webgl-architecture.md`
-- Three.js ecosystem stack: `../../references/threejs-stack.md`
-- React Three Fiber stack: `../../references/react-three-fiber-stack.md`
-- 3D asset shipping: `../../references/web-3d-asset-pipeline.md`

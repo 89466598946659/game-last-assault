@@ -107,6 +107,5 @@ Use `../../references/frontend-prompts.md` for concrete prompt shapes.
 
 - Shared architecture: `../web-game-foundations/SKILL.md`
 - Prompt recipes: `../../references/frontend-prompts.md`
-- Low-chrome 3D layout patterns: `../../references/three-hud-layout-patterns.md`
 - React-hosted 3D UI context: [upstream reference](https://github.com/openai/plugins/blob/9eb71b6f05d57134d5f7ec35875f9e6bf0338eb4/plugins/game-studio/skills/react-three-fiber-game/SKILL.md)
 - Playtest review: `../../references/playtest-checklist.md`

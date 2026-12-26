@@ -72,5 +72,4 @@ Lead with findings. Keep each finding concrete:
 
 - Shared architecture: `../web-game-foundations/SKILL.md`
 - Frontend review cues: `../game-ui-frontend/SKILL.md`
-- 3D debugging notes: `../../references/webgl-debugging-and-performance.md`
 - Full checklist: `../../references/playtest-checklist.md`
