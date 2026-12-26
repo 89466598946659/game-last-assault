@@ -1,6 +1,6 @@
 // index.html 里的元素。统一从这里取，id 写错会在编译时报出来。
 export const ids = [
-  'menu', 'label', 'title', 'sub', 'brief', 'brief-stage', 'brief-name', 'brief-area', 'brief-goal', 'stats', 'modes', 'solo', 'duo', 'levels', 'start', 'archive', 'home',
+  'screen', 'menu', 'label', 'title', 'sub', 'brief', 'brief-stage', 'brief-name', 'brief-area', 'brief-goal', 'stats', 'modes', 'solo', 'duo', 'levels', 'start', 'archive', 'home',
   'story', 'story-stage', 'story-title', 'story-name', 'story-en', 'story-area', 'story-goal', 'story-roster',
   'story-log', 'story-line', 'story-who', 'story-text', 'story-count', 'story-back', 'story-go',
   'codex', 'codex-tabs', 'codex-list', 'codex-detail', 'codex-close',

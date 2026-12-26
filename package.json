@@ -10,9 +10,6 @@
     "preview": "vite preview",
     "replay": "node tests/replay/run.mjs"
   },
-  "dependencies": {
-    "phaser": "^3.90.0"
-  },
   "devDependencies": {
     "typescript": "^5.9.3",
     "vite": "^7.3.0"

@@ -1,4 +1,3 @@
-import Phaser from 'phaser'
 import {
   background,
   bossMusic,
@@ -25,6 +24,7 @@ import { sceneLength } from './game/geometry'
 import { bossPoints } from './game/units'
 import { Key, bind, reset, type Command } from './input'
 import { typedLength } from './render/aftermath'
+import type { Pen } from './render/art'
 import { drawFrame, drawTitle } from './render/draw'
 import { isReady, prepareStage, preload } from './preload'
 import { loadSave, storeSave, type Entry } from './save'
@@ -69,12 +69,11 @@ const freshEntry = (stage: number, duo: boolean): Entry => ({
   scores: duo ? [0, 0] : [0],
   campaign: stage === firstStage ? { time: 0, kills: 0 } : undefined,
 })
-// 固定按每秒 60 步推进逻辑，帧率波动不影响手感；单帧最多补 0.1 秒。
+// 固定按每秒 60 步推进逻辑，帧率波动不影响手感。
 const timestep = 1 / 60
-const maxCatchUp = 0.1
 
-// 唯一的场景：负责封面、图谱、剧情页、游戏、暂停、结算之间的切换。Phaser 只用来驱动帧循环并提供主画布。
-export class Assault extends Phaser.Scene {
+// 唯一的场景：负责封面、图谱、剧情页、游戏、暂停、结算之间的切换。由 main.ts 的帧循环调用 frame()，画在传入的主画布上。
+export class Assault {
   private mode: Mode = Mode.title
   // 存档，没有或已通关时为空。
   private saved = loadSave()
@@ -97,8 +96,7 @@ export class Assault extends Phaser.Scene {
   // 正在等素材的操作。换关卡或离开页面后作废，载入完成也不再执行。
   private waiting?: object
 
-  create() {
-    this.cameras.main.on(Phaser.Cameras.Scene2D.Events.POST_RENDER, this.paint, this)
+  constructor(private readonly screen: Pen) {
     this.home()
     this.bindMenu()
     this.bindWindow()
@@ -443,12 +441,17 @@ export class Assault extends Phaser.Scene {
     pageCue()
     this.run.finale = this.run.revealAt + sceneLength
   }
-  update(_: number, delta: number) {
+  // delta 为距上一帧的秒数。
+  frame(delta: number) {
+    this.update(delta)
+    this.paint()
+  }
+  private update(delta: number) {
     const g = this.run
-    if (this.mode === Mode.title) g.time += delta / 1000
+    if (this.mode === Mode.title) g.time += delta
     if (this.mode !== Mode.play) return
     if (g.boss && g.inFort) bossMusic()
-    this.elapsed += Math.min(maxCatchUp, delta / 1000)
+    this.elapsed += delta
     while (this.elapsed >= timestep) {
       const { sunk } = this
       const fighting = g.boss > 0
@@ -479,10 +482,10 @@ export class Assault extends Phaser.Scene {
       }
     }
   }
-  // 直接覆盖主画布，避免每帧复制一张全屏 CanvasTexture。
+  // 每帧整屏重画。
   private paint() {
     if (this.frozen) return
-    const c = this.sys.context
+    const c = this.screen
     c.save()
     c.setTransform(scale, 0, 0, scale, 0, 0)
     c.imageSmoothingEnabled = true
