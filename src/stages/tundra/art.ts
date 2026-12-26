@@ -356,7 +356,6 @@ export async function prepareTundra() {
 
 export function tundraBackground(c: Pen, { cam, camEnd, time }: TundraRun) {
   const width = (H * snowscape.width) / snowscape.height
-  // TODO: 远景走完一屏只移动约 18 像素，看后续是否补一层低矮冰脊中景（见 README「待补素材」）。
   c.drawImage(snowscape, (-(width - W) * cam) / camEnd, 0, width, H)
   snowfall(c, cam, time, 46, 0.55)
 }

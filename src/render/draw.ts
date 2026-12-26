@@ -71,7 +71,7 @@ function drawBattle(c: Pen, g: Run, stage: StageDef) {
     drawIncoming(c, cam + (dir > 0 ? 6 : W - 6), dir, g.time)
     if (g.flanked) drawIncoming(c, cam + (dir > 0 ? W - 6 : 6), -dir, g.time)
   }
-  drawUnits(c, g)
+  drawUnits(c, g, stage)
   if (g instanceof RouteRun && g.flight) {
     const { x, y, age, cargo } = g.flight
     drawTransport(c, x, y, age, cargo)
@@ -95,7 +95,7 @@ function drawPlatforms(c: Pen, g: Run, stage: StageDef) {
     if (p.timer > 0 && Math.floor(p.timer * 14) % 2) box(c, p.x, p.y, p.w, 4, danger)
   }
 }
-function drawUnits(c: Pen, g: Run) {
+function drawUnits(c: Pen, g: Run, stage: StageDef) {
   const { cam } = g
   for (const barrel of g.barrels) {
     if (!barrel.active || barrel.x < cam - barrelWidth / 2 || barrel.x > cam + W + barrelWidth / 2) continue
@@ -107,7 +107,7 @@ function drawUnits(c: Pen, g: Run) {
   }
   for (const t of g.bunkers) {
     if (t.x < cam - 26 || t.x > cam + W + 26 || t.y < g.camY || t.y > g.camY + H) continue
-    drawBunker(c, t)
+    drawBunker(c, t, stage.hatch)
   }
   for (const d of g.drones) {
     if (d.life <= 0 || d.x < cam - 26 || d.x > cam + W + 26) continue

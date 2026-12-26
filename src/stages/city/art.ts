@@ -158,7 +158,6 @@ export async function prepareCity() {
 
 export function cityBackground(c: Pen, { cam, camEnd, time }: CityRun) {
   const width = (H * skyline.width) / skyline.height
-  // TODO: 远景走完一屏只移动约 18 像素，看后续是否补一层残破楼房中景（见 README「待补素材」）。
   c.drawImage(skyline, (-(width - W) * cam) / camEnd, 0, width, H)
   // 飘散的火星与灰烬。
   for (let i = 0; i < 40; i++) {

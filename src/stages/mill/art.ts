@@ -2,7 +2,7 @@ import { H, W, clamp01, groundY, scale, smooth } from '../../game/constants'
 import { armPose, coreHeight, coreRadius, coreX, fortPortHeights, fortSink } from '../../game/geometry'
 import { SOLID, type Platform } from '../../game/layout'
 import { flamerSpec, hitFlash, muzzleWarning, spikeWallSpec } from '../../game/units'
-import { aftermath, box, brighten, cliffs, cut, fallShadow, load, oval, pave, picture, poseSheet, seamless, texture, type Pen } from '../../render/art'
+import { aftermath, box, brighten, cliffs, cut, fallShadow, load, oval, pave, picture, poseSheet, seamless, texture, tint, type Pen } from '../../render/art'
 import { coreFlash, drawCannon } from '../../render/machines'
 import { flameJet, flames, heatGlow } from '../../render/grains'
 import { drawPlatform } from '../../render/props'
@@ -37,6 +37,9 @@ import {
 import { flameLength, nozzle, type Flamer, type MillRun, type Slag, type SpikeWall } from './run'
 
 const foundry = picture(new URL('../../../assets/scenery/factory.webp', import.meta.url))
+const stanchion = picture(new URL('../../../assets/scenery/pillar.webp', import.meta.url))
+const pillarWidth = 34
+let pillar: HTMLCanvasElement
 const smelter = picture(new URL('../../../assets/scenery/smelter.webp', import.meta.url), 1254)
 const trooper = picture(new URL('../../../assets/actors/flamer.webp', import.meta.url), 1254)
 const stances = {
@@ -89,19 +92,11 @@ export function millBackground(c: Pen, { cam, camEnd, time }: MillRun) {
   if (cold) box(c, 0, 0, W, H, `rgba(5,55,83,${cold * 0.42})`)
   const heat = within(cam, furnaceZone, 280, 300)
   if (heat) box(c, 0, 0, W, H, `rgba(205,68,12,${heat * 0.16})`)
-  // 近景承重柱。TODO: 程序绘制的，看着偏卡通，换成写实素材（见 README「待补素材」）。
+  // 近景承重柱。
   for (let i = 0; i < 6; i++) {
     const x = 65 + i * 470 - cam * 0.44
-    if (x < -60 || x > W + 30) continue
-    box(c, x - 13, 0, 26, H, '#14212cda')
-    for (const dx of [-14, 10]) {
-      box(c, x + dx, 0, 4, H, '#34414a')
-      box(c, x + dx, 0, 1, H, '#636663')
-    }
-    for (let y = 12; y < H; y += 47) {
-      box(c, x - 16, y, 32, 8, '#263442')
-      for (const dx of [-12, 12]) disc(c, x + dx, y + 4, 1, edge)
-    }
+    if (x < -pillarWidth || x > W + pillarWidth) continue
+    c.drawImage(pillar, x - pillarWidth / 2, 0, pillarWidth, H)
   }
   for (let i = 0; i < 42; i++) {
     const x = (((i * 83 - cam * 0.65 + time * 9) % W) + W) % W
@@ -117,7 +112,19 @@ const doorW = 108
 const doorH = groundY - doorTop
 const jambW = 13
 export async function prepareMill() {
-  ;[props] = await Promise.all([shadeSites('rgba(18,28,42,0.36)'), load(foundry, atlas, smelter, aftermath)])
+  ;[props] = await Promise.all([shadeSites('rgba(18,28,42,0.36)'), load(foundry, atlas, smelter, aftermath, barricade, stanchion)])
+  chunks = chunkRows.map(([y, h]) =>
+    texture(chunkWidth, (chunkWidth * h) / 243, c => {
+      c.imageSmoothingQuality = 'high'
+      cut(c, barricade, 900, y, 243, h, 0, 0, chunkWidth, (chunkWidth * h) / 243)
+    }),
+  )
+  pillar = texture(pillarWidth, H, c => {
+    c.imageSmoothingQuality = 'high'
+    c.drawImage(stanchion, 0, 0, pillarWidth, H)
+    // 压暗偏冷，退到尖刺墙和敌人后面，不抢危险物。
+    tint(c, pillarWidth, H, '#0b1622a6')
+  })
   // 防火门后的地下冷库和门框，取自本关战后演出的那一格。
   vault = texture(doorW, doorH, c => {
     c.imageSmoothingQuality = 'high'
@@ -247,42 +254,16 @@ export function drawCrawler(c: Pen, x: number, y: number, wait: number, hit: num
 }
 
 // ───── 尖刺墙 ─────
-// TODO: 目前是程序绘制，墙身借用冲压机的铆接钢块。等 codex 额度恢复后换成正式素材
-// （完好、开裂、将碎三档和碎块），尺寸按 spikeHalf × 2 宽、每段 spikeRow 高。
+// 图集前三列是完好、开裂、将碎的墙，每列宽 297；最右列是四块碎块。
+const barricade = picture(new URL('../../../assets/scenery/spikewall.webp', import.meta.url), 1144)
 const spikeTiles = new Map<string, HTMLCanvasElement>()
-const spikeCap = 9
-const spikePad = 2
-const spikeWidth = (spikeHalf + spikePad) * 2
-// 一根锥形钢刺，从 (x, y) 朝 angle 方向伸出。
-function spike(c: Pen, x: number, y: number, angle: number, length: number, half: number) {
-  c.save()
-  c.translate(x, y)
-  c.rotate(angle)
-  const steel = c.createLinearGradient(0, -half, 0, half)
-  steel.addColorStop(0, '#8d9296')
-  steel.addColorStop(0.3, '#eef1ee')
-  steel.addColorStop(0.55, '#8b8780')
-  steel.addColorStop(1, '#2c2726')
-  c.fillStyle = steel
-  c.strokeStyle = '#120f10'
-  c.lineWidth = 0.5
-  c.beginPath()
-  c.moveTo(-1, -half)
-  c.lineTo(length, 0)
-  c.lineTo(-1, half)
-  c.closePath()
-  c.fill()
-  c.stroke()
-  // 根部锈迹和刺尖的暗红。
-  const rust = c.createLinearGradient(0, 0, length, 0)
-  rust.addColorStop(0, '#6b3317c0')
-  rust.addColorStop(0.42, '#6b331700')
-  rust.addColorStop(0.72, '#7a141000')
-  rust.addColorStop(1, '#8c1a14c8')
-  c.fillStyle = rust
-  c.fill()
-  c.restore()
-}
+const spikeCap = 8
+const spikeWidth = 30
+// 原图的墙身从 bodyTop 到 bodyEnd 正好五段，每隔 panel 有一道横箍，firstRib 为第一道下沿。
+const bodyTop = 79
+const bodyEnd = 993
+const panel = 175
+const firstRib = 240
 // wear 为破损程度：0 完好，1 开裂，2 将碎。
 function spikeTile(rows: number, wear: number) {
   const key = `${rows}-${wear}`
@@ -291,48 +272,29 @@ function spikeTile(rows: number, wear: number) {
   const tall = rows * spikeRow
   tile = texture(spikeWidth, tall + spikeCap, c => {
     c.imageSmoothingQuality = 'high'
-    const mid = spikeWidth / 2
-    // 破损后断掉几根刺，留下短茬。
-    const length = (i: number) => ((i * 5 + 3) % 7 < wear * 1.5 ? 2.6 : spikeHalf - spikeCore + 1.5)
-    for (let i = 0; i < rows * 2; i++)
-      for (const side of [-1, 1]) {
-        const at = i * 2 + (side > 0 ? 1 : 0)
-        spike(c, mid + side * (spikeCore - 1.5), spikeCap + (i + 0.5) * (spikeRow / 2), side < 0 ? Math.PI : 0, length(at), 4)
-      }
-    for (const dx of [-4, 0, 4]) spike(c, mid + dx, spikeCap + 1, -Math.PI / 2, dx && wear === 2 ? 3 : spikeCap - 1, 2.3)
-    for (let i = 0; i < rows; i++) c.drawImage(atlas, 818, 432, 72, 119, mid - spikeCore, spikeCap + i * spikeRow, spikeCore * 2, spikeRow)
-    box(c, mid - spikeCore, spikeCap, spikeCore * 2, tall, '#120e1259')
-    // 两侧压暗，墙身显出厚度。
-    const round = c.createLinearGradient(mid - spikeCore, 0, mid + spikeCore, 0)
-    round.addColorStop(0, '#080a10a0')
-    round.addColorStop(0.3, '#fff0d018')
-    round.addColorStop(1, '#080a10b8')
-    c.fillStyle = round
-    c.fillRect(mid - spikeCore, spikeCap, spikeCore * 2, tall)
-    // 裂缝：暗缝旁压一道亮边。
-    for (let k = 0; k < wear * rows; k++) {
-      const y = spikeCap + ((k * 37 + 11) % tall)
-      // 从边缘向里裂开，越往里越细。
-      const side = k % 2 ? 1 : -1
-      const reach = spikeCore * (1.1 + ((k * 13) % 7) / 9)
-      const at = (i: number, thick: number) => [mid + side * (spikeCore - (i / 4) * reach), y + Math.sin(k * 3.1 + i * 2.6) * 1.9 + i * 0.9 + thick * (1 - i / 4)] as const
-      for (const [shift, color] of [[0.5, '#e0bd9080'], [0, '#08070b']] as const) {
-        c.fillStyle = color
-        c.beginPath()
-        for (let i = 0; i <= 4; i++) c.lineTo(at(i, 0)[0], at(i, 0)[1] + shift)
-        for (let i = 4; i >= 0; i--) c.lineTo(at(i, 1.5)[0], at(i, 1.5)[1] + shift)
-        c.fill()
-      }
-    }
+    const left = wear * 300
+    // 段数不是五段时，在横箍处接上：上半取到 upper，下半从 lower 起，重复或跳过整段。
+    const upper = firstRib + panel * Math.min(rows - 2, 2)
+    const lower = upper + (5 - rows) * panel
+    const k = tall / (upper - bodyTop + bodyEnd - lower)
+    const joint = spikeCap + (upper - bodyTop) * k
+    cut(c, barricade, left, 0, 297, bodyTop, 0, 0, spikeWidth, spikeCap)
+    cut(c, barricade, left, bodyTop, 297, upper - bodyTop, 0, spikeCap, spikeWidth, joint - spikeCap)
+    cut(c, barricade, left, lower, 297, bodyEnd - lower, 0, joint, spikeWidth, spikeCap + tall - joint)
+    brighten(c, 1.25)
   })
   spikeTiles.set(key, tile)
   return tile
 }
+// 碎块在图集里的起始行和高度，宽都是 243。
+const chunkRows = [[0, 169], [180, 176], [360, 167], [540, 152]] as const
+const chunkWidth = 23
+let chunks: HTMLCanvasElement[]
 const rubbleTime = 0.9
 export function drawSpikeWall(c: Pen, w: Pick<SpikeWall, 'x' | 'y' | 'rows' | 'life' | 'hit' | 'fallen'>) {
   const tall = w.rows * spikeRow
   if (w.life <= 0) {
-    // 逐段炸开，翻滚着落地后淡出，只留一截断茬。
+    // 炸成碎块，翻滚着落地后淡出，只留一截断茬。
     const tile = spikeTile(w.rows, 2)
     const t = w.fallen
     c.drawImage(tile, 0, (spikeCap + tall - 4) * scale, tile.width, 4 * scale, w.x - spikeWidth / 2, w.y - 4, spikeWidth, 4)
@@ -347,7 +309,9 @@ export function drawSpikeWall(c: Pen, w: Pick<SpikeWall, 'x' | 'y' | 'rows' | 'l
       c.globalAlpha = Math.min(1, (rubbleTime - t) * 3)
       c.translate(w.x + side * (24 + ((i * 41) % 60)) * t, y)
       c.rotate(side * t * (3 + (i % 4)))
-      c.drawImage(tile, 0, (spikeCap + row * spikeRow + (i % 2) * h) * scale, tile.width, h * scale, -spikeWidth / 2, -h / 2, spikeWidth, h)
+      if (side > 0) c.scale(-1, 1)
+      const chunk = chunks[(i * 3) % 4]
+      c.drawImage(chunk, -chunkWidth / 2, -chunk.height / scale / 2, chunkWidth, chunk.height / scale)
       c.restore()
     }
     return

@@ -20,6 +20,7 @@ const { length } = tundraLayout
 export const tundra: StageDef<TundraRun> = {
   create: duo => new TundraRun(duo),
   prepare: prepareTundra,
+  hatch: 'tundra',
   platforms: toPlatforms(tundraLayout.terrain),
   background: tundraBackground,
   scenery: tundraScenery,

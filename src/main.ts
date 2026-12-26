@@ -5,9 +5,6 @@ import { Assault } from './scene'
 import { el } from './ui/dom'
 
 // 入口：载入首页素材后启动场景，其余素材按需载入，见 preload.ts。
-// TODO: 再做一轮性能检查。
-// - 帧率：逐关实测 FPS，重点看第七关、首领战、双人和手机真机，找出掉帧的地方再优化。
-// - 资源：assets/ 约 21 MB（scenery 10 MB、actors 8 MB），按实际显示尺寸复查图片，能缩的继续压缩，音频一并检查。
 async function boot() {
   await prepareTitle()
   const canvas = document.createElement('canvas')

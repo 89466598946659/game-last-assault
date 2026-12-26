@@ -1,6 +1,7 @@
 import type { Platform } from '../game/layout'
 import type { Run } from '../game/run'
 import type { Pen } from '../render/art'
+import type { HatchStyle } from '../render/machines'
 import type { Chapter } from '../story'
 
 export type StageHud = {
@@ -40,6 +41,9 @@ export interface StageDef<R extends Run = Run> {
   // 用到的平台与桥，载入共用素材时按宽度预绘。
   platforms: readonly Pick<Platform, 'type' | 'w'>[]
   rivers?: readonly (readonly [x: number, w: number, y: number])[]
+
+  // 地堡炮外框的款式，本关有地堡炮时填写。
+  hatch?: HatchStyle
 
   // ───── 绘制，由远到近 ─────
   // 远景，使用屏幕坐标；其余均为世界坐标。

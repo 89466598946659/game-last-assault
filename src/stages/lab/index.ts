@@ -8,6 +8,7 @@ const [shaft, hall, well] = legs
 export const lab: StageDef<LabRun> = {
   create: duo => new LabRun(duo),
   prepare: prepareLab,
+  hatch: 'lab',
   // 平台全部自绘，不用公共钢架贴图。
   platforms: [],
   background: labBackground,

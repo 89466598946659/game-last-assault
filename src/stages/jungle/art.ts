@@ -103,7 +103,6 @@ export async function prepareJungle() {
 }
 export function jungleBackground(c: Pen, { cam, camEnd, time }: JungleRun) {
   const offset = Math.round((96 * scale * cam) / camEnd)
-  // TODO: 远景走完一屏只移动约 9 像素，生图时一起补一层树冠中景（见 README「待补素材」）。
   c.drawImage(backdrop, offset, 0, W * scale, H * scale, 0, 0, W, H)
   for (let i = 0; i < 35; i++) {
     const x = (((i * 137 + time * 5 - cam * 0.55) % W) + W) % W

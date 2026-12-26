@@ -10,6 +10,7 @@ const { length } = millLayout
 export const mill: StageDef<MillRun> = {
   create: duo => new MillRun(duo),
   prepare: prepareMill,
+  hatch: 'mill',
   platforms: toPlatforms(millLayout.terrain),
   background: millBackground,
   scenery: millScenery,

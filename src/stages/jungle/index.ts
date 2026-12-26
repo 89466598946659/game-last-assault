@@ -20,6 +20,7 @@ const { length } = jungleLayout
 export const jungle: StageDef<JungleRun> = {
   create: duo => new JungleRun(duo),
   prepare: prepareJungle,
+  hatch: 'jungle',
   platforms: toPlatforms(jungleLayout.terrain),
   rivers,
   background: jungleBackground,

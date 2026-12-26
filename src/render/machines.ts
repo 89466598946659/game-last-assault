@@ -132,7 +132,7 @@ let turret: Awaited<ReturnType<typeof loadTurret>>
 let fort: Awaited<ReturnType<typeof loadFort>>
 // 开局前完成缩放和受击贴图，之后不再持有原图引用。
 export async function prepareMachines() {
-  ;[drone, turret, fort] = await Promise.all([loadDrone(), loadTurret(), loadFort()])
+  ;[drone, turret, fort, hatches] = await Promise.all([loadDrone(), loadTurret(), loadFort(), loadHatches()])
 }
 
 function light(color: string) {
@@ -185,85 +185,65 @@ export function drawTurret(c: Pen, t: { x: number; y: number; angle: number; rec
 }
 
 // ───── 地堡炮 ─────
-// TODO: 外框和闸门是程序画的占位图，生图额度恢复后换成写实素材（见 README「待补素材」）。炮座和炮管已是正式素材。
+// 图集每格是一款合着闸门的地堡，外框和左右两扇闸门都从同一格裁出。坐标以 1072 宽的版面为准。
+export type HatchStyle = 'jungle' | 'mill' | 'tundra' | 'lab'
+const hatchCells: Record<HatchStyle, readonly [x: number, y: number]> = { jungle: [9, 28], mill: [545, 28], tundra: [9, 448], lab: [545, 448] }
 const plate = { w: 46, h: 34 }
-const port = { w: 34, h: 23 }
-const metal = (c: Pen, y: number, h: number, light: string, mid: string, dark: string) => {
-  const shade = c.createLinearGradient(0, y, 0, y + h)
-  shade.addColorStop(0, light)
-  shade.addColorStop(0.2, mid)
-  shade.addColorStop(1, dark)
-  return shade
-}
+const port = { w: 32.4, h: 21.8 }
+// 一逻辑像素对应的版面像素，外框上沿另留出积雪的高度。
+const hatchUnit = 518 / plate.w
+const snowCap = 2.4
+let hatches: Record<HatchStyle, { frame: HTMLCanvasElement; doors: [left: HTMLCanvasElement, right: HTMLCanvasElement] }>
 const chamfer = (c: Pen, x: number, y: number, w: number, h: number, cut: number) => {
   c.beginPath()
   for (const [px, py] of [[cut, 0], [w - cut, 0], [w, cut], [w, h - cut], [w - cut, h], [cut, h], [0, h - cut], [0, cut]]) c.lineTo(x + px, y + py)
   c.closePath()
 }
-// 磨损的斑点和划痕，压住渐变的平整感。
-const wear = (c: Pen, w: number, h: number, n: number) => {
-  c.globalCompositeOperation = 'source-atop'
-  for (let i = 0; i < n; i++) {
-    const x = (i * 37.3) % w
-    const y = (i * 23.9) % h
-    c.fillStyle = i % 3 ? '#0b0a0c2e' : '#b0754a30'
-    c.fillRect(x, y, 0.4 + ((i * 7) % 5) * 0.5, 0.3 + ((i * 11) % 4) * 0.3)
-  }
-  c.globalCompositeOperation = 'source-over'
-}
-const hatchFrame = texture(plate.w, plate.h, c => {
-  c.fillStyle = metal(c, 0, plate.h, '#a39c90', '#5c5851', '#24231f')
-  chamfer(c, 0.5, 0.5, plate.w - 1, plate.h - 1, 5)
-  c.fill()
-  c.strokeStyle = '#141311'
-  c.lineWidth = 0.8
-  c.stroke()
-  wear(c, plate.w, plate.h, 130)
-  for (const x of [4.5, plate.w / 2, plate.w - 4.5])
-    for (const y of [3, plate.h - 3]) {
-      c.fillStyle = '#17161499'
-      c.fillRect(x - 0.9, y - 0.6, 2, 2)
-      c.fillStyle = '#b9b1a2'
-      c.fillRect(x - 0.9, y - 0.9, 1.5, 1.4)
+async function loadHatches() {
+  const image = picture(new URL('../../assets/actors/hatch.webp', import.meta.url), 1072)
+  await load(image)
+  const left = (plate.w - port.w) / 2
+  const top = (plate.h - port.h) / 2
+  const bake = ([x, y]: readonly [number, number]) => {
+    // 取外框内 (px, py) 起的一块，坐标为逻辑像素。
+    const piece = (px: number, py: number, w: number, h: number, finish?: (c: Pen) => void) =>
+      texture(w, h, c => {
+        c.imageSmoothingQuality = 'high'
+        cut(c, image, x + px * hatchUnit, y + py * hatchUnit, w * hatchUnit, h * hatchUnit, 0, 0, w, h)
+        finish?.(c)
+      })
+    const door = (side: number) => piece(left + (side * port.w) / 2, top, port.w / 2, port.h)
+    return {
+      frame: piece(0, -snowCap, plate.w, plate.h + snowCap, c => {
+        // 闸门后的井口：上沿在外框的阴影里，越往下越亮。
+        const well = c.createLinearGradient(0, top + snowCap, 0, top + snowCap + port.h)
+        well.addColorStop(0, '#040405')
+        well.addColorStop(0.3, '#0b0b0d')
+        well.addColorStop(1, '#1c1a19')
+        c.fillStyle = well
+        chamfer(c, left, top + snowCap, port.w, port.h, 1.6)
+        c.fill()
+      }),
+      doors: [door(0), door(1)] as [HTMLCanvasElement, HTMLCanvasElement],
     }
-  const x = (plate.w - port.w) / 2
-  const y = (plate.h - port.h) / 2
-  c.fillStyle = metal(c, y, port.h, '#040405', '#0b0b0d', '#1c1a19')
-  chamfer(c, x, y, port.w, port.h, 3)
-  c.fill()
-  c.strokeStyle = '#0a0a0a'
-  c.stroke()
-})
-const shutter = texture(port.w / 2, port.h, c => {
-  c.fillStyle = metal(c, 0, port.h, '#8b867c', '#57544d', '#2f2d29')
-  c.fillRect(0, 0, port.w / 2, port.h)
-  for (let y = 3; y < port.h; y += 4) {
-    c.fillStyle = '#15141299'
-    c.fillRect(0, y, port.w / 2, 0.9)
-    c.fillStyle = '#c0b8a538'
-    c.fillRect(0, y + 0.9, port.w / 2, 0.5)
   }
-  wear(c, port.w / 2, port.h, 60)
-  c.fillStyle = '#100f0e'
-  c.fillRect(port.w / 2 - 0.8, 0, 0.8, port.h)
-})
-export function drawBunker(c: Pen, t: Pick<Bunker, 'x' | 'y' | 'life' | 'open' | 'angle' | 'wait' | 'hit' | 'recoil'>) {
+  return { jungle: bake(hatchCells.jungle), mill: bake(hatchCells.mill), tundra: bake(hatchCells.tundra), lab: bake(hatchCells.lab) }
+}
+export function drawBunker(c: Pen, t: Pick<Bunker, 'x' | 'y' | 'life' | 'open' | 'angle' | 'wait' | 'hit' | 'recoil'>, style: HatchStyle = 'jungle') {
   const alive = t.life > 0
+  const { frame, doors } = hatches[style]
   c.save()
   c.translate(t.x, t.y + bunkerDepth)
-  c.drawImage(hatchFrame, -plate.w / 2, -plate.h / 2, plate.w, plate.h)
+  c.drawImage(frame, -plate.w / 2, -plate.h / 2 - snowCap, plate.w, plate.h + snowCap)
   c.save()
-  chamfer(c, -port.w / 2, -port.h / 2, port.w, port.h, 3)
+  chamfer(c, -port.w / 2, -port.h / 2, port.w, port.h, 1.6)
   c.clip()
   // 闸门打开时炮座从下方升起。
   c.drawImage(!alive ? turret.burnt : t.hit > 0 ? turret.mount.hit : turret.mount.normal, -13, -9 + (1 - t.open) * 20, 26, 19.5)
   const slide = (t.open * port.w) / 2
   if (t.open < 1) {
-    c.drawImage(shutter, -port.w / 2 - slide, -port.h / 2, port.w / 2, port.h)
-    c.save()
-    c.scale(-1, 1)
-    c.drawImage(shutter, -port.w / 2 - slide, -port.h / 2, port.w / 2, port.h)
-    c.restore()
+    c.drawImage(doors[0], -port.w / 2 - slide, -port.h / 2, port.w / 2, port.h)
+    c.drawImage(doors[1], slide, -port.h / 2, port.w / 2, port.h)
   }
   c.restore()
   if (alive && t.open > 0.7) {

@@ -31,6 +31,7 @@ const fluids = picture(new URL('../../../assets/scenery/fluids.webp', import.met
 const membranes = picture(new URL('../../../assets/scenery/membranes.webp', import.meta.url), 1536)
 // 吊索与第三关战后的低温罐同在一张图。
 const salvage = picture(new URL('../../../assets/scenery/salvage.webp', import.meta.url), 1536)
+const gulper = picture(new URL('../../../assets/actors/gulper.webp', import.meta.url), 1428)
 const visage = picture(new URL('../../../assets/actors/eve-face.webp', import.meta.url), 1024)
 
 // 原图裁切框和显示宽度。
@@ -52,8 +53,10 @@ const tissues = {
   pad: [148, 92, 1244, 524, 96], cell0: [28, 724, 224, 212, 11], cell1: [296, 724, 184, 196, 9], cell2: [564, 724, 84, 204, 4.5],
   cell3: [724, 744, 224, 164, 11], clot0: [996, 716, 224, 212, 13], clot1: [1260, 728, 248, 208, 14],
 } as const satisfies Record<string, Crop>
+// 噬口的闭合、张开、击毁三态。
+const mouths = { lips: [0, 0, 476, 464, 41], maw: [476, 0, 476, 464, 41], torn: [952, 0, 476, 464, 41] } as const satisfies Record<string, Crop>
 const lines = { rope: [1292, 20, 28, 420, 2], sling: [1224, 440, 172, 536, 13] } as const satisfies Record<string, Crop>
-type Name = keyof typeof parts | keyof typeof beasts | keyof typeof pieces | keyof typeof tissues | keyof typeof lines
+type Name = keyof typeof parts | keyof typeof beasts | keyof typeof pieces | keyof typeof tissues | keyof typeof mouths | keyof typeof lines
 // 受击时半透明叠加，保留原图细节。
 const { tiles, bake, centered, stand } = spriteSet<Name>(0.5)
 
@@ -69,7 +72,6 @@ let haze: HTMLCanvasElement
 let door: HTMLCanvasElement
 let wall: HTMLCanvasElement
 let face: HTMLCanvasElement
-let husked: HTMLCanvasElement
 const backWidth = 641
 const throatHeight = 690
 const soilWidth = 330
@@ -85,15 +87,12 @@ const wallHeight = 284
 const faceSize = 224
 
 export async function prepareCore() {
-  await Promise.all([prepareSpecimens(), load(chamber, gullet, tissue, fleshwall, cells, organs, visage, fluids, membranes, salvage)])
+  await Promise.all([prepareSpecimens(), load(chamber, gullet, tissue, fleshwall, cells, organs, visage, fluids, membranes, salvage, gulper)])
   bake(tissue, parts)
   bake(cells, beasts)
   bake(organs, pieces)
   bake(membranes, tissues)
-  husked = texture(tiles.shut.w, tiles.shut.h, c => {
-    c.drawImage(tiles.shut.image, 0, 0, tiles.shut.w, tiles.shut.h)
-    tint(c, tiles.shut.w, tiles.shut.h, dusk(0.4))
-  })
+  bake(gulper, mouths)
   bake(salvage, lines)
   acid = seamless(acidWidth, acidHeight, 24, c => {
     c.imageSmoothingQuality = 'high'
@@ -488,29 +487,23 @@ export function drawHusk(c: Pen, h: Pick<Husk, 'x' | 'y' | 'face' | 'out' | 'up'
 }
 
 // 噬口：闭合时是一团鼓包，张开露出满口利齿，喉底的神经结发亮后吐出来。
-// TODO: 暂用伊芙的眼睑和空眼眶拼成，生图额度恢复后换成专门的变异体素材（见 README「待补素材」）。
 export function drawGulper(c: Pen, m: Pick<Gulper, 'x' | 'y' | 'life' | 'out' | 'up' | 'wait' | 'kick' | 'hit'>, pulse: Pulse) {
   const y = m.y + bunkerDepth
   const hit = m.hit > 0
   if (m.life <= 0) {
-    c.save()
-    c.translate(m.x, y + 3)
-    c.scale(1.02, 0.72)
-    c.drawImage(husked, -tiles.shut.w / 2, -tiles.shut.h / 2, tiles.shut.w, tiles.shut.h)
-    c.restore()
+    centered(c, 'torn', m.x, y + 1, { sy: 0.88 })
     return
   }
-  const swell = 1.04 + pulse.tension * 0.08
+  const swell = 1 + pulse.tension * 0.08
   if (m.out < 0.5) {
-    centered(c, 'shut', m.x, y, { sx: swell, sy: swell * (0.86 + m.out * 0.3), hit })
+    centered(c, 'lips', m.x, y, { sx: swell, sy: swell * (0.84 + m.out * 0.16), hit })
     return
   }
-  const gape = 0.8 + (m.out - 0.5) * 0.5 + m.kick * 0.08
-  centered(c, 'blind', m.x, y, { sx: swell * 1.04, sy: swell * gape, hit })
+  const gape = 0.8 + (m.out - 0.5) * 0.3 + m.kick * 0.06
+  centered(c, 'maw', m.x, y, { sx: swell, sy: swell * gape, hit })
   // 喉底越来越亮，最亮时吐出白噬体。
   const charge = m.wait > 0 ? 1 - 0.65 * (m.wait / gulperSpec.charge) : 0.35
-  centered(c, 'node', m.x, y - 1 - m.kick * 5, { sx: 0.55 + charge * 0.4, sy: 0.55 + charge * 0.4 })
-  heatGlow(c, m.x, y - 1, 13, 0, m.kick > 0.6, charge)
+  heatGlow(c, m.x, y - 1, 14, 0, false, Math.min(1, charge + m.kick * 0.6))
 }
 
 export function coreUnits(c: Pen, g: CoreRun) {
