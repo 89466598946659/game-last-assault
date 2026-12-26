@@ -203,7 +203,8 @@ function drawBullets(c: Pen, g: Run) {
   for (const b of g.bullets) {
     // 刚出膛、还在枪口火光范围内的玩家子弹先不画，看起来像从火光里飞出来。
     const flown = Math.hypot(b.x - b.ox, b.y - b.oy)
-    if (!b.enemy && flown < 12) continue
+    // 激光从枪口直接长出来，按住连发时枪口才不会一闪一闪地空着。
+    if (!b.enemy && b.gun !== Gun.laser && flown < 12) continue
     if (b.enemy) {
       c.drawImage(enemyShot, b.x - 8, b.y - 8, 16, 16)
       continue

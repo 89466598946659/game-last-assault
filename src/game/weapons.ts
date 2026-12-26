@@ -9,6 +9,7 @@ export type Supply = (typeof Supply)[keyof typeof Supply]
 // slots 为每名玩家同屏的子弹上限，飞出画面或命中才腾出，所以越贴近敌人打得越快。
 // 这里画面更宽、子弹在途更久，上限按画面放宽，不照搬原版：S 原版 10，放到 12 远处火力才与原版相当；
 // M 原版 6，射速也更快，放到 12 才能在最左侧朝右打时也保持每秒 8 发。
+// L 按用户要求按住连发，光束一直聚在枪口，松开才飞远。不要改成只认点按，也不要让每束各自飞出。
 export const weapons: Record<Gun, { name: string; damage: number; interval: number; slots: number }> = {
   B: { name: '突击步枪', damage: 2, interval: 0.16, slots: Infinity },
   S: { name: '散射枪', damage: 3, interval: 7 / 60, slots: 12 },

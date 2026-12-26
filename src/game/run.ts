@@ -908,9 +908,9 @@ export abstract class Run {
       if (machine && player.streak % machineBurst === machineBurst - 1) player.cooldown -= machinePause - spec.interval
       player.streak = 0
     }
-    // 激光和散射每次点按都立即发射。
-    if (!(laser ? input.firePressed : input.fire && (player.cooldown <= epsilon || (scatter && input.firePressed)))) return
-    // 激光只撤掉当前玩家的旧光束。
+    // 激光和散射每次点按都立即发射，不等间隔。
+    if (!input.fire || (player.cooldown > epsilon && !((laser || scatter) && input.firePressed))) return
+    // 激光每次发射都撤掉自己的上一束，按住时光束聚在枪口，松开后最后一束才飞出去。不影响队友。
     if (laser) this.bullets = this.bullets.filter(b => b.gun !== Gun.laser || b.partner !== player.partner)
     const free = spec.slots - this.bullets.filter(b => !b.enemy && b.partner === player.partner).length
     const carry = player.cooldown > -dt ? Math.min(0, player.cooldown) : 0
