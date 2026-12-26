@@ -142,7 +142,6 @@ export class TundraRun extends RouteRun {
     this.storm += dt
     if (before < blizzard.calm && this.storm >= blizzard.calm) {
       this.notify('暴雪来袭 · 看不清时先停下', 1.6)
-      sfx.gale()
     }
     if (!this.inFort && this.storm >= blizzard.calm + blizzard.warn + blizzard.blow) this.storm = 0
   }

@@ -89,7 +89,7 @@ export function millBackground(c: Pen, { cam, camEnd, time }: MillRun) {
   if (cold) box(c, 0, 0, W, H, `rgba(5,55,83,${cold * 0.42})`)
   const heat = within(cam, furnaceZone, 280, 300)
   if (heat) box(c, 0, 0, W, H, `rgba(205,68,12,${heat * 0.16})`)
-  // 近景承重柱
+  // 近景承重柱。TODO: 程序绘制的，看着偏卡通，换成写实素材（见 README「待补素材」）。
   for (let i = 0; i < 6; i++) {
     const x = 65 + i * 470 - cam * 0.44
     if (x < -60 || x > W + 30) continue

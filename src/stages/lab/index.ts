@@ -22,13 +22,6 @@ export const lab: StageDef<LabRun> = {
     // 走廊、排液井和货梯的起点。
     ticks: [shaft, shaft + hall, shaft + hall + well].map(x => x / routeLength),
   },
-  ambience: g => ({
-    cutoff: g.leg === 'well' ? 900 : 300,
-    wind: g.leg === 'well' ? 0.1 : 0.045,
-    pitch: g.leg === 'lift' && g.ride ? 58 : g.inFort ? 37 : 46,
-    hum: g.leg === 'lift' && g.ride ? 0.05 : g.finale ? 0 : 0.022,
-    detail: 'drip',
-  }),
   debrief: {
     title: '母体枯萎',
     subtitle: '井底洞开 · 通往原种巢穴',

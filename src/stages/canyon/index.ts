@@ -27,13 +27,6 @@ export const canyon: StageDef<CanyonRun> = {
     // 按六段等分标记高度。
     ticks: [1, 2, 3, 4, 5].map(i => i / 6),
   },
-  ambience: g => ({
-    cutoff: 1500,
-    wind: 0.115,
-    pitch: 68,
-    hum: g.progress === 1 && g.finale < g.sunkAt ? 0.034 : 0,
-    detail: 'gust',
-  }),
   debrief: {
     title: '夜枭击落',
     subtitle: '低温罐坠河 · 流向新塔城',

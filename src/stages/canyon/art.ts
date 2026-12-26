@@ -1,4 +1,4 @@
-import { H, W, clamp01, groundY, waterSurface } from '../../game/constants'
+import { H, W, clamp01, groundY, scale, waterSurface } from '../../game/constants'
 import { fortSink, owlGuns, owlSides } from '../../game/geometry'
 import { SOLID, type Platform } from '../../game/layout'
 import { muzzleWarning, type BossGun } from '../../game/units'
@@ -13,6 +13,8 @@ import { crumbleTime, heightAt, last, ledgeWidth, movers, regrowTime, rise, summ
 import { ringBurn, ringCharge, ringRadius, ringSize, type CanyonRun, type Eagle } from './run'
 
 const gorge = picture(new URL('../../../assets/scenery/canyon.webp', import.meta.url))
+// 从 canyon.webp 裁出的左右近景崖壁，上下首尾相接；右侧两条是补在原图崖壁处的远景。
+const bluffs = picture(new URL('../../../assets/scenery/bluffs.webp', import.meta.url), 730)
 const aircraft = picture(new URL('../../../assets/actors/owl.webp', import.meta.url))
 const terrain = picture(new URL('../../../assets/scenery/ledges.webp', import.meta.url))
 const crag = picture(new URL('../../../assets/scenery/crag.webp', import.meta.url), 1536)
@@ -27,6 +29,14 @@ const wings = {
   dive: [376, 860, 412, 168, 600, 945],
   glide: [812, 736, 432, 352, 1040, 985],
 } as const
+// 近景崖壁：裁切框、画面横坐标和一圈的高度。两侧高度不同，不会同时重复。
+const bluffSides = [
+  { crop: [0, 0, 206, 903], x: 0, width: 96.6, height: 423 },
+  { crop: [210, 0, 198, 825], x: 387.2, width: 92.8, height: 387 },
+] as const
+// 崖壁移动速度与岩台之比。
+const bluffPace = 0.4
+let bluffTiles: HTMLCanvasElement[]
 let pose: Awaited<ReturnType<typeof poseSheet<keyof typeof wings>>>
 // 崩裂岩台和六块碎石的裁切框。
 const chunks = [
@@ -58,7 +68,13 @@ let struckPods: HTMLCanvasElement[]
 let ringTile: HTMLCanvasElement
 const ringSpan = ringSize / 0.335
 export async function prepareCanyon() {
-  await load(gorge, aircraft, terrain, crag, salvage, blaze)
+  await load(gorge, bluffs, aircraft, terrain, crag, salvage, blaze)
+  bluffTiles = bluffSides.map(({ crop: [x, y, w, h], width, height }) =>
+    texture(width, height, c => {
+      c.imageSmoothingQuality = 'high'
+      cut(c, bluffs, x, y, w, h, 0, 0, width, height)
+    }),
+  )
   pose = await poseSheet(raptor, wings, 0.1, 1.25)
   ringTile = texture(ringSpan, ringSpan, c => {
     c.imageSmoothingQuality = 'high'
@@ -93,6 +109,17 @@ export function canyonBackground(c: Pen, g: CanyonRun) {
   const h = (W * gorge.height) / gorge.width
   const offset = (h - H) * (1 - g.progress)
   c.drawImage(gorge, 0, -offset, W, h)
+  // 原图自带的崖壁跟着远景走，会从近景崖壁后面露出来，先用远景盖住。
+  cut(c, bluffs, 412, 0, 110, 1536, 51.6, -offset, 51.6, h)
+  cut(c, bluffs, 526, 0, 204, 1536, 354.4, -offset, 95.6, h)
+  bluffSides.forEach(({ x, height }, i) => {
+    // 对齐到物理像素，两段相接处才不会露缝。
+    const shift = Math.round(-g.camY * bluffPace * scale) / scale
+    const tile = bluffTiles[i]
+    for (let y = (((shift % height) + height) % height) - height; y < H; y += height) {
+      c.drawImage(tile, x, y, tile.width / scale, height)
+    }
+  })
   box(c, 0, 0, W, H, '#061c3080')
   // 瀑流与近景水雾的速度分开，瀑布顶端不越过崖线。
   for (let i = 0; i < 100; i++) {

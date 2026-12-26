@@ -1,24 +1,15 @@
 // 声音模块的统一出口。
-import { playAmbience, stopAmbience, type Ambience } from './ambience'
-import { pageCue, settleHold } from './cues'
-import { Slot, ctx, effects, enabled, fade, setEnabled, slots, unlock } from './mixer'
+import { pageCue } from './cues'
+import { ctx, effects, enabled, endHold, setEnabled, unlock } from './mixer'
 
 export * from './cues'
-export { enabled, unlock } from './mixer'
-export { loadTrack, musicOn, soundtrack, titleMusic, toggleMusic } from './music'
+export { background, enabled, freezeFinale, thawFinale, unlock } from './mixer'
+export { bossMusic, endingMusic, gameOverMusic, loadTrack, musicOn, soundtrack, storyMusic, titleMusic, toggleMusic } from './music'
 
 export function toggleSound() {
   unlock()
   setEnabled(!enabled)
-  if (!enabled) {
-    stopAmbience()
-    fade(slots[Slot.hold])
-  }
+  if (!enabled) endHold()
   if (ctx) effects.gain.setTargetAtTime(+enabled, ctx.currentTime, 0.005)
   pageCue()
-}
-// 游戏进行中每帧调用。
-export function tick(ambience: Ambience) {
-  playAmbience(ambience)
-  settleHold()
 }

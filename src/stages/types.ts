@@ -1,4 +1,3 @@
-import type { Ambience } from '../audio/ambience'
 import type { Platform } from '../game/layout'
 import type { Run } from '../game/run'
 import type { Pen } from '../render/art'
@@ -58,7 +57,6 @@ export interface StageDef<R extends Run = Run> {
   showsSupplies?(g: R): boolean
 
   hud: StageHud
-  ambience(g: R): Ambience
   debrief: Debrief
   // 最后一关：战后演出之后播放尾声，再显示全程战绩。
   ending?: Ending

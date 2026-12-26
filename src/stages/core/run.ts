@@ -16,7 +16,7 @@ import {
 } from './cage'
 import { blasts, climax, deckFalls, surgeAt, tremorAt } from './fall'
 import {
-  cageMid, cageX, chasers, climbPads, collapseDelay, collapseFrom, collapseRecede, collapseSpeed, drops, exitCamY, exitDeck, exitY, flows,
+  banks, cageMid, cageX, chasers, climbPads, collapseDelay, collapseFrom, collapseRecede, collapseSpeed, drops, exitCamY, exitDeck, exitY, flows,
   gulpers, hints, husks, infectedSpots, larvae, membraneLife, membranes, pace, phages, pits, ropeEnd, ropeX, routeEnd, spines, sporeSpeed, sporeTurn, springs, swells,
   terrain, valveTop, valveWidth, valves,
 } from './layout'
@@ -236,16 +236,16 @@ export class CoreRun extends LegRun {
       const spine = this.leg === 'route' && p.y === groundY && spines.find(([at, w]) => x > at - 14 && x < at + w + 14)
       if (spine) x = spine[0] - 22 >= from ? spine[0] - 22 : spine[0] + spine[1] + 22
       // 离坑边远一些，落地前按着方向键也不会再掉进去。
-      const pit = this.leg === 'route' && pits.find(([at, w]) => x > at - 56 && x < at + w + 20)
-      if (pit) x = Math.max(from, pit[0] - 56)
+      const bank = this.leg === 'route' && banks.find(b => x > b.from && x < b.to)
+      if (bank) x = p.x >= bank.right ? Math.min(to, bank.to) : Math.max(from, bank.from)
       // 被敌人占着时在附近另找空位，仍避开骨刺和坑边。
       const risky = (at: number) =>
         this.leg === 'route' &&
-        ((p.y === groundY && spines.some(([s, w]) => at > s - 14 && at < s + w + 14)) || pits.some(([s, w]) => at > s - 56 && at < s + w + 20))
+        ((p.y === groundY && spines.some(([s, w]) => at > s - 14 && at < s + w + 14)) || banks.some(b => at > b.from && at < b.to))
       const free = this.occupied(x, p.y) ? this.vacant(x, p.y, from, to, risky) : x
       x = free ?? x
       // 岸边剩下的地方不够宽或没有空位时，排到最后。
-      const brink = free === undefined || (pit && x > pit[0] - 56 && x < pit[0])
+      const brink = free === undefined || (bank && ((x > bank.from && x < bank.left) || (x >= bank.right && x < bank.to)))
       return { x, y: p.y, cost: this.landingCost(player, x, p.y, this.leg === 'escape', !!brink) }
     })
     this.settle(player, spots)
@@ -763,7 +763,7 @@ export class CoreRun extends LegRun {
       p.low = false
     })
     this.hoist()
-    sfx.engine()
+    sfx.helicopter()
   }
   // 抓住吊索后随鹈鹕升空。
   get lift() {

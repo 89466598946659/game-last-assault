@@ -33,6 +33,15 @@ export const valveTop = -210
 // 血流：区间和方向，正数向右。
 export const flows = [[1990, 340, 1], [2420, 340, -1], [3790, 240, 1]] as const
 
+// 坑和两岸不宜重生的范围 from 到 to。血流冲向坑里的一侧，整段水流都算，否则站着不动会被冲进坑。
+export const banks = pits.map(([left, w]) => {
+  const right = left + w
+  const inflow = (edge: number, dir: number) => flows.find(([x, span, way]) => way === dir && x < edge && x + span > edge)
+  const before = inflow(left, 1)
+  const after = inflow(right, -1)
+  return { left, right, from: before ? before[0] - 6 : left - 56, to: after ? after[0] + after[1] + 6 : right + 20 }
+})
+
 export const phages: readonly Spot[] = [[1080, 120], [1480, 60], [1700, 150], [2080, 110], [2300, 90], [2520, 90], [2750, 80],
   [3180, 110], [3440, 70], [3640, 120], [3990, 80], [4270, 100], [4430, 120]]
 // 壁中兵：腰部高度与地面平射的弹道相当。

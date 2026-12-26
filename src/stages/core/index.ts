@@ -21,13 +21,6 @@ export const core: StageDef<CoreRun> = {
     // 牢笼和逃生的起点。
     ticks: [0.55, 0.75],
   },
-  ambience: g => ({
-    cutoff: g.leg === 'escape' ? 700 : 240,
-    wind: g.leg === 'escape' ? 0.12 : 0.05,
-    pitch: g.inFort ? 34 : 41,
-    hum: g.finale ? 0 : 0.026,
-    detail: 'drip',
-  }),
   debrief: {
     title: '赤潮终结',
     subtitle: '核心崩解 · 全员归队',

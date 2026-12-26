@@ -1,13 +1,20 @@
 import Phaser from 'phaser'
 import {
+  background,
+  bossMusic,
   chime,
   enabled,
+  endingMusic,
+  freezeFinale,
+  gameOverMusic,
   musicOn,
   pageCue,
   selectCue,
+  settleHold,
   soundtrack,
   stageClear,
-  tick,
+  storyMusic,
+  thawFinale,
   titleMusic,
   toggleMusic,
   toggleSound,
@@ -172,6 +179,7 @@ export class Assault extends Phaser.Scene {
     window.addEventListener('blur', suspend)
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) suspend()
+      background(document.hidden)
     })
   }
   // Enter、Esc、空格按当前界面分派。
@@ -236,7 +244,9 @@ export class Assault extends Phaser.Scene {
     pageCue()
   }
   private leave() {
-    if (this.mode !== Mode.pause || this.leaving) return this.back()
+    // 首领倒下后已经记为下一关，返回不丢进度，不用确认。
+    const kept = !this.rush && !this.run.boss && isPlayable(this.stage + 1)
+    if (this.mode !== Mode.pause || this.leaving || kept) return this.back()
     pageCue()
     this.leaving = true
     setConfirm(true)
@@ -260,12 +270,14 @@ export class Assault extends Phaser.Scene {
     if (this.mode !== Mode.pause) return this.story()
     // 首领倒下后配乐已经结束，继续后不再重启。
     if (this.run.boss) soundtrack(true)
+    thawFinale()
     this.resume()
     chime()
   }
   // 关前剧情页：新开一局时重建本局状态，命数和分数从这里开始显示。
   private story() {
     unlock()
+    storyMusic()
     reset()
     stopCounting()
     // 过关沿用剩下的命数，不补满；重玩本关恢复满命，分数退回进入本关时。
@@ -358,12 +370,21 @@ export class Assault extends Phaser.Scene {
   private resume() {
     this.mode = Mode.play
     this.frozen = false
+    // 开打后按键都归游戏，焦点不留在按钮上。
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     stopCounting()
     this.elapsed = 0
     show(false, 'menu', 'help')
     show(this.run.boss > 0, 'pad')
     show(this.revealing, 'skip-scene')
     show(true, 'pause')
+  }
+  // 首领倒下即算过关：结算首领得分并存档，不等战后演出放完。最后一关要看完演出才清空存档。
+  private triumph() {
+    const g = this.run
+    if (g.defeated) return
+    for (const p of g.players) p.score += bossPoints / g.players.length
+    if (isPlayable(this.stage + 1)) this.keep(this.nextEntry())
   }
   // 战后演出结束：最后一关先播放尾声，其余各关直接结算。
   private conclude() {
@@ -379,6 +400,7 @@ export class Assault extends Phaser.Scene {
     this.frozen = true
     show(false, 'skip-scene', 'pad', 'pause')
     openEnding(ending, this.run, this.duo)
+    endingMusic()
     pageCue()
   }
   // 尾声页的主按钮：先放最后一幕，再按一次查看战绩。
@@ -397,7 +419,11 @@ export class Assault extends Phaser.Scene {
     reset()
     openPanel(state, this.run, stageAt(this.stage).ending && this.entry.campaign)
     // 通关声在首领消失时已播放，最后一条命耗尽时已播放死亡录音。
-    if (state === Mode.pause) chime()
+    if (state === Mode.pause) {
+      freezeFinale()
+      chime()
+    }
+    if (state === Mode.lost) gameOverMusic()
   }
 
   // ───── 帧循环 ─────
@@ -422,7 +448,8 @@ export class Assault extends Phaser.Scene {
     const g = this.run
     if (this.mode === Mode.title) g.time += delta / 1000
     if (this.mode !== Mode.play) return
-    tick(stageAt(g.stage).ambience(g))
+    settleHold()
+    if (g.boss && g.inFort) bossMusic()
     this.elapsed += Math.min(maxCatchUp, delta / 1000)
     while (this.elapsed >= timestep) {
       const { sunk } = this
@@ -433,7 +460,10 @@ export class Assault extends Phaser.Scene {
       if (!g.boss) {
         show(false, 'pad')
         // 首领倒下的瞬间停掉战斗配乐，只留爆炸声。
-        if (fighting) soundtrack(false)
+        if (fighting) {
+          soundtrack(false)
+          this.triumph()
+        }
         if (this.revealing) show(true, 'skip-scene')
         if (this.sunk && !sunk) {
           // 首领刚消失，播放通关声。
@@ -442,10 +472,7 @@ export class Assault extends Phaser.Scene {
           if (!enabled && !g.walksOff) g.finale = g.revealAt
         }
       }
-      if (g.finale >= g.revealAt + sceneLength) {
-        for (const p of g.players) p.score += bossPoints / g.players.length
-        return this.conclude()
-      }
+      if (g.finale >= g.revealAt + sceneLength) return this.conclude()
       if (this.typed > typed) typeCue()
       if (g.defeated) {
         // 命数耗尽后关掉页面，下次继续等同于重玩本关。

@@ -55,7 +55,6 @@ export type Bullet = {
   enemy: boolean
   partner: boolean
   gun: Gun
-  passed?: boolean
   // 玩家第几次开火。散射一枪的多颗弹丸同号，敌弹为 0。
   round: number
   // 出生点（枪口），draw.ts 据此把刚出膛的子弹藏在枪口火光里。
@@ -656,12 +655,6 @@ export abstract class Run {
   private hitPlayer(b: Bullet) {
     for (const player of this.players) {
       if (!player.active) continue
-      // 敌弹从玩家头顶或脚下擦过时，每颗只响一次呼啸声。
-      const gap = Math.abs(b.y - player.aimY)
-      if (!b.passed && Math.abs(b.x - player.x) < 3 && gap > 18 && gap < 42) {
-        b.passed = true
-        sfx.whizz()
-      }
       // 按人物图像像素判定：子弹碰到画出来的人就死，没碰到就不死。
       if (touches(player.x, player.y, player.dir, player.angle, player.pose(this.time), b.x, b.y, enemyBulletRadius)) {
         this.damage(player)
@@ -799,7 +792,6 @@ export abstract class Run {
       )
     // 脚底移到当前钢架下方，下一层仍正常参与碰撞。
     if (drop) player.y += 1
-    else sfx.jump()
     player.dropped = drop
     player.vy = drop ? 80 : -jumpSpeed
     player.grace = player.buffer = player.floor = 0
@@ -915,7 +907,7 @@ export abstract class Run {
     for (const d of fan) this.shoot(gun.x, gun.y, a + d, speed, false, player.gun, player.partner, this.rounds)
     if (!followUp) player.cooldown = interval + (player.cooldown > -dt ? player.cooldown : 0)
     player.streak++
-    sfx.gunshot(player.gun, interval, player.streak)
+    sfx.gunshot(player.gun, interval, player.streak, player.partner)
   }
   private updateSparks(dt: number) {
     this.blasts = this.blasts.filter(b => {

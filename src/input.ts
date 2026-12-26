@@ -80,10 +80,17 @@ function controlCode(e: KeyboardEvent) {
   if (e.key === '.') return Key.jump2
   return e.key
 }
+// 焦点由 Tab 键移动。鼠标点过的按钮也会留着焦点，那时 Enter 和空格仍是全局命令。
+let tabbed = false
 export function bind(command: (code: Command) => void, arrow: (code: string) => void) {
+  window.addEventListener('pointerdown', () => (tabbed = false), { capture: true, passive: true })
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') tabbed = true
     const code = controlCode(e)
     if (!controls.has(code) || e.metaKey || e.ctrlKey || e.altKey) return
+    // 用 Tab 选中按钮后，Enter 和空格交给浏览器去点这个按钮。
+    const pressing = code === Key.enter || code === Key.space
+    if (pressing && tabbed && !e.repeat && e.target instanceof HTMLButtonElement) return
     // 在输入法开始收集字母前接管游戏键，保留系统和浏览器快捷键。
     e.preventDefault()
     if (code === Key.enter || code === Key.escape || code === Key.space) {

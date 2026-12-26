@@ -25,7 +25,6 @@ export const city: StageDef<CityRun> = {
     // 高架、封锁线和医院街区的起点。
     ticks: [floods[0][0], blockade[0] + leadX, 4230].map(x => (x - leadX) / (length - W)),
   },
-  ambience: () => ({ cutoff: 420, wind: 0.08, pitch: 47, hum: 0.014, detail: 'siren' }),
   debrief: {
     title: '巨像倒下',
     subtitle: '通道打通 · 发现沃斯终端',

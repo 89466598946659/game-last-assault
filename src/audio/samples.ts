@@ -70,6 +70,9 @@ export async function loadSamples(wanted: (name: string) => boolean, onLoaded: (
   )
 }
 
+// 录音已载入，可以播放。
+export const ready = (name: string) => groups.has(name)
+
 // 随机返回一个变体，避免连续重复。返回 undefined 时由调用方合成声音。
 export function pick(name: string) {
   const group = groups.get(name)

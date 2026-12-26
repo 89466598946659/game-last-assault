@@ -34,10 +34,6 @@ export const tundra: StageDef<TundraRun> = {
     // 冰湖、冰洞和外围防线的起点。
     ticks: [lakes[0][0], ...cave].map(x => (x - leadX) / (length - W)),
   },
-  ambience(g) {
-    const calm = g.sheltered
-    return { cutoff: calm ? 260 : 520 + g.snow * 700, wind: calm ? 0.04 : 0.09 + g.snow * 0.1, pitch: 41, hum: g.inFort ? 0.03 : 0.01, detail: 'gust' }
-  },
   debrief: {
     title: '猛犸击毁',
     subtitle: '闸门之后 · 发现升降井',
