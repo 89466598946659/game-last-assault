@@ -1,6 +1,6 @@
 import * as sfx from '../../audio'
 import { W, exitRun, groundY } from '../../game/constants'
-import { fortSink } from '../../game/geometry'
+import { fortSink, homing, segmentDistance } from '../../game/geometry'
 import type { Platform } from '../../game/layout'
 import type { Player } from '../../game/player'
 import { RouteRun } from '../../game/route'
@@ -72,14 +72,6 @@ const routines: readonly { steps: number; moves: readonly Move[] }[] = [
   { steps: 2, moves: ['leap', 'throw', 'sweep', 'slam'] },
   { steps: 2, moves: ['leap', 'throw', 'slam', 'leap', 'sweep'] },
 ]
-
-// 碰撞用的线段距离。
-function segment(px: number, py: number, a: { x: number; y: number }, b: { x: number; y: number }) {
-  const dx = b.x - a.x
-  const dy = b.y - a.y
-  const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / (dx * dx + dy * dy || 1)))
-  return Math.hypot(px - a.x - dx * t, py - a.y - dy * t)
-}
 
 // 第四关：尸潮、坍塌的楼板、喷吐者、攀附者和全场走动的巨像。
 export class CityRun extends RouteRun {
@@ -159,7 +151,7 @@ export class CityRun extends RouteRun {
       const bottom = slabY(slab) + 12
       const inside = (x: number, margin: number) => x > slab.x - margin && x < slab.x + slabWidth + margin
       for (const p of this.players)
-        if (inside(p.x, 5) && p.y - (p.low ? 12 : 32) < bottom && p.y > slabY(slab)) this.damage(p)
+        if (inside(p.x, 5) && p.y - p.height(12) < bottom && p.y > slabY(slab)) this.damage(p)
       if (fall < slabFall) continue
       slab.deck.timer = -1
       this.shake = 0.2
@@ -304,7 +296,7 @@ export class CityRun extends RouteRun {
       a.x += a.vx * dt
       a.y += a.vy * dt
       for (const p of this.players)
-        if (p.active && Math.abs(a.x - p.x) < 10 && a.y > p.y - (p.low ? 14 : 34) && a.y < p.y + 2) {
+        if (p.active && Math.abs(a.x - p.x) < 10 && a.y > p.y - p.height(14, 34) && a.y < p.y + 2) {
           this.damage(p)
           a.splash = 0.35
           return true
@@ -442,7 +434,7 @@ export class CityRun extends RouteRun {
     const heights = player.low ? [4, 9] : [4, 14, 24]
     return heights.some(h => {
       const near = (a: { x: number; y: number }, b: { x: number; y: number }, radius: number) =>
-        segment(player.x, player.y - h, a, b) < radius + 5
+        segmentDistance(player.x, player.y - h, a, b) < radius + 5
       return (
         near(hip, chest, touch.belly) ||
         near(chest, neck, touch.chest) ||
@@ -507,7 +499,7 @@ export class CityRun extends RouteRun {
     for (const p of this.players) {
       const ahead = (p.x - x) * g.dir
       if (ahead < 4 || ahead > sweepReach) continue
-      if (p.y > groundY - top && p.y - (p.low ? 14 : 34) < groundY - bottom) this.damage(p)
+      if (p.y > groundY - top && p.y - p.height(14, 34) < groundY - bottom) this.damage(p)
     }
   }
   private hurl() {
@@ -534,7 +526,7 @@ export class CityRun extends RouteRun {
       car.x += car.vx * dt
       car.y += car.vy * dt
       for (const p of this.players)
-        if (Math.abs(p.x - car.x) < 24 && car.y + 10 > p.y - (p.low ? 14 : 34) && car.y - 10 < p.y) this.damage(p)
+        if (Math.abs(p.x - car.x) < 24 && car.y + 10 > p.y - p.height(14, 34) && car.y - 10 < p.y) this.damage(p)
       if (car.y < groundY - 10) return true
       this.quake(car.x, slamHalf, slamTop)
       this.burst(car.x, groundY - 10, 42)
@@ -566,20 +558,12 @@ export class CityRun extends RouteRun {
     return this.climbers.some(c => {
       if (c.life <= 0 || (c.state !== 'drop' && c.state !== 'crawl')) return false
       const height = c.state === 'drop' ? 28 : 17
-      return Math.abs(c.x - player.x) < 15 && player.y > c.y - height && player.y - (player.low ? 12 : 30) < c.y
+      return Math.abs(c.x - player.x) < 15 && player.y > c.y - height && player.y - player.height(12, 30) < c.y
     })
   }
   protected scorch(x: number, y: number, radius: number, b: Bullet) {
-    for (const [units, points] of [
-      [this.spitters, spitterSpec.points],
-      [this.climbers, climberSpec.points],
-    ] as const)
-      for (const u of units) {
-        if (u.life <= 0 || Math.hypot(u.x - x, u.y - y) >= radius) continue
-        u.life = 0
-        this.award(b, points)
-        this.burst(u.x, u.y - 14)
-      }
+    this.engulf(this.spitters, x, y, radius, b, spitterSpec.points)
+    this.engulf(this.climbers, x, y, radius, b, climberSpec.points)
   }
   protected hitMachinery(b: Bullet) {
     const blob = this.acid.find(a => !a.splash && Math.hypot(a.x - b.x, a.y - b.y) < 9)
@@ -626,10 +610,9 @@ export class CityRun extends RouteRun {
       return true
     }
     // 朝着核心飞的子弹放行，等它实际到达。
-    const speed = Math.hypot(b.vx, b.vy) || 1
-    if (dx * b.vx + dy * b.vy > 0 && Math.abs(dx * b.vy - dy * b.vx) / speed < coreSize) return false
+    if (homing(b, dx, dy, coreSize)) return false
     const i = arms.findIndex(
-      (arm, i) => !this.entering && this.guns[i].life > 0 && Math.min(segment(b.x, b.y, arm.elbow, arm.hand), segment(b.x, b.y, arm.shoulder, arm.elbow)) < 9,
+      (arm, i) => !this.entering && this.guns[i].life > 0 && Math.min(segmentDistance(b.x, b.y, arm.elbow, arm.hand), segmentDistance(b.x, b.y, arm.shoulder, arm.elbow)) < 9,
     )
     if (i >= 0) {
       const { elbow } = arms[i]
@@ -637,9 +620,9 @@ export class CityRun extends RouteRun {
       return true
     }
     const solid =
-      segment(b.x, b.y, chest, neck) < 21 ||
-      segment(b.x, b.y, hip, chest) < 15 ||
-      legs.some(leg => Math.min(segment(b.x, b.y, leg.hip, leg.knee), segment(b.x, b.y, leg.knee, leg.ankle)) < 8)
+      segmentDistance(b.x, b.y, chest, neck) < 21 ||
+      segmentDistance(b.x, b.y, hip, chest) < 15 ||
+      legs.some(leg => Math.min(segmentDistance(b.x, b.y, leg.hip, leg.knee), segmentDistance(b.x, b.y, leg.knee, leg.ankle)) < 8)
     if (!solid) return false
     sfx.impact(true)
     return true

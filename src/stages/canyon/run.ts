@@ -1,6 +1,6 @@
 import * as sfx from '../../audio'
-import { H, W, clamp01, collapseDelay, exitRun, gravity, groundY, maxScroll, noWater, smooth } from '../../game/constants'
-import { fortSink, owlGuns, owlSides } from '../../game/geometry'
+import { H, W, clamp01, exitRun, gravity, groundY, noWater, smooth } from '../../game/constants'
+import { fortSink, homing, owlGuns, owlSides } from '../../game/geometry'
 import { ferryPush, sail, type Ferry } from '../../game/ferry'
 import type { Platform } from '../../game/layout'
 import type { Player } from '../../game/player'
@@ -33,10 +33,6 @@ import {
 
 // 脚底低于画面顶部这么多像素即坠亡。画面外的下一层在 287，不会先踩到它。
 const fallLine = H + 12
-// 上升中的玩家高过这条线（到画面顶部的距离）时，镜头随之上移。
-// 单人连续攀登时脚下石阶停在画面 191 处；双人时线更高，队友落后三层仍在画面内。
-const climbLine = 176
-const duoClimbLine = 120
 // 增援的箭头预警时间。
 const raidWarning = 1
 // 夜枭齐射前锁定落点的时间。
@@ -249,16 +245,11 @@ export class CanyonRun extends Run {
     this.updateRocks(dt, safe.y + rise)
     this.updateEagles(dt)
   }
-  // 与魂斗罗的瀑布关一致：跳起时镜头跟着上移，落回原地也不退回，掉出画面底部即死亡。
+  // 单人连续攀登时脚下石阶停在画面 191 处；双人时队友落后三层仍在画面内。登顶后镜头自动升到首领战的位置。
   private climb(dt: number) {
     const top = viewAt(ledges.length - 1)
-    let goal = this.camY
-    // 登顶后镜头自动升到首领战的位置。
-    if (this.inFort) goal = Math.max(top, this.camY - 210 * dt)
-    else
-      for (const p of this.players)
-        if (p.active && p.vy < 0) goal = Math.min(goal, Math.max(top, p.y - (this.mate(p) ? duoClimbLine : climbLine)))
-    this.camY = Math.max(goal, this.camY - maxScroll * dt)
+    if (this.inFort) this.camY = Math.max(top, this.camY - 210 * dt)
+    else this.ascend(top, dt)
   }
   // 在已到达的几层主路里挑靠左的岩台，不高于最高层。往复平台会移开，没有别的选择时才用。
   protected redeploy(player: Player) {
@@ -277,9 +268,7 @@ export class CanyonRun extends Run {
       })
       // 离画面底部太近的岩台，镜头稍一上移就会把人甩下。
       .filter((s, i) => !i || s.y < this.camY + fallLine - rise)
-    const spot = spots.reduce((a, b) => (b.cost < a.cost ? b : a))
-    player.x = spot.x
-    player.y = spot.y
+    this.settle(player, spots)
     // 落脚处的裂台先恢复完整，不会一复活就塌。
     for (const c of this.crumbles) if (c.deck.y >= player.y - 1 && c.deck.y < player.y + rise + 1) this.mend(c)
     super.redeploy(player)
@@ -335,7 +324,7 @@ export class CanyonRun extends Run {
       r.y += r.vy * dt
       r.spin += dt * 5
       const struck = this.players.find(
-        p => p.active && Math.abs(p.x - r.x) <= 17 && r.y >= p.y - (p.low ? 22 : 43) && r.y <= p.y + 10,
+        p => p.active && Math.abs(p.x - r.x) <= 17 && r.y >= p.y - p.height(22, 43) && r.y <= p.y + 10,
       )
       if (!struck && r.y < r.stop && r.y <= this.camY + 265) return true
       if (struck) this.damage(struck)
@@ -413,7 +402,7 @@ export class CanyonRun extends Run {
   }
   protected touchesHazard(player: Player) {
     return this.eagles.some(
-      e => e.state === 'dive' && Math.abs(e.x - player.x) < 12 && e.y > player.y - (player.low ? 14 : 32) && e.y < player.y + 5,
+      e => e.state === 'dive' && Math.abs(e.x - player.x) < 12 && e.y > player.y - player.height(14) && e.y < player.y + 5,
     )
   }
   private hitEagle(b: Bullet) {
@@ -492,7 +481,7 @@ export class CanyonRun extends Run {
       const r = ringRadius(ring.age)
       // 只有火环本身伤人，按头、腰、脚三点判定。
       for (const p of this.players)
-        if ([6, 20, p.low ? 10 : 34].some(h => Math.abs(Math.hypot(p.x - ring.x, p.y - h - ring.y) - r) < ringHalf)) this.damage(p)
+        if ([6, 20, p.height(10, 34)].some(h => Math.abs(Math.hypot(p.x - ring.x, p.y - h - ring.y) - r) < ringHalf)) this.damage(p)
       if (ring.y + r < summit) return true
       ring.burn = ringBurn
       this.shake = 0.06
@@ -529,7 +518,6 @@ export class CanyonRun extends Run {
     // 弹道朝着机腹核心时放行，等弹头实际到达核心。
     const dx = x - b.x
     const dy = y - b.y
-    const speed = Math.hypot(b.vx, b.vy) || 1
     if (Math.hypot(dx, dy) < coreRadius) {
       // 护盖合着时只挡弹。
       if (this.hatch <= 0.5) sfx.impact(true)
@@ -538,7 +526,7 @@ export class CanyonRun extends Run {
         for (const d of this.drones.splice(0)) this.burst(d.x, d.y)
       return true
     }
-    if (dx * b.vx + dy * b.vy > 0 && Math.abs(dx * b.vy - dy * b.vx) / speed < coreRadius) return false
+    if (homing(b, dx, dy, coreRadius)) return false
     const i = owlSides.findIndex(
       (side, i) => this.guns[i].life > 0 && Math.hypot(b.x - x - side * owlGuns.x, b.y - y - owlGuns.y) <= gunRadius,
     )

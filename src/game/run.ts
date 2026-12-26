@@ -3,18 +3,24 @@ import { idle, read, type Input } from '../input'
 import { muzzle, playerCadence, touches } from '../render/actors'
 import {
   W,
+  climbLine,
   collapseDelay,
+  duoClimbLine,
+  duoLeadX,
   epsilon,
   gravity,
   iceFriction,
   iceGrip,
   jumpSpeed,
+  leadX,
   maxLives,
+  maxScroll,
   pickupPoints,
   respawnDelay,
   respawnInset,
   respawnStagger,
   spawnProtection,
+  tetherX,
   wadeSpeed,
   walkSpeed,
   waterSurface,
@@ -23,7 +29,7 @@ import {
 import {
   bunkerDepth, bunkerReach, clearLength, sinkDuration, sinkStart, turretCap, turretPivot, turretReach, turretSide, turretTop,
 } from './geometry'
-import { SOLID, STEEL, BRIDGE, type Platform } from './layout'
+import { SOLID, STEEL, BRIDGE, type Hint, type Platform } from './layout'
 import { Player } from './player'
 import { GuardKind, bossGunPoints, bossPhases, bunkerSpec, droneSpec, guardSpec, hitFlash, turretSpec, type BossGun, type Bunker, type Guard, drone, turret } from './units'
 import {
@@ -56,6 +62,8 @@ export type Bullet = {
   ox: number
   oy: number
 }
+// 重生的候选落脚点，cost 越小越优先。
+export type Landing = { x: number; y: number; cost: number }
 type SparkKind = 'dust' | 'water' | 'ice' | 'snow'
 type Particle = { x: number; y: number; vx: number; vy: number; life: number; kind: SparkKind }
 type Item = { x: number; y: number; gun: Supply; taken: boolean; vy?: number }
@@ -64,11 +72,11 @@ type Item = { x: number; y: number; gun: Supply; taken: boolean; vy?: number }
 const raiderSpeed = 105
 export const leapSpeed = 170
 
-// 先炸后沉，下沉开始不久爆炸就停。
-// 跑步动画一轮六帧，左右脚各落地一次。
 // 门洞：消失点、门口的横坐标，以及首领沉没后起跑前的停顿和跑进去的时长（秒）。
 export type Doorway = { x: number; y: number; sill: number; wait: number; enter: number }
+// 跑步动画一轮六帧，左右脚各落地一次。
 const footfalls = (p: Player) => Math.floor((p.stride * playerCadence) / 3)
+// 先炸后沉，下沉开始不久爆炸就停。
 const blastEnd = sinkStart + 0.45
 const pickupText = (gun: Supply, healed: boolean) =>
   ({
@@ -81,7 +89,7 @@ const pickupText = (gun: Supply, healed: boolean) =>
 
 // 一局游戏的状态与各关共用的规则：移动、射击、拾取、守卫、无人机、炮台和命中。不涉及绘制。
 // step 以固定步长推进，坐标为世界像素。
-// 横版关卡继承 RouteRun，其他玩法直接继承 Run。标为 protected 的方法是各关的扩展点。
+// 横版关卡继承 RouteRun，横向、纵向路段交替的继承 LegRun，其他玩法直接继承 Run。标为 protected 的方法是各关的扩展点。
 export abstract class Run {
   readonly players = [new Player()]
   time = 0
@@ -235,7 +243,48 @@ export abstract class Run {
     return two?.active && (!one.active || Math.abs(two.x - x) < Math.abs(one.x - x)) ? two : one
   }
 
+  // ───── 镜头 ─────
+  // 双人时镜头最多能推进到哪里。与魂斗罗一致：队友还在画面左缘时镜头不动，不把人拖走。
+  private tetheredEnd(player: Player, end: number) {
+    const mate = this.mate(player)
+    return mate ? Math.max(this.cam, Math.min(end, mate.x - tetherX)) : end
+  }
+  // 镜头被队友拖住时，前面的人停在推进线上，返回不能越过的横坐标。镜头能到 end 时不限制。
+  protected tether(player: Player, end: number) {
+    const limit = this.tetheredEnd(player, end)
+    return limit < end ? limit + duoLeadX : Infinity
+  }
+  // 镜头向右跟随跑在最前的人，最远到 end。
+  protected follow(end: number, dt: number) {
+    const lead = this.players.reduce((a, b) => (b.active && (!a.active || b.x > a.x) ? b : a))
+    const goal = Math.min(this.tetheredEnd(lead, end), lead.x - (this.mate(lead) ? duoLeadX : leadX))
+    const move = Math.max(0, Math.min(goal - this.cam, maxScroll * dt))
+    this.cam += move
+    // 玩家子弹随镜头平移，按屏幕坐标飞行：跑动中斜射在画面上仍是 40 度，不会被卷轴拉陡。
+    for (const b of this.bullets)
+      if (!b.enemy) {
+        b.x += move
+        b.ox += move
+      }
+  }
+  // 与魂斗罗的瀑布关一致：有人跳起时镜头跟着上移，落回原地也不退回，最高到 top。
+  protected ascend(top: number, dt: number) {
+    let goal = this.camY
+    for (const p of this.players)
+      if (p.active && p.vy < 0) goal = Math.min(goal, Math.max(top, p.y - (this.mate(p) ? duoClimbLine : climbLine)))
+    this.camY = Math.max(goal, this.camY - maxScroll * dt)
+  }
+
   // ───── 特效与伤害 ─────
+  private readonly announced = new Set<string>()
+  // 玩家刚越过某条提示的位置时弹出它，供各关的 announce() 使用。
+  protected prompt(hints: readonly Hint[], player: Player, previousX: number) {
+    for (const { at, text, seconds = 1.8, once } of hints) {
+      if (previousX >= at || player.x < at || (once && this.announced.has(text))) continue
+      this.announced.add(text)
+      this.notify(text, seconds)
+    }
+  }
   protected notify(text: string, seconds: number) {
     this.message = text
     this.notice = seconds
@@ -326,6 +375,14 @@ export abstract class Run {
   protected vacant(x: number, y: number, from: number, to: number, unsafe: (x: number) => boolean = () => false) {
     for (let d = 0; d <= Math.max(x - from, to - x); d += 4)
       for (const at of [x - d, x + d]) if (at >= from && at <= to && !unsafe(at) && !this.occupied(at, y)) return at
+  }
+  // 放到代价最小的候选落脚点。没有候选时留在原处，返回是否放下。
+  protected settle(player: Player, spots: readonly Landing[]) {
+    if (!spots.length) return false
+    const spot = spots.reduce((a, b) => (b.cost < a.cost ? b : a))
+    player.x = spot.x
+    player.y = spot.y
+    return true
   }
   protected redeploy(player: Player) {
     // 从选好的落脚点上方落回战场，面朝右。清除上一条命的动作和射击状态。
@@ -621,6 +678,15 @@ export abstract class Run {
     if (unit.life > 0) return false
     this.award(b, points)
     return true
+  }
+  // 爆炸波及：半径内的敌人一并击毁并计分，lift 为爆炸画面离脚底的高度。
+  protected engulf(units: readonly { x: number; y: number; life: number }[], x: number, y: number, radius: number, b: Bullet, points: number, lift = 14) {
+    for (const u of units) {
+      if (u.life <= 0 || Math.hypot(u.x - x, u.y - y) >= radius) continue
+      u.life = 0
+      this.award(b, points)
+      this.burst(u.x, u.y - lift)
+    }
   }
   // 首领炮口、核心与固定炮台的命中声相同。
   protected bossHitSound() {

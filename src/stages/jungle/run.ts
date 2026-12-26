@@ -92,16 +92,11 @@ export class JungleRun extends RouteRun {
     return this.stalkers.some(
       s =>
         s.life > 0 && s.state !== 'hide' && s.state !== 'rustle' &&
-        Math.abs(s.x - player.x) < 14 && player.y > s.y - 28 && player.y - (player.low ? 11 : 30) < s.y,
+        Math.abs(s.x - player.x) < 14 && player.y > s.y - 28 && player.y - player.height(11, 30) < s.y,
     )
   }
   protected scorch(x: number, y: number, radius: number, b: Bullet) {
-    for (const s of this.stalkers) {
-      if (s.life <= 0 || Math.hypot(s.x - x, s.y - y) >= radius) continue
-      s.life = 0
-      this.award(b, stalkerSpec.points)
-      this.burst(s.x, s.y - 12)
-    }
+    this.engulf(this.stalkers, x, y, radius, b, stalkerSpec.points, 12)
   }
   // 趴在草里时只有贴地的弹道打得到。
   protected hitMachinery(b: Bullet) {

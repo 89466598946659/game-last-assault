@@ -3,7 +3,9 @@ import { fortSink } from '../../game/geometry'
 import { SOLID, type Platform } from '../../game/layout'
 import { larvaSpec } from '../../game/units'
 import { soldier } from '../../render/actors'
-import { aftermath, box, cliffs, cut, glare, load, once, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import {
+  aftermath, box, cliffs, cut, glare, load, once, oval, pave, picture, seamless, spriteSet, texture, wellWall, type Crop, type Pen,
+} from '../../render/art'
 import { flameJet, flames, heatGlow } from '../../render/grains'
 import { drawIncoming } from '../../render/hud'
 import { coreFlash } from '../../render/machines'
@@ -22,7 +24,6 @@ const specimens = picture(new URL('../../../assets/actors/specimens.webp', impor
 const ripples = picture(new URL('../../../assets/effects/water.webp', import.meta.url))
 const flesh = picture(new URL('../../../assets/actors/brood.webp', import.meta.url), 1536)
 
-type Crop = readonly [x: number, y: number, w: number, h: number, width: number]
 // 原图裁切框和显示宽度。
 const parts = {
   vat: [193, 18, 311, 453, 40], cracked: [616, 18, 311, 453, 40], broken: [1042, 18, 311, 453, 40],
@@ -44,7 +45,7 @@ type Part = keyof typeof parts
 type Beast = keyof typeof beasts
 type Organ = keyof typeof organs
 type Name = Part | Beast | Organ
-const tiles = {} as Record<Name, { image: HTMLCanvasElement; hit: HTMLCanvasElement; w: number; h: number }>
+const { tiles, bake, centered, stand } = spriteSet<Name>()
 
 // 裂口的外沿，沿翘起的钢板和碎石勾出，原图坐标。
 const riftEdge = [
@@ -97,26 +98,6 @@ const platingWidth = 420
 const limbWidth = 88
 const limbHeight = 25
 
-function bake(sheet: HTMLImageElement, list: Record<string, Crop>) {
-  for (const [name, [x, y, w, h, width]] of Object.entries(list)) {
-    const height = (width * h) / w
-    const paint = (hit: boolean) =>
-      texture(width, height, c => {
-        c.imageSmoothingQuality = 'high'
-        cut(c, sheet, x, y, w, h, 0, 0, width, height)
-        // 发射器原图和井壁一样暗，叠加一遍提亮，从背景里分出来。
-        if (name === 'dark' || name === 'lit') {
-          c.globalCompositeOperation = 'lighter'
-          c.globalAlpha = 0.6
-          cut(c, sheet, x, y, w, h, 0, 0, width, height)
-          c.globalAlpha = 1
-          c.globalCompositeOperation = 'source-over'
-        }
-        if (hit) tint(c, width, height, struck)
-      })
-    tiles[name as Name] = { image: paint(false), hit: paint(true), w: width, h: height }
-  }
-}
 // 幼体、裂殖体等样本。第七关也有幼体，单独成批，不必连带载入整个第六关。
 export const prepareSpecimens = once(async () => {
   await load(specimens)
@@ -125,24 +106,10 @@ export const prepareSpecimens = once(async () => {
 export async function prepareLab() {
   await Promise.all([prepareSpecimens(), load(shaftWall, corridor, labware, flesh, ripples, aftermath)])
   prepareRift()
-  bake(labware, parts)
+  // 发射器原图和井壁一样暗，叠加一遍提亮，从背景里分出来。
+  bake(labware, parts, { dark: 0.6, lit: 0.6 })
   bake(flesh, organs)
-  // 井壁上下循环：多出的一段渐隐叠在开头。
-  wall = texture(W, wallHeight, c => {
-    c.imageSmoothingQuality = 'high'
-    c.drawImage(shaftWall, 0, 0, W, 720)
-    const tail = texture(W, 30, t => {
-      t.drawImage(shaftWall, 0, -wallHeight, W, 720)
-      t.globalCompositeOperation = 'destination-in'
-      const fade = t.createLinearGradient(0, 0, 0, 30)
-      fade.addColorStop(0, '#000')
-      fade.addColorStop(1, '#0000')
-      t.fillStyle = fade
-      t.fillRect(0, 0, W, 30)
-    })
-    c.drawImage(tail, 0, 0, W, 30)
-    box(c, 0, 0, W, wallHeight, '#03090f4a')
-  })
+  wall = wellWall(shaftWall, wallHeight, '#03090f4a')
   hallway = seamless(hallwayWidth, H, 34, c => {
     c.imageSmoothingQuality = 'high'
     cut(c, corridor, 0, 0, 1983, 793, 0, 0, hallwayWidth + 34, H)
@@ -201,25 +168,6 @@ export async function prepareLab() {
     c.fillStyle = light
     c.fillRect(0, 0, 24, 24)
   })
-}
-
-// 原点在底边中点，面朝右。
-function stand(c: Pen, name: Name, x: number, y: number, face = 1, hit = false, sx = 1, sy = 1) {
-  const { image, hit: white, w, h } = tiles[name]
-  c.save()
-  c.translate(x, y)
-  c.scale(face * sx, sy)
-  c.drawImage(hit ? white : image, -w / 2, -h, w, h)
-  c.restore()
-}
-function centered(c: Pen, name: Name, x: number, y: number, angle = 0, size = 1, hit = false) {
-  const { image, hit: white, w, h } = tiles[name]
-  c.save()
-  c.translate(x, y)
-  c.rotate(angle)
-  c.scale(size, size)
-  c.drawImage(hit ? white : image, -w / 2, -h / 2, w, h)
-  c.restore()
 }
 
 // ───── 远景 ─────
@@ -426,7 +374,7 @@ export function drawSplitter(c: Pen, s: BlobLike, time: number) {
   const beat = Math.sin(time * 4 + s.travel) * 0.06
   const name: Beast = s.vy ? 'blob1' : Math.floor(s.travel * 0.16) % 2 ? 'blob1' : 'blob0'
   if (!s.vy) oval(c, s.x, s.y, 19 * size, 1.8, '#02080c88')
-  stand(c, name, s.x, s.y + 1, s.face, s.hit > 0, size * (1 + beat), size * (1 - beat))
+  stand(c, name, s.x, s.y + 1, s.face, { sx: size * (1 + beat), sy: size * (1 - beat), hit: s.hit > 0 })
 }
 
 export function labUnits(c: Pen, g: LabRun) {
@@ -442,7 +390,7 @@ export function labUnits(c: Pen, g: LabRun) {
 }
 // 第七关逃生时追人的也是这种孢子。
 export function drawSpore(c: Pen, s: { x: number; y: number; age: number }) {
-  centered(c, 'spore', s.x, s.y, s.age * 1.4)
+  centered(c, 'spore', s.x, s.y, { angle: s.age * 1.4 })
 }
 
 // ───── 母巢 ─────
@@ -488,7 +436,8 @@ export function drawNest(c: Pen, g: NestState) {
     // 未外露时心脏沉在胸腔深处，偏暗。
     c.save()
     c.globalAlpha = 0.45 + 0.55 * bare
-    centered(c, 'heart', heartHome.x, heartHome.y, 0, (0.8 + 0.2 * bare) * pulse(g.time))
+    const size = (0.8 + 0.2 * bare) * pulse(g.time)
+    centered(c, 'heart', heartHome.x, heartHome.y, { sx: size, sy: size })
     c.restore()
     heatGlow(c, heartHome.x, heartHome.y, 30, g.time, false, 0.25 + 0.75 * bare)
     if (g.flash > 0) coreFlash(c, heartHome.x, heartHome.y, 26)
@@ -501,7 +450,7 @@ export function drawNest(c: Pen, g: NestState) {
       const neck = s.y - sacNeck
       const name = s.life > 0 ? 'sac' : 'burst'
       const size = s.life > 0 ? Math.max(0.15, smooth(s.grow)) * swell : 1
-      centered(c, name, s.x, neck + (tiles[name].h / 2) * size, 0, size, s.life > 0 && s.hit > 0)
+      centered(c, name, s.x, neck + (tiles[name].h / 2) * size, { sx: size, sy: size, hit: s.life > 0 && s.hit > 0 })
       // 触须从躯干伸出，末端弯下来盖住囊颈的切口。
       chain(c, arc({ x: s.x + sacRoots[i], y: s.y - 15 }, { x: s.x + 3, y: s.y - 43 }, { x: s.x, y: neck + 1.5 }, 10), 8.5, 2.4, 0, 2)
     }
@@ -629,7 +578,8 @@ function drawHangingHeart(c: Pen, g: LabRun) {
   dark.addColorStop(1, '#0c020700')
   c.fillStyle = dark
   c.fillRect(root.x - 26, root.y - 26, 52, 52)
-  centered(c, 'heart', x, y, Math.sin(g.time * 2) * 0.12, pulse(g.time * 1.4))
+  const beat = pulse(g.time * 1.4)
+  centered(c, 'heart', x, y, { angle: Math.sin(g.time * 2) * 0.12, sx: beat, sy: beat })
   heatGlow(c, x, y, 32, g.time * 1.4, false, 1)
   if (g.flash > 0) coreFlash(c, x, y, 26)
 }

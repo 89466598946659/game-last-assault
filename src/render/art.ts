@@ -1,4 +1,4 @@
-import { H, groundY, scale } from '../game/constants'
+import { H, W, groundY, scale } from '../game/constants'
 
 // 战场使用逻辑坐标，纹理和画布按显示分辨率采样。
 export type Pen = CanvasRenderingContext2D
@@ -185,6 +185,84 @@ export async function poseSheet<K extends string>(image: HTMLImageElement, frame
     const [x, y, w, h, pivot, foot] = frames[name]
     c.drawImage(tiles[name][hit ? 1 : 0], (x - pivot) * size, (y - foot) * size, w * size, h * size)
   }
+}
+
+// 按显示宽度裁切的图集：Crop 为原图裁切框和显示宽度，每块备常态和受击两张贴图。
+export type Crop = readonly [x: number, y: number, w: number, h: number, width: number]
+type Sprite = { image: HTMLCanvasElement; hit: HTMLCanvasElement; w: number; h: number }
+type Pose = { angle?: number; sx?: number; sy?: number; hit?: boolean }
+// 一关的贴图集合，先 bake 再按名字绘制。flash 为受击贴图的不透明度，小于 1 时叠在原图上。
+export function spriteSet<K extends string>(flash = 1) {
+  const tiles = {} as Record<K, Sprite>
+  const paint = (c: Pen, { image, hit: white, w, h }: Sprite, top: number, hit: boolean) => {
+    if (!hit || flash < 1) c.drawImage(image, -w / 2, top, w, h)
+    if (!hit) return
+    c.globalAlpha *= flash
+    c.drawImage(white, -w / 2, top, w, h)
+  }
+  const place = (c: Pen, x: number, y: number, angle: number, sx: number, sy: number, draw: () => void) => {
+    c.save()
+    c.translate(x, y)
+    if (angle) c.rotate(angle)
+    c.scale(sx, sy)
+    draw()
+    c.restore()
+  }
+  return {
+    tiles,
+    // glow 列出要叠加自身提亮的部件和强度。
+    bake(sheet: HTMLImageElement, list: Partial<Record<K, Crop>>, glow: Partial<Record<K, number>> = {}) {
+      for (const name of Object.keys(list) as K[]) {
+        const [x, y, w, h, width] = list[name]!
+        const height = (width * h) / w
+        const tile = (hit: boolean) =>
+          texture(width, height, c => {
+            c.imageSmoothingQuality = 'high'
+            cut(c, sheet, x, y, w, h, 0, 0, width, height)
+            const gain = glow[name]
+            if (gain) {
+              c.globalCompositeOperation = 'lighter'
+              c.globalAlpha = gain
+              cut(c, sheet, x, y, w, h, 0, 0, width, height)
+              c.globalAlpha = 1
+              c.globalCompositeOperation = 'source-over'
+            }
+            if (hit) tint(c, width, height, struck)
+          })
+        tiles[name] = { image: tile(false), hit: tile(true), w: width, h: height }
+      }
+    },
+    // 原点在中心。
+    centered(c: Pen, name: K, x: number, y: number, { angle = 0, sx = 1, sy = 1, hit = false }: Pose = {}) {
+      const tile = tiles[name]
+      place(c, x, y, angle, sx, sy, () => paint(c, tile, -tile.h / 2, hit))
+    },
+    // 原点在底边中点，face 为 -1 时左右翻转。
+    stand(c: Pen, name: K, x: number, y: number, face = 1, { sx = 1, sy = 1, hit = false }: Pose = {}) {
+      const tile = tiles[name]
+      place(c, x, y, 0, face * sx, sy, () => paint(c, tile, -tile.h, hit))
+    },
+  }
+}
+// 上下循环的井壁：图铺满画面宽、高 720，多出 height 的一段渐隐叠在开头。shade 为整体压暗的颜色。
+export function wellWall(image: HTMLImageElement, height: number, shade: string) {
+  const full = 720
+  const overlap = full - height
+  return texture(W, height, c => {
+    c.imageSmoothingQuality = 'high'
+    c.drawImage(image, 0, 0, W, full)
+    const tail = texture(W, overlap, t => {
+      t.drawImage(image, 0, -height, W, full)
+      t.globalCompositeOperation = 'destination-in'
+      const fade = t.createLinearGradient(0, 0, 0, overlap)
+      fade.addColorStop(0, '#000')
+      fade.addColorStop(1, '#0000')
+      t.fillStyle = fade
+      t.fillRect(0, 0, W, overlap)
+    })
+    c.drawImage(tail, 0, 0, W, overlap)
+    box(c, 0, 0, W, height, shade)
+  })
 }
 
 // 重物将要砸落处的地面投影，t 从 0 到 1 逐渐变深、收拢到 x 至 x + w。

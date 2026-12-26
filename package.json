@@ -7,7 +7,8 @@
     "dev": "vite",
     "check": "tsc --noEmit",
     "build": "pnpm check && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "replay": "node tests/replay/run.mjs"
   },
   "dependencies": {
     "phaser": "^3.90.0"

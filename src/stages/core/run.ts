@@ -1,12 +1,12 @@
 import * as sfx from '../../audio'
-import { H, W, duoLeadX, groundY, leadX, maxScroll, noWater } from '../../game/constants'
-import { crawl, footing, lunge, newLarva, prowl, type Larva } from '../../game/crawlers'
+import { H, W, climbLine, groundY } from '../../game/constants'
+import { lunge, newLarva, prowl } from '../../game/crawlers'
 import { bunkerDepth } from '../../game/geometry'
 import { SOLID, STEEL, type Platform } from '../../game/layout'
 import type { Player } from '../../game/player'
-import { tetheredEnd } from '../../game/route'
-import { Run, type Bullet } from '../../game/run'
-import { bossHp, gulperSpec, huskSpec, infected, larvaSpec, phageSpec, type Guard } from '../../game/units'
+import { LegRun } from '../../game/legs'
+import type { Bullet } from '../../game/run'
+import { bossHp, gulperSpec, huskSpec, infected, phageSpec, type Guard } from '../../game/units'
 import { Gun, Supply } from '../../game/weapons'
 import { openingNotice } from '../../story'
 import {
@@ -17,14 +17,13 @@ import {
 import { blasts, climax, deckFalls, surgeAt, tremorAt } from './fall'
 import {
   cageMid, cageX, chasers, climbPads, collapseDelay, collapseFrom, collapseRecede, collapseSpeed, drops, exitCamY, exitDeck, exitY, flows,
-  gulpers, hints, husks, infectedSpots, larvae, membraneLife, membranes, pace, phages, pits, ropeEnd, ropeX, routeEnd, spines, sporeRadius, sporeSpeed, sporeTurn, springs, swells,
+  gulpers, hints, husks, infectedSpots, larvae, membraneLife, membranes, pace, phages, pits, ropeEnd, ropeX, routeEnd, spines, sporeSpeed, sporeTurn, springs, swells,
   terrain, valveTop, valveWidth, valves,
 } from './layout'
 import { Pulse, flowPush, launchSpeed, spineReach, swellLift, valveTime } from './pulse'
 
 type Leg = 'route' | 'cage' | 'escape'
 const liftoff = 1e5
-const climbLine = 176
 const duoClimbLine = 150
 // 弹射中的人离画面顶端至少这么远，连续弹射时镜头跟得上。
 const headroom = 78
@@ -34,7 +33,7 @@ const escapeLives = 5
 export const ropeLift = 245
 
 // 第七关：机关随心跳动作的体内通道，四壁合拢的首领「伊芙」，最后向上逃生。
-export class CoreRun extends Run {
+export class CoreRun extends LegRun {
   leg: Leg = 'route'
   readonly pulse = new Pulse()
   // 随心跳升降的平台与门，rest 为静止时的高度。
@@ -44,9 +43,7 @@ export class CoreRun extends Run {
   phages = phages.map(([x, y]) => newPhage(x, y))
   husks = husks.map(([x, y]) => newHusk(x, y))
   gulpers = gulpers.map(([x, y]) => newGulper(x, y))
-  larvae: Larva[] = []
   private waiting: { x: number; spawn: () => void }[]
-  private readonly hinted = new Set<number>()
 
   // ───── 牢笼 ─────
   cage: Cage
@@ -60,11 +57,8 @@ export class CoreRun extends Run {
   escapeAge = 0
   collapseY = collapseFrom
   membranes = membranes.map(y => ({ y, life: membraneLife, hit: 0 }))
-  spores: { x: number; y: number; vx: number; vy: number; age: number }[] = []
   private released = 0
   rubble: { x: number; y: number; vy: number; wait: number; spin: number }[] = []
-
-  protected readonly waterline = noWater
 
   constructor(duo: boolean) {
     super(7, duo, openingNotice(7), bossHp.eve[duo ? 'duo' : 'solo'])
@@ -203,31 +197,16 @@ export class CoreRun extends Run {
 
   // ───── 镜头与分段 ─────
   protected leash(player: Player) {
-    if (this.leg !== 'route') return Infinity
-    const limit = tetheredEnd(this.cam, routeEnd, this.mate(player))
-    return limit < routeEnd ? limit + duoLeadX : Infinity
+    return this.leg === 'route' ? this.tether(player, routeEnd) : Infinity
   }
   protected advance(dt: number) {
     const active = this.players.filter(p => p.active)
     if (this.leg === 'route') {
-      this.scroll(active, dt)
+      if (active.length) this.follow(routeEnd, dt)
       this.updateRoute(dt)
       if (this.cam >= routeEnd) this.enterCage()
     } else if (this.leg === 'escape') this.flee(active, dt)
     this.lose()
-  }
-  private scroll(active: Player[], dt: number) {
-    if (!active.length) return
-    const lead = active.reduce((a, b) => (b.x > a.x ? b : a))
-    const mate = this.mate(lead)
-    const goal = Math.min(tetheredEnd(this.cam, routeEnd, mate), lead.x - (mate ? duoLeadX : leadX))
-    const move = Math.max(0, Math.min(goal - this.cam, maxScroll * dt))
-    this.cam += move
-    for (const b of this.bullets)
-      if (!b.enemy) {
-        b.x += move
-        b.ox += move
-      }
   }
   // 掉进消化液、被坍塌吞没或被镜头甩下，不受复活保护。
   private lose() {
@@ -248,34 +227,28 @@ export class CoreRun extends Run {
     const left = this.leftEdge + 8
     const right = Math.min(this.cam + W - 16, this.rightEdge - 8)
     const bottom = Math.min(this.camY + H - 14, this.leg === 'escape' ? this.collapseY - 44 : Infinity)
-    const spots = this.platforms
-      .filter(p => p.y >= this.camY + 66 && p.y <= bottom && p.x < right && p.x + p.w > left + 24)
-      .map(p => {
-        const inset = Math.min(20, p.w / 2)
-        const from = Math.max(left, p.x + inset)
-        const to = Math.min(right, p.x + p.w - inset)
-        let x = Math.max(from, Math.min(to, goal))
-        // 不落在骨刺上。
-        const spine = this.leg === 'route' && p.y === groundY && spines.find(([at, w]) => x > at - 14 && x < at + w + 14)
-        if (spine) x = spine[0] - 22 >= from ? spine[0] - 22 : spine[0] + spine[1] + 22
-        // 离坑边远一些，落地前按着方向键也不会再掉进去。
-        const pit = this.leg === 'route' && pits.find(([at, w]) => x > at - 56 && x < at + w + 20)
-        if (pit) x = Math.max(from, pit[0] - 56)
-        // 被敌人占着时在附近另找空位，仍避开骨刺和坑边。
-        const risky = (at: number) =>
-          this.leg === 'route' &&
-          ((p.y === groundY && spines.some(([s, w]) => at > s - 14 && at < s + w + 14)) || pits.some(([s, w]) => at > s - 56 && at < s + w + 20))
-        const free = this.occupied(x, p.y) ? this.vacant(x, p.y, from, to, risky) : x
-        x = free ?? x
-        // 岸边剩下的地方不够宽或没有空位时，排到最后。
-        const brink = free === undefined || (pit && x > pit[0] - 56 && x < pit[0])
-        return { x, y: p.y, cost: (brink ? W * 2 : 0) + Math.abs(x - goal) * (this.leg === 'escape' ? 0.4 : 2) + Math.abs(p.y - player.y) }
-      })
-    if (spots.length) {
-      const spot = spots.reduce((a, b) => (b.cost < a.cost ? b : a))
-      player.x = spot.x
-      player.y = spot.y
-    }
+    const spots = this.landings(left, right, bottom, p => {
+      const inset = Math.min(20, p.w / 2)
+      const from = Math.max(left, p.x + inset)
+      const to = Math.min(right, p.x + p.w - inset)
+      let x = Math.max(from, Math.min(to, goal))
+      // 不落在骨刺上。
+      const spine = this.leg === 'route' && p.y === groundY && spines.find(([at, w]) => x > at - 14 && x < at + w + 14)
+      if (spine) x = spine[0] - 22 >= from ? spine[0] - 22 : spine[0] + spine[1] + 22
+      // 离坑边远一些，落地前按着方向键也不会再掉进去。
+      const pit = this.leg === 'route' && pits.find(([at, w]) => x > at - 56 && x < at + w + 20)
+      if (pit) x = Math.max(from, pit[0] - 56)
+      // 被敌人占着时在附近另找空位，仍避开骨刺和坑边。
+      const risky = (at: number) =>
+        this.leg === 'route' &&
+        ((p.y === groundY && spines.some(([s, w]) => at > s - 14 && at < s + w + 14)) || pits.some(([s, w]) => at > s - 56 && at < s + w + 20))
+      const free = this.occupied(x, p.y) ? this.vacant(x, p.y, from, to, risky) : x
+      x = free ?? x
+      // 岸边剩下的地方不够宽或没有空位时，排到最后。
+      const brink = free === undefined || (pit && x > pit[0] - 56 && x < pit[0])
+      return { x, y: p.y, cost: this.landingCost(player, x, p.y, this.leg === 'escape', !!brink) }
+    })
+    this.settle(player, spots)
     super.redeploy(player)
   }
 
@@ -397,11 +370,7 @@ export class CoreRun extends Run {
   }
   protected announce(player: Player, previousX: number) {
     if (this.leg !== 'route') return
-    for (const [at, text] of hints) {
-      if (previousX >= at || player.x < at || this.hinted.has(at)) continue
-      this.hinted.add(at)
-      this.notify(text, 2)
-    }
+    this.prompt(hints, player, previousX)
   }
 
   // ───── 牢笼 ─────
@@ -552,16 +521,7 @@ export class CoreRun extends Run {
   protected updateBoss(dt: number) {
     if (this.leg !== 'cage') return
     const { cage, phase } = this
-    for (const item of this.items) {
-      if (!item.vy) continue
-      const from = item.y + 15
-      item.vy += 180 * dt
-      item.y += item.vy * dt
-      const floor = footing(this.platforms, item.x, from, item.y + 15)
-      if (floor === undefined) continue
-      item.y = floor - 15
-      item.vy = 0
-    }
+    this.dropItems(dt)
     for (const eye of cage.eyes) eye.hit -= dt
     this.updatePhages(dt)
     // 两壁合拢时往里推，不埋进墙里。
@@ -585,7 +545,7 @@ export class CoreRun extends Run {
       if (reach > 10)
         for (const p of this.players) {
           const near = cage.spur.side < 0 ? p.x - 5 < left + reach : p.x + 5 > right - reach
-          if (near && y > p.y - (p.low ? 11 : 32) - 3 && y < p.y + 2) this.damage(p)
+          if (near && y > p.y - p.height() - 3 && y < p.y + 2) this.damage(p)
         }
       if (since > spurTime) cage.spur = undefined
     }
@@ -594,7 +554,7 @@ export class CoreRun extends Run {
         const tip = jawTip(cage, since, true)
         for (const p of this.players) {
           const stuck = [p.x - 5, p.x + 5].some(x => cage.teeth[Math.max(0, Math.min(cage.teeth.length - 1, toothAt(x)))])
-          if (stuck && groundY - p.y + (p.low ? 11 : 32) > tip) this.damage(p)
+          if (stuck && groundY - p.y + p.height() > tip) this.damage(p)
         }
       } else if (since - dt < 0.45) this.swallow()
       vents.forEach(({ dx, at }, i) => {
@@ -606,7 +566,7 @@ export class CoreRun extends Run {
         for (const n of cage.nerves)
           for (const p of this.players) {
             const y = groundY - cage.rise - n.at
-            if (n.upright ? Math.abs(p.x - n.at) < 7 : y > p.y - (p.low ? 11 : 32) && y < p.y - 1) this.damage(p)
+            if (n.upright ? Math.abs(p.x - n.at) < 7 : y > p.y - p.height() && y < p.y - 1) this.damage(p)
           }
       else {
         cage.nerves = []
@@ -834,7 +794,7 @@ export class CoreRun extends Run {
       }
       s.x += s.vx * dt
       s.y += s.vy * dt
-      const struck = active.find(p => p.active && Math.abs(p.x - s.x) < sporeRadius + 4 && s.y > p.y - (p.low ? 12 : 32) - 4 && s.y < p.y + 3)
+      const struck = this.dusted(s)
       if (struck) this.damage(struck)
       if (!struck && s.y < Math.min(this.camY + H + 30, this.collapseY)) return true
       this.debris(s.x, s.y, 'dust')
@@ -858,7 +818,7 @@ export class CoreRun extends Run {
       r.vy += 480 * dt
       r.y += r.vy * dt
       r.spin += dt * 4
-      const struck = active.find(p => p.active && Math.abs(p.x - r.x) < 14 && r.y > p.y - (p.low ? 20 : 42) && r.y < p.y + 6)
+      const struck = active.find(p => p.active && Math.abs(p.x - r.x) < 14 && r.y > p.y - p.height(20, 42) && r.y < p.y + 6)
       if (struck) this.damage(struck)
       if (!struck && r.y < this.camY + H + 20) return true
       this.debris(r.x, r.y, 'dust')
@@ -886,7 +846,7 @@ export class CoreRun extends Run {
   // ───── 接触与命中 ─────
   protected touchesHazard(player: Player) {
     if (this.leg === 'escape') return false
-    const head = player.y - (player.low ? 11 : 30)
+    const head = player.y - player.height(11, 30)
     return (
       this.larvae.some(l => Math.abs(l.x - player.x) < 11 && player.y > l.y - 12 && head < l.y) ||
       this.phages.some(a => a.life > 0 && Math.abs(a.x - player.x) < 14 && player.y > a.y - 9 && head < a.y + 9)
@@ -894,20 +854,11 @@ export class CoreRun extends Run {
   }
   protected hits(b: Bullet, _dt: number) {
     if (this.leg === 'cage') return this.hitPhage(b) || this.hitCage(b)
-    if (this.leg === 'escape') return this.hitSpore(b) || this.hitMembrane(b) || this.hitRubble(b)
+    if (this.leg === 'escape') return this.hitSpore(b, 4) || this.hitMembrane(b) || this.hitRubble(b)
     if (this.hitLarva(b) || this.hitPhage(b) || this.hitHusk(b) || this.hitGulper(b) || this.hitGuard(b)) return true
     if (!this.blocked(b)) return false
     sfx.impact(false)
     return true
-  }
-  private hitLarva(b: Bullet) {
-    const l = this.larvae.find(l => l.life > 0 && Math.abs(l.x - b.x) < 13 && b.y > l.y - 17 && b.y <= l.y + 2)
-    if (!l) return false
-    l.life = 0
-    this.award(b, larvaSpec.points)
-    this.blasts.push({ x: l.x, y: l.y - 7, size: 22, progress: 0 })
-    sfx.impact(false)
-    return b.gun !== Gun.laser
   }
   private hitPhage(b: Bullet) {
     const a = this.phages.find(a => a.life > 0 && Math.hypot(a.x - b.x, a.y - b.y) < 17)
@@ -943,14 +894,6 @@ export class CoreRun extends Run {
     for (const x of [90, 180, 270, 360]) this.debris(cageX + x, m.y, 'dust')
     sfx.squelch()
     return true
-  }
-  private hitSpore(b: Bullet) {
-    const i = this.spores.findIndex(s => Math.hypot(s.x - b.x, s.y - b.y) < sporeRadius + 4)
-    if (i < 0) return false
-    this.debris(b.x, b.y, 'dust')
-    this.spores.splice(i, 1)
-    sfx.impact(false)
-    return b.gun !== Gun.laser
   }
   private hitRubble(b: Bullet) {
     const i = this.rubble.findIndex(r => Math.hypot(r.x - b.x, r.y - b.y) < 14)

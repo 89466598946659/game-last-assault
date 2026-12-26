@@ -42,6 +42,10 @@ export class Player {
   get active() {
     return this.lives > 0 && this.respawn === 0
   }
+  // 头顶离脚底的高度，趴下和站立各一个值。各招式的宽严不同，按需传入，默认取身体的实际高度。
+  height(low = 11, standing = 32) {
+    return this.low ? low : standing
+  }
   // 复活后的无敌期内忽隐忽现，每秒约 6 次，这里返回此刻是否隐去。
   faded(time: number) {
     return this.protection > 0 && Math.floor(time * 12) % 2 === 1

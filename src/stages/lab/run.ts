@@ -1,10 +1,11 @@
 import * as sfx from '../../audio'
-import { H, W, duoLeadX, gravity, leadX, maxScroll, noWater } from '../../game/constants'
+import { H, W, gravity, maxScroll } from '../../game/constants'
 import { crawl, footing, lunge, newLarva, prowl, type Walker } from '../../game/crawlers'
+import { homing } from '../../game/geometry'
 import { SOLID } from '../../game/layout'
 import type { Player } from '../../game/player'
-import { tetheredEnd } from '../../game/route'
-import { Run, leapSpeed, type Bullet } from '../../game/run'
+import { LegRun } from '../../game/legs'
+import { leapSpeed, type Bullet } from '../../game/run'
 import {
   GuardKind, bossHp, bossGun, bossGunLife, drone, guard, infected, larvaSpec, sacLife, splitterSpec,
   bunker, turret, wardenSpec, type Guard,
@@ -26,14 +27,10 @@ import {
 
 export type Beam = { x1: number; y1: number; x2: number; y2: number; power: number; live: boolean; reach: number }
 type Leg = 'shaft' | 'hall' | 'well' | 'lift' | 'nest'
-const legOrder: readonly Leg[] = ['shaft', 'hall', 'well', 'lift', 'nest']
 
 // 下移和上移时镜头的速度上限。下移须高于落下一层的速度（约 325）。
 const sinkScroll = 480
-const climbLine = 176
-const duoClimbLine = 120
 const raidWarning = 1
-const sporeRadius = 7
 const nestArrival = 4
 const routines: readonly (readonly Move[])[] = [
   ['lash', 'sweep'],
@@ -62,13 +59,12 @@ export function jet({ x1, y1, x2, y2, reach }: Beam) {
   return x1 === muzzleReach ? { x: x1, y: y1, dx: 1, dy: 0, length } : { x: x2, y: y1, dx: -1, dy: 0, length }
 }
 // 第六关：升降井向下、走廊向右、排液井向上、货梯下降，最后是固定的巨型母巢。
-export class LabRun extends Run {
+export class LabRun extends LegRun {
   readonly walksOff = true
   // 沿裂口里的地面跑向通道深处。
   readonly doorway = { x: nestX + 129, y: floorY - 32, sill: nestX + 98, wait: 0, enter: 0.7 }
   leg: Leg = 'shaft'
   wardens = wardens.map(([x, y]) => newWarden(x, y))
-  larvae: ReturnType<typeof newLarva>[] = []
   splitters = splitters.map(([x, y]) => newSplitter(x, y))
   // age 小于 0 为完好，超过 hatch 后破裂。
   vats = vats.map(([x, y]) => ({ x, y, age: -1 }))
@@ -81,7 +77,6 @@ export class LabRun extends Run {
   ride = 0
   private wave = 0
   private deepest = 0
-  private readonly hinted = new Set<number>()
 
   // ───── 母巢 ─────
   act: Act = { move: 'rest', age: 0, lock: { x: nestX - 80, y: floorY } }
@@ -93,11 +88,7 @@ export class LabRun extends Run {
   sacs = sacSpots.map((p, i) => ({ ...p, life: sacLife, hit: 0, wait: hatchEvery + i * 1.1, grow: 1 }))
   // 肋骨张开的剩余时间。
   gape = 0
-  spores: { x: number; y: number; vx: number; vy: number; age: number }[] = []
-
   private sporeRest = 0
-
-  protected readonly waterline = noWater
 
   constructor(duo: boolean) {
     super(6, duo, openingNotice(6), bossHp.brood[duo ? 'duo' : 'solo'])
@@ -164,15 +155,17 @@ export class LabRun extends Run {
 
   // ───── 镜头与分段 ─────
   protected leash(player: Player) {
-    if (!this.horizontal) return Infinity
-    const limit = tetheredEnd(this.cam, this.camEnd, this.mate(player))
-    return limit < this.camEnd ? limit + duoLeadX : Infinity
+    return this.horizontal ? this.tether(player, this.camEnd) : Infinity
   }
   protected advance(dt: number) {
     const active = this.players.filter(p => p.active)
     if (this.leg === 'shaft') this.descend(active, dt)
-    else if (this.horizontal) this.scroll(active, dt)
-    else if (this.leg === 'well') this.climb(active, dt)
+    else if (this.horizontal) {
+      if (active.length) this.follow(this.camEnd, dt)
+    } else if (this.leg === 'well') {
+      if (active.some(p => p.floor === wellY)) this.camY = Math.max(liftCamY, this.camY - maxScroll * dt)
+      else this.ascend(liftCamY, dt)
+    }
     this.advanceLeg(active)
     this.lose()
     this.updateBeams(dt)
@@ -197,28 +190,6 @@ export class LabRun extends Run {
       const hint = deckHints.get(deck)
       if (hint) this.notify(hint, 1.8)
     }
-  }
-  // 与横版关一致：子弹随镜头平移，斜射在画面上保持 40 度。
-  private scroll(active: Player[], dt: number) {
-    if (!active.length) return
-    const lead = active.reduce((a, b) => (b.x > a.x ? b : a))
-    const mate = this.mate(lead)
-    const goal = Math.min(tetheredEnd(this.cam, this.camEnd, mate), lead.x - (mate ? duoLeadX : leadX))
-    const move = Math.max(0, Math.min(goal - this.cam, maxScroll * dt))
-    this.cam += move
-    for (const b of this.bullets)
-      if (!b.enemy) {
-        b.x += move
-        b.ox += move
-      }
-  }
-  private climb(active: Player[], dt: number) {
-    let goal = this.camY
-    if (active.some(p => p.floor === wellY)) goal = liftCamY
-    else
-      for (const p of active)
-        if (p.vy < 0) goal = Math.min(goal, Math.max(liftCamY, p.y - (this.mate(p) ? duoClimbLine : climbLine)))
-    this.camY = Math.max(goal, this.camY - maxScroll * dt)
   }
   private advanceLeg(active: Player[]) {
     if (this.leg === 'shaft' && this.camY >= shaftEnd && active.some(p => p.floor === hallY)) {
@@ -259,32 +230,26 @@ export class LabRun extends Run {
     )
   }
   protected redeploy(player: Player) {
-    // 取画面靠左的落脚点，并避开液面。上下推进的路段以高度相近为主，免得凭空跳过或倒退几层。
+    // 取画面靠左的落脚点，并避开液面。
     const goal = this.respawnX(player)
     const vertical = this.leg === 'shaft' || this.leg === 'well'
     const dry = Math.min(this.camY + H - 12, this.leg === 'well' ? this.fluidY - 40 : Infinity)
     const left = this.cam + 16
     const right = Math.min(this.cam + W - 16, this.rightEdge)
-    const spots = this.platforms
-      .filter(p => p.y >= this.camY + 66 && p.y <= dry && p.x < right && p.x + p.w > left + 24)
-      .map(p => {
-        const inset = Math.min(20, p.w / 2)
-        const near = Math.max(left, p.x + inset, Math.min(right, p.x + p.w - inset, goal))
-        // 避开炮台、敌人和火焰，在同一层往左右挪到最近的空位。
-        const flaming = (at: number) => gates.some(g => g.y1 < p.y && g.y2 > p.y - 46 && at > g.x1 - 26 && at < g.x2 + 26)
-        const free = this.vacant(near, p.y, Math.max(left, p.x + 6), Math.min(right, p.x + p.w - 6), flaming)
-        const x = free ?? near
-        // 没有空位，或紧挨池子左岸的落点排到最后，落地前按着方向键会掉进去。
-        const brink = free === undefined || (this.leg === 'hall' && pools.some(([at, w]) => x > at - 56 && x < at + w))
-        return { x, y: p.y, cost: (brink ? W * 2 : 0) + Math.abs(x - goal) * (vertical ? 0.4 : 2) + Math.abs(p.y - player.y) + (p.y < player.y - 2 ? 30 : 0) }
-      })
+    const spots = this.landings(left, right, dry, p => {
+      const inset = Math.min(20, p.w / 2)
+      const near = Math.max(left, p.x + inset, Math.min(right, p.x + p.w - inset, goal))
+      // 避开炮台、敌人和火焰，在同一层往左右挪到最近的空位。
+      const flaming = (at: number) => gates.some(g => g.y1 < p.y && g.y2 > p.y - 46 && at > g.x1 - 26 && at < g.x2 + 26)
+      const free = this.vacant(near, p.y, Math.max(left, p.x + 6), Math.min(right, p.x + p.w - 6), flaming)
+      const x = free ?? near
+      // 没有空位，或紧挨池子左岸的落点排到最后，落地前按着方向键会掉进去。
+      const brink = free === undefined || (this.leg === 'hall' && pools.some(([at, w]) => x > at - 56 && x < at + w))
+      return { x, y: p.y, cost: this.landingCost(player, x, p.y, vertical, brink) + (p.y < player.y - 2 ? 30 : 0) }
+    })
       // 实地台阶旁的地面会被台阶挡住，取最高的一层。
       .filter(s => !this.platforms.some(p => p.type === SOLID && p.y < s.y && s.x > p.x - 6 && s.x < p.x + p.w + 6))
-    if (spots.length) {
-      const spot = spots.reduce((a, b) => (b.cost < a.cost ? b : a))
-      player.x = spot.x
-      player.y = spot.y
-    }
+    this.settle(player, spots)
     super.redeploy(player)
   }
 
@@ -321,7 +286,7 @@ export class LabRun extends Run {
       const [left, right] = [Math.min(x, x + dx * length), Math.max(x, x + dx * length)]
       const [high, low] = [Math.min(y, y + dy * length), Math.max(y, y + dy * length)]
       for (const p of this.players) {
-        const top = p.y - (p.low ? 11 : 32)
+        const top = p.y - p.height()
         if (p.x + 5 > left && p.x - 5 < right && p.y - 1 > high && top < low) this.damage(p)
       }
     }
@@ -523,17 +488,7 @@ export class LabRun extends Run {
   }
   protected updateBoss(dt: number) {
     if (this.leg !== 'nest') return
-    // 空投的武器落到钢架上，落稳后才能拾取。
-    for (const item of this.items) {
-      if (!item.vy) continue
-      const from = item.y + 15
-      item.vy += 180 * dt
-      item.y += item.vy * dt
-      const floor = this.footing(item.x, from, item.y + 15)
-      if (floor === undefined) continue
-      item.y = floor - 15
-      item.vy = 0
-    }
+    this.dropItems(dt)
     this.phaseAge += dt
     this.sporeRest -= dt
     this.updateSpores(dt)
@@ -643,7 +598,7 @@ export class LabRun extends Run {
       s.vx *= 1 - 0.35 * dt
       s.x += s.vx * dt
       s.y += s.vy * dt
-      const struck = this.players.find(p => p.active && Math.abs(p.x - s.x) < sporeRadius + 4 && s.y > p.y - (p.low ? 12 : 32) - 4 && s.y < p.y + 3)
+      const struck = this.dusted(s)
       if (struck) this.damage(struck)
       if (!struck && s.y < floorY - 4 && s.x > this.cam) return true
       this.debris(s.x, s.y, 'dust')
@@ -684,7 +639,7 @@ export class LabRun extends Run {
   // ───── 接触与命中 ─────
   protected touchesHazard(player: Player) {
     const near = (u: { x: number; y: number }, half: number, height: number) =>
-      Math.abs(u.x - player.x) < half && player.y > u.y - height && player.y - (player.low ? 11 : 30) < u.y
+      Math.abs(u.x - player.x) < half && player.y > u.y - height && player.y - player.height(11, 30) < u.y
     return (
       this.larvae.some(l => near(l, 11, 12)) ||
       this.wardens.some(w => w.life > 0 && near(w, 13, 34)) ||
@@ -693,26 +648,9 @@ export class LabRun extends Run {
   }
   protected hits(b: Bullet, dt: number) {
     return (
-      this.hitSpore(b) || this.hitLarva(b) || this.hitWarden(b) || this.hitSplitter(b) || this.hitVat(b) ||
+      this.hitSpore(b, 3) || this.hitLarva(b) || this.hitWarden(b) || this.hitSplitter(b) || this.hitVat(b) ||
       this.hitTurret(b) || this.hitDrone(b) || this.hitGuard(b) || this.hitNest(b, dt)
     )
-  }
-  private hitSpore(b: Bullet) {
-    const i = this.spores.findIndex(s => Math.hypot(s.x - b.x, s.y - b.y) < sporeRadius + 3)
-    if (i < 0) return false
-    this.debris(b.x, b.y, 'dust')
-    this.spores.splice(i, 1)
-    sfx.impact(false)
-    return b.gun !== Gun.laser
-  }
-  private hitLarva(b: Bullet) {
-    const l = this.larvae.find(l => l.life > 0 && Math.abs(l.x - b.x) < 13 && b.y > l.y - 17 && b.y <= l.y + 2)
-    if (!l) return false
-    l.life = 0
-    this.award(b, larvaSpec.points)
-    this.blasts.push({ x: l.x, y: l.y - 7, size: 22, progress: 0 })
-    sfx.impact(false)
-    return b.gun !== Gun.laser
   }
   private hitWarden(b: Bullet) {
     const w = this.wardens.find(w => w.life > 0 && Math.abs(w.x + w.face * 3 - b.x) < 13 && b.y > w.y - 40 && b.y <= w.y)
@@ -756,8 +694,7 @@ export class LabRun extends Run {
         return true
       }
       // 朝心脏飞的子弹放行，等弹头实际到达。
-      const speed = Math.hypot(b.vx, b.vy) || 1
-      if (dx * b.vx + dy * b.vy > 0 && Math.abs(dx * b.vy - dy * b.vx) / speed < heartRadius) return false
+      if (homing(b, dx, dy, heartRadius)) return false
     }
     if (this.phase === 0 && this.shift <= 0) {
       const sac = this.sacs.find(s => s.life > 0 && s.grow === 1 && Math.hypot(s.x - b.x, s.y - b.y) < sacRadius + Math.abs(b.vx) * dt * 0.5)
@@ -785,11 +722,7 @@ export class LabRun extends Run {
   }
   protected announce(player: Player, previousX: number) {
     if (this.leg !== 'hall') return
-    for (const [at, text] of hallHints) {
-      if (previousX >= at || player.x < at || this.hinted.has(at)) continue
-      this.hinted.add(at)
-      this.notify(text, 1.8)
-    }
+    this.prompt(hallHints, player, previousX)
   }
 }
 

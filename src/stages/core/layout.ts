@@ -1,5 +1,5 @@
 import { W, groundY } from '../../game/constants'
-import { SOLID, STEEL, type Platform } from '../../game/layout'
+import { SOLID, STEEL, type Hint, type Platform } from '../../game/layout'
 import type { Supply } from '../../game/weapons'
 
 // 第七关「异变核心」的关卡数据：向右穿过体内，进入牢笼决战，再向上逃生。
@@ -51,7 +51,7 @@ export const drops: readonly (readonly [x: number, y: number, gun: Supply])[] = 
 ]
 // 越往里心跳越快。
 export const pace = (cam: number) => (cam < 700 ? 2.4 : cam < 1750 ? 2.2 : cam < 2700 ? 2 : cam < 3900 ? 1.9 : 1.8)
-export const hints = [
+export const hints: readonly Hint[] = ([
   [240, '听心跳 · 第二响时鼓台会升起'],
   [500, '踩上弹肌 · 心跳会把你弹上去'],
   [680, '骨刺随心跳刺出 · 等它缩回再过'],
@@ -62,7 +62,7 @@ export const hints = [
   [1975, '血流会推着人走'],
   [2990, '踩着鼓台过去 · 看准它落下再跳'],
   [4780, '前面就是核心 · 补给在此'],
-] as const
+] as const).map(([at, text]) => ({ at, text, seconds: 2, once: true }))
 
 // ───── 牢笼 ─────
 export const cageX = routeEnd
@@ -99,7 +99,6 @@ export const chasers = Array.from({ length: 10 }, (_, i) => ({ at: 0.05 + i * 0.
 export const sporeSpeed = 78
 // 转向的快慢，越小越容易甩开。
 export const sporeTurn = 2.2
-export const sporeRadius = 7
 // 坍塌线：起始高度、等待和上升速度。
 export const collapseFrom = groundY + 70
 export const collapseDelay = 3

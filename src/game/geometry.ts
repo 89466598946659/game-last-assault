@@ -44,3 +44,17 @@ export function armPose(from: number, target: number, sweep: number, age: number
   const drag = sweep ? Math.min(0.75, Math.max(0, age - 1.08)) : 0
   return { x: from + (target - from) * ease(age / 0.48) + sweep * ease(drag / 0.75), age: age - drag }
 }
+
+type Point = { x: number; y: number }
+// 点到线段的距离。
+export function segmentDistance(px: number, py: number, a: Point, b: Point) {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / (dx * dx + dy * dy || 1)))
+  return Math.hypot(px - a.x - dx * t, py - a.y - dy * t)
+}
+// 子弹是否正朝着半径 radius 的核心飞，dx、dy 为核心相对子弹的位置。外壳据此放行，等弹头实际到达核心。
+export function homing({ vx, vy }: { vx: number; vy: number }, dx: number, dy: number, radius: number) {
+  const speed = Math.hypot(vx, vy) || 1
+  return dx * vx + dy * vy > 0 && Math.abs(dx * vy - dy * vx) / speed < radius
+}

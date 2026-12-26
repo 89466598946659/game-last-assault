@@ -258,19 +258,14 @@ export class MillRun extends RouteRun {
     const reach = this.flameReach(f)
     for (const p of this.players) {
       const along = (p.x - f.x) * f.face - nozzle.x
-      if (along > -8 && along < reach && p.y > f.y - flameTop && p.y - (p.low ? 11 : 32) < f.y - flameBottom) this.damage(p)
+      if (along > -8 && along < reach && p.y > f.y - flameTop && p.y - p.height() < f.y - flameBottom) this.damage(p)
     }
   }
   // 燃料罐爆炸，波及旁边的敌人。
   private rupture(f: Flamer, b: Bullet) {
     f.life = 0
     this.burst(f.x, f.y - 18, 40)
-    for (const e of this.enemies) {
-      if (e.life <= 0 || Math.hypot(e.x - f.x, e.y - f.y) >= tankBlast) continue
-      e.life = 0
-      this.award(b, guardSpec.points)
-      this.burst(e.x, e.y - 14)
-    }
+    this.engulf(this.enemies, f.x, f.y, tankBlast, b, guardSpec.points)
     this.scorch(f.x, f.y, tankBlast, b)
   }
   protected scorch(x: number, y: number, radius: number, b: Bullet) {
@@ -315,7 +310,7 @@ export class MillRun extends RouteRun {
       sfx.press()
     }
     for (const p of this.players)
-      if (Math.abs(p.x - x) < half + 6 && p.y - (p.low ? 12 : 32) < bottom) this.damage(p)
+      if (Math.abs(p.x - x) < half + 6 && p.y - p.height(12) < bottom) this.damage(p)
   }
   private updateArm(dt: number) {
     this.bossWait -= dt
@@ -430,7 +425,7 @@ export class MillRun extends RouteRun {
         }
       }
       for (const p of this.players) {
-        const top = p.y - (p.low ? 12 : 32)
+        const top = p.y - p.height(12)
         const hit = s.burn
           ? s.burn > 0.3 && Math.abs(p.x - s.x) < slagHalf + 3 && p.y > s.y - 7 && top < s.y
           : Math.abs(p.x - s.x) < 11 && s.y > top - 5 && s.y < p.y + 5
@@ -452,7 +447,7 @@ export class MillRun extends RouteRun {
     return (
       this.impaled(player) ||
       this.crawlers.some(bot => bot.life > 0 && Math.abs(bot.x - player.x) < 21 && player.y > bot.y - 20) ||
-      this.flamers.some(f => f.life > 0 && Math.abs(f.x - player.x) < 13 && player.y > f.y - 32 && player.y - (player.low ? 11 : 30) < f.y)
+      this.flamers.some(f => f.life > 0 && Math.abs(f.x - player.x) < 13 && player.y > f.y - 32 && player.y - player.height(11, 30) < f.y)
     )
   }
   protected hitMachinery(b: Bullet) {

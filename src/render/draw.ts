@@ -168,7 +168,7 @@ function drawPlayers(c: Pen, g: Run) {
     // 姿势与枪口、受击判定共用 Player.pose，避免画的和算的不是同一帧。
     soldier(c, p.x, p.y, p.dir, p.angle, p.pose(g.time))
     c.restore()
-    if (coop && !p.entered) drawTag(c, p.x, p.y - (p.low ? 20 : 42), p.partner)
+    if (coop && !p.entered) drawTag(c, p.x, p.y - p.height(20, 42), p.partner)
   })
 }
 function drawBlasts(c: Pen, g: Run) {

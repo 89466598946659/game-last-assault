@@ -1,5 +1,5 @@
 import { H, W, groundY } from '../../game/constants'
-import { SOLID, STEEL, type Platform } from '../../game/layout'
+import { SOLID, STEEL, type Hint, type Platform } from '../../game/layout'
 import type { Post } from '../../game/units'
 import type { Supply } from '../../game/weapons'
 
@@ -166,9 +166,9 @@ export const deckHints = new Map([
   [2, '火焰熄灭时再往下跳 · 趴下可躲'],
   [5, '盾卫 · 绕到身后，或等他放低盾牌'],
 ])
-export const hallHints = [
+export const hallHints: readonly Hint[] = ([
   [400, '培养舱在抖动 · 幼体要破舱了'],
   [820, '移动火焰 · 看准时机跳过去'],
   [930, '裂殖体 · 打死后会一分为二'],
-] as const
+] as const).map(([at, text]) => ({ at, text, once: true }))
 export const viewBottom = H - 8

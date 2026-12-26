@@ -1,9 +1,9 @@
 import * as sfx from '../audio'
-import { W, collapseDelay, duoLeadX, exitRun, gravity, groundY, leadX, maxScroll, tetherX, waterSurface, waterY } from './constants'
+import { W, collapseDelay, exitRun, gravity, groundY, waterSurface, waterY } from './constants'
 import { barrelHeight, barrelWidth, coreHeight, coreRadius, coreX, fortGuns, fortPortHeights, fortSink } from './geometry'
 import { BRIDGE, STEEL, toPlatforms, type RouteLayout } from './layout'
 import type { Player } from './player'
-import { Run, type Bullet } from './run'
+import { Run, type Bullet, type Landing } from './run'
 import { Post, bunker, drone, guard, guardSpec, maxReinforcements, turret, type Guard } from './units'
 import type { Supply } from './weapons'
 
@@ -14,12 +14,10 @@ const crateHalf = 10
 const gunReach = 8
 const gunHalfHeight = 15
 
+// 油桶爆炸的波及半径。
+const barrelBlast = 94
 // 离重生点多远以内有实地就不落在危桥上。
 const respawnReach = 160
-
-// 双人时镜头最多能推进到哪里。与魂斗罗一致：队友还在画面左缘时镜头不动，不把人拖走。
-export const tetheredEnd = (cam: number, end: number, mate?: Player) =>
-  mate ? Math.max(cam, Math.min(end, mate.x - tetherX)) : end
 
 // 向右推进的横版关卡：镜头跟随、增援、空投、油桶，以及带圆形核心的固定首领。
 export abstract class RouteRun extends Run {
@@ -35,7 +33,6 @@ export abstract class RouteRun extends Run {
   protected reinforcementLimit = maxReinforcements
   // 两侧同时来敌时，屏幕两边都亮箭头。
   flanked = false
-  private readonly announced = new Set<string>()
 
   constructor(stage: number, duo: boolean, openingText: string, fullHp: number, layout: RouteLayout) {
     super(stage, duo, openingText, fullHp)
@@ -80,35 +77,17 @@ export abstract class RouteRun extends Run {
   // 本关独有的机关，在镜头移动之后、增援之前执行。
   protected updateMachinery(_dt: number) {}
 
-  private scrollLimit(player: Player) {
-    return tetheredEnd(this.cam, this.camEnd, this.mate(player))
-  }
-  // 镜头被队友拖住时，前面的人停在推进线上。进入首领战后不再限制。
   protected leash(player: Player) {
-    const limit = this.scrollLimit(player)
-    return limit < this.camEnd ? limit + duoLeadX : Infinity
+    return this.tether(player, this.camEnd)
   }
   protected advance(dt: number) {
-    const lead = this.players.reduce((a, b) => (b.active && (!a.active || b.x > a.x) ? b : a))
-    const goal = Math.min(this.scrollLimit(lead), lead.x - (this.mate(lead) ? duoLeadX : leadX))
-    const scroll = Math.max(0, Math.min(goal - this.cam, maxScroll * dt))
-    this.cam += scroll
-    // 玩家子弹随镜头平移，按屏幕坐标飞行：跑动中斜射在画面上仍是 40 度，不会被卷轴拉陡。
-    for (const b of this.bullets)
-      if (!b.enemy) {
-        b.x += scroll
-        b.ox += scroll
-      }
+    this.follow(this.camEnd, dt)
     this.updateMachinery(dt)
     this.updateSupplies(dt)
     this.reinforce(dt)
   }
   protected announce(player: Player, previousX: number) {
-    for (const { at, text, seconds = 1.8, once } of this.layout.hints) {
-      if (previousX >= at || player.x < at || (once && this.announced.has(text))) continue
-      this.announced.add(text)
-      this.notify(text, seconds)
-    }
+    this.prompt(this.layout.hints, player, previousX)
   }
   protected explode(sound: () => void) {
     const { bossX } = this.layout
@@ -131,16 +110,17 @@ export abstract class RouteRun extends Run {
       const top = decks.reduce<(typeof decks)[number] | undefined>((a, b) => (a && a.y <= b.y ? a : b), undefined)
       // 离边缘太近，落地前按着方向键就会掉下去。
       const firm = top && x >= top.x + 6 && x <= top.x + top.w - 6
-      return firm && !this.treacherous(x) && !this.occupied(x, top.y) ? { x, y: top.y, bridge: top.type === BRIDGE } : undefined
+      return firm && !this.treacherous(x) && !this.occupied(x, top.y) ? { y: top.y, bridge: top.type === BRIDGE } : undefined
     }
-    const spots = []
+    const spots: Landing[] = []
     for (let x = left; x <= right; x += 4) {
       const spot = landing(x)
-      if (spot) spots.push({ ...spot, cost: Math.abs(x - goal) + (spot.bridge ? respawnReach : 0) })
+      if (spot) spots.push({ x, y: spot.y, cost: Math.abs(x - goal) + (spot.bridge ? respawnReach : 0) })
     }
-    const best = spots.length ? spots.reduce((a, b) => (b.cost < a.cost ? b : a)) : { x: goal, y: this.waterline }
-    player.x = best.x
-    player.y = best.y
+    if (!this.settle(player, spots)) {
+      player.x = goal
+      player.y = this.waterline
+    }
     super.redeploy(player)
   }
 
@@ -275,13 +255,8 @@ export abstract class RouteRun extends Run {
     if (!barrel) return false
     barrel.active = false
     this.burst(barrel.x, barrel.y - barrelHeight / 2, 42)
-    for (const e of this.enemies) {
-      if (e.life <= 0 || Math.hypot(e.x - barrel.x, e.y - barrel.y) >= 94) continue
-      e.life = 0
-      this.award(b, guardSpec.points)
-      this.burst(e.x, e.y - 14)
-    }
-    this.scorch(barrel.x, barrel.y, 94, b)
+    this.engulf(this.enemies, barrel.x, barrel.y, barrelBlast, b, guardSpec.points)
+    this.scorch(barrel.x, barrel.y, barrelBlast, b)
     return true
   }
   // 首领外壳挡下所有子弹，只有圆形核心会扣血，炮口可单独击毁。

@@ -25,7 +25,6 @@ import {
   ram,
   ramLock,
   ramTop,
-  ramTravel,
   slagBurn,
   slagCharge,
   slagHalf,

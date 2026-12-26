@@ -2,7 +2,9 @@ import { H, W, clamp01, groundY, scale, smooth } from '../../game/constants'
 import { bunkerDepth } from '../../game/geometry'
 import { gulperSpec, phageSpec } from '../../game/units'
 import type { Platform } from '../../game/layout'
-import { box, cut, dusk, load, oval, pave, picture, seamless, struck, texture, tint, type Pen } from '../../render/art'
+import {
+  box, cut, dusk, load, oval, pave, picture, seamless, spriteSet, texture, tint, wellWall, type Crop, type Pen,
+} from '../../render/art'
 import { heatGlow } from '../../render/grains'
 import { coreFlash } from '../../render/machines'
 import { drawTransport } from '../../render/props'
@@ -30,7 +32,6 @@ const membranes = picture(new URL('../../../assets/scenery/membranes.webp', impo
 const salvage = picture(new URL('../../../assets/scenery/salvage.webp', import.meta.url), 1536)
 const visage = picture(new URL('../../../assets/actors/eve-face.webp', import.meta.url), 1024)
 
-type Crop = readonly [x: number, y: number, w: number, h: number, width: number]
 // 原图裁切框和显示宽度。
 const parts = {
   drum: [32, 428, 452, 188, 72], bones: [916, 352, 296, 260, 46],
@@ -52,7 +53,8 @@ const tissues = {
 } as const satisfies Record<string, Crop>
 const lines = { rope: [1292, 20, 28, 420, 2], sling: [1224, 440, 172, 536, 13] } as const satisfies Record<string, Crop>
 type Name = keyof typeof parts | keyof typeof beasts | keyof typeof pieces | keyof typeof tissues | keyof typeof lines
-const tiles = {} as Record<Name, { image: HTMLCanvasElement; hit: HTMLCanvasElement; w: number; h: number }>
+// 受击时半透明叠加，保留原图细节。
+const { tiles, bake, centered, stand } = spriteSet<Name>(0.5)
 
 let backdrop: HTMLCanvasElement
 let embers: HTMLCanvasElement
@@ -82,18 +84,6 @@ const faceSize = 224
 
 export async function prepareCore() {
   await Promise.all([prepareSpecimens(), load(chamber, gullet, tissue, fleshwall, cells, organs, visage, fluids, membranes, salvage)])
-  const bake = (sheet: HTMLImageElement, list: Record<string, Crop>) => {
-    for (const [name, [x, y, w, h, width]] of Object.entries(list)) {
-      const height = (width * h) / w
-      const paint = (hit: boolean) =>
-        texture(width, height, c => {
-          c.imageSmoothingQuality = 'high'
-          cut(c, sheet, x, y, w, h, 0, 0, width, height)
-          if (hit) tint(c, width, height, struck)
-        })
-      tiles[name as Name] = { image: paint(false), hit: paint(true), w: width, h: height }
-    }
-  }
   bake(tissue, parts)
   bake(cells, beasts)
   bake(organs, pieces)
@@ -141,22 +131,7 @@ export async function prepareCore() {
     }
     c.putImageData(pixels, 0, 0)
   })
-  // 井壁上下循环：多出的一段渐隐叠在开头。
-  throat = texture(W, throatHeight, c => {
-    c.imageSmoothingQuality = 'high'
-    c.drawImage(gullet, 0, 0, W, 720)
-    const tail = texture(W, 30, t => {
-      t.drawImage(gullet, 0, -throatHeight, W, 720)
-      t.globalCompositeOperation = 'destination-in'
-      const fade = t.createLinearGradient(0, 0, 0, 30)
-      fade.addColorStop(0, '#000')
-      fade.addColorStop(1, '#0000')
-      t.fillStyle = fade
-      t.fillRect(0, 0, W, 30)
-    })
-    c.drawImage(tail, 0, 0, W, 30)
-    box(c, 0, 0, W, throatHeight, '#0602083c')
-  })
+  throat = wellWall(gullet, throatHeight, '#0602083c')
   const strip = (c: Pen) => {
     c.imageSmoothingQuality = 'high'
     cut(c, tissue, 26, 104, 1484, 160, 0, 0, soilWidth + 18, soilHeight)
@@ -193,29 +168,6 @@ export async function prepareCore() {
     // 退到背景里，压暗后不抢前景。
     tint(c, faceSize, faceSize, '#12040c4a')
   })
-}
-
-function centered(c: Pen, name: Name, x: number, y: number, { angle = 0, sx = 1, sy = 1, hit = false } = {}) {
-  const { image, hit: white, w, h } = tiles[name]
-  c.save()
-  c.translate(x, y)
-  if (angle) c.rotate(angle)
-  c.scale(sx, sy)
-  c.drawImage(image, -w / 2, -h / 2, w, h)
-  if (hit) {
-    c.globalAlpha *= 0.5
-    c.drawImage(white, -w / 2, -h / 2, w, h)
-  }
-  c.restore()
-}
-// 原点在底边中点，原图面朝左。
-function stand(c: Pen, name: Name, x: number, y: number, face = -1, sx = 1, sy = 1) {
-  const { image, w, h } = tiles[name]
-  c.save()
-  c.translate(x, y)
-  c.scale(-face * sx, sy)
-  c.drawImage(image, -w / 2, -h, w, h)
-  c.restore()
 }
 
 // ───── 远景 ─────
@@ -522,7 +474,8 @@ export function drawHusk(c: Pen, h: Pick<Husk, 'x' | 'y' | 'face' | 'out' | 'up'
   const swell = !h.up && pulse.tension ? pulse.tension * 0.08 : 0
   // 身体大致在图的右侧，枪管伸向前方。
   const lead = name === 'aim' ? 6 : name === 'sink' ? 3 : 0
-  stand(c, name, h.x + h.face * (lead - h.kick * 1.5), h.y + 18, h.face, 1 + swell, 1 + swell)
+  // 原图面朝左。
+  stand(c, name, h.x + h.face * (lead - h.kick * 1.5), h.y + 18, -h.face, { sx: 1 + swell, sy: 1 + swell })
   if (h.kick > 0.4) {
     heatGlow(c, h.x + h.face * 28, h.y - 5, 9, 0, true, h.kick)
   }

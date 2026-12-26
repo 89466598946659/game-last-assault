@@ -1,6 +1,6 @@
 import * as sfx from '../../audio'
 import { W, clamp01, collapseDelay, gravity, groundY, smooth, waterSurface } from '../../game/constants'
-import { fortSink } from '../../game/geometry'
+import { fortSink, homing, segmentDistance } from '../../game/geometry'
 import { BRIDGE, STEEL, type Platform } from '../../game/layout'
 import type { Player } from '../../game/player'
 import { RouteRun } from '../../game/route'
@@ -53,6 +53,8 @@ import {
 const shellSpeed = 330
 const burstSpeed = 128
 const maxBeasts = 2
+// 主炮炮管的判定半宽。
+const barrelHalf = 8
 // 惊动冰原兽的横向距离。隆起的 0.6 秒里人能跑约 85 像素，拦路的要早些惊动，跃出时才不会贴在脚边。
 // 身后型等人走过 45 像素才钻出。
 const wake = { ahead: 150, behind: [45, 100] } as const
@@ -189,7 +191,7 @@ export class TundraRun extends RouteRun {
       const inside = (x: number, margin: number) => Math.abs(x - i.x) < icicleHalf + margin
       // 下落途中扫过的人。
       for (const p of this.players)
-        if (inside(p.x, 0) && p.y > before - 26 && p.y - (p.low ? 12 : 32) < tip) this.damage(p)
+        if (inside(p.x, 0) && p.y > before - 26 && p.y - p.height(12) < tip) this.damage(p)
       if (tip < i.floor) return true
       // 落地时伤害范围内一律算砸中，不论站、趴还是跳起。
       for (const p of this.players) if (inside(p.x, 0) && p.y > i.floor - 70 && p.y <= i.floor + 2) this.damage(p)
@@ -438,16 +440,11 @@ export class TundraRun extends RouteRun {
     return this.beasts.some(
       b =>
         b.life > 0 && b.state !== 'hide' && b.state !== 'rise' &&
-        Math.abs(b.x - player.x) < 19 && player.y > b.y - 24 && player.y - (player.low ? 12 : 30) < b.y,
+        Math.abs(b.x - player.x) < 19 && player.y > b.y - 24 && player.y - player.height(12, 30) < b.y,
     )
   }
   protected scorch(x: number, y: number, radius: number, b: Bullet) {
-    for (const u of this.beasts) {
-      if (u.life <= 0 || u.state === 'hide' || Math.hypot(u.x - x, u.y - y) >= radius) continue
-      u.life = 0
-      this.award(b, beastSpec.points)
-      this.burst(u.x, u.y - 14)
-    }
+    this.engulf(this.beasts.filter(u => u.state !== 'hide'), x, y, radius, b, beastSpec.points)
   }
   protected hitMachinery(b: Bullet) {
     const spike = this.icicles.find(i => Math.abs(i.x - b.x) < 8 && b.y > icicleTip(i) - 34 && b.y < icicleTip(i))
@@ -479,10 +476,9 @@ export class TundraRun extends RouteRun {
       return true
     }
     // 朝着核心飞的子弹放行，等它实际到达。
-    const speed = Math.hypot(b.vx, b.vy) || 1
-    if (open && dx * b.vx + dy * b.vy > 0 && Math.abs(dx * b.vy - dy * b.vx) / speed < coreRadius) return false
+    if (open && homing(b, dx, dy, coreRadius)) return false
     const muzzle = mainMuzzle(m)
-    if (this.guns[0].life > 0 && nearBarrel(b, { x: m.x + mainPivot.x, y: groundY + mainPivot.y }, muzzle)) {
+    if (this.guns[0].life > 0 && segmentDistance(b.x, b.y, { x: m.x + mainPivot.x, y: groundY + mainPivot.y }, muzzle) < barrelHalf) {
       this.hitBossGun(this.guns[0], b, m.x + mainPivot.x - 20, groundY + mainPivot.y)
       return true
     }
@@ -500,11 +496,4 @@ export class TundraRun extends RouteRun {
 export function icicleTip(i: Pick<Icicle, 'top' | 'floor' | 'age'>) {
   const t = Math.max(0, i.age - icicleShake)
   return Math.min(i.floor, i.top + 32 + (icicleGravity * t * t) / 2)
-}
-// 子弹是否碰到炮管（线段，半宽 8）。
-function nearBarrel(b: Bullet, from: { x: number; y: number }, to: { x: number; y: number }) {
-  const dx = to.x - from.x
-  const dy = to.y - from.y
-  const t = Math.max(0, Math.min(1, ((b.x - from.x) * dx + (b.y - from.y) * dy) / (dx * dx + dy * dy)))
-  return Math.hypot(b.x - from.x - dx * t, b.y - from.y - dy * t) < 8
 }

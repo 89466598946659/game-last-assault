@@ -18,6 +18,9 @@ export const duoLeadX = 240
 export const tetherX = 16
 // 镜头每秒最多移动的距离，须高于起跳速度。只在推进线突然改变时（如队友阵亡）起缓冲作用。
 export const maxScroll = 340
+// 向上攀登时，上升中的玩家高过这条线（到画面顶部的距离）镜头就上移。双人时线更高，给落后的队友留余地。
+export const climbLine = 176
+export const duoClimbLine = 120
 
 export const gravity = 735
 export const walkSpeed = 141

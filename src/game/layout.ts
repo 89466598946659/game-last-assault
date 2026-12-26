@@ -8,6 +8,9 @@ export const SOLID = 0,
 export type Platform = { x: number; y: number; w: number; type: number; timer: number }
 type Spot = readonly [x: number, y: number]
 
+// 玩家越过 at 时弹出的提示。once 表示每局只提示一次。
+export type Hint = { at: number; text: string; seconds?: number; once?: boolean }
+
 // 横版推进关卡的全部数据。新增横版关卡时填这一份，其余由 RouteRun 处理。
 export type RouteLayout = {
   // 地图总长，每关独立。
@@ -27,8 +30,7 @@ export type RouteLayout = {
   flights?: readonly { at: number; gun: Supply; wave: number }[]
   // [镜头区段终点, 行进中的增援间隔（秒）]。
   reinforcements: readonly (readonly [until: number, interval: number])[]
-  // 玩家越过 at 时弹出提示。once 表示每局只提示一次。
-  hints: readonly { at: number; text: string; seconds?: number; once?: boolean }[]
+  hints: readonly Hint[]
 }
 
 export const toPlatforms = (rows: RouteLayout['terrain']): Platform[] =>

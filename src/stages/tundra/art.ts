@@ -10,12 +10,10 @@ import { drawPlatform } from '../../render/props'
 import { drawGlare, drawGunDamage, hitGlow, plume } from '../../render/sites'
 import { blizzard, cave, gate, ice, icicleShake, lakes, tundraLayout } from './layout'
 import {
-  armor,
   barrelAngle,
   barrelReach,
   burstTime,
   chargeTime,
-  core,
   coreRadius,
   machineGun,
   mainPivot,
@@ -24,7 +22,6 @@ import {
   near,
   shutter,
   stalled,
-  tankWidth,
   type Mammoth,
 } from './mammoth'
 import { icicleTip, type Icicle, type TundraRun } from './run'
